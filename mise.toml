@@ -1,0 +1,19 @@
+[tools]
+# Nix owns the machine. mise is only for per-project runtimes declared in a
+# project's own mise.toml; there are no global tools and no global runtimes.
+
+[settings]
+auto_update = false
+
+[tasks.check]
+description = "The gate: flake checks (formatting, lint, shellcheck, closure)"
+run = "nix flake check"
+
+
+[tasks.fmt]
+description = "Format the tree"
+run = "nix fmt"
+
+[tasks.switch]
+description = "Build and activate this machine"
+run = "mac apply"

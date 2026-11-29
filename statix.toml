@@ -1,0 +1,3 @@
+# `{ ... }:` is the module signature everywhere in this repo, including files
+# that use no arguments. Statix's empty-pattern lint is noise here.
+disabled = ["empty_pattern"]

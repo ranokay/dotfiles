@@ -1,0 +1,62 @@
+# AGENTS.md
+
+This repository is the whole configuration of one Mac. `nix flake check` is
+the gate; nothing else is authoritative.
+
+## Commands
+
+- `mise run check` — format check, lint checks, full flake evaluation and a
+  build of the darwin closure. Must pass before any commit is pushed.
+- `mise run fmt` — format with `nixfmt`.
+- `mac diff` — what would change on this machine.
+- `mac apply` — build and activate. Never run this from CI.
+
+## Layout
+
+| Path | Owns |
+| --- | --- |
+| `flake.nix` | Inputs and the single `mac` host |
+| `hosts/mac/` | Host identity, user, Home Manager wiring |
+| `modules/darwin/` | Nix daemon, Homebrew, system defaults |
+| `modules/darwin/defaults/` | Typed `system.defaults` only |
+| `modules/home/` | Shell, git, per-user defaults, the `mac` CLI |
+| `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
+| `scripts/` | `mac` and `mac-doctor`; shellcheck-clean bash |
+| `docs/` | Plan, restore runbook, manual checklist |
+
+## Rules
+
+1. **One owner per artifact.** A tool comes from exactly one of: nixpkgs, the
+   `llm-agents` input, a Homebrew cask, or a human. Never two.
+2. **No Homebrew formulae.** Homebrew runs casks only. `brew` is not on PATH,
+   so `brew install` cannot shadow a Nix package.
+3. **No PATH edits outside Home Manager.** `~/.zshenv` and `~/.zshrc` are
+   Home Manager files. An installer that wants to edit them is a bug; report it.
+4. **No key in two places.** A preference is either in
+   `modules/darwin/defaults/system.nix` or in `modules/home/defaults.nix`,
+   never both. Check before adding.
+5. **Never disable a security feature** (SIP, FileVault, Gatekeeper, TCC) to
+   make something work. File an issue instead.
+6. **No animation-killing defaults.** Do not set `NSWindowResizeTime`,
+   `launchanim` or similar to make the UI feel faster.
+7. **No plan or todo files.** Work lives in GitHub issues; this file describes
+   conventions only.
+
+## Adding things
+
+| Want | Do |
+| --- | --- |
+| CLI or TUI tool | Add to `modules/home/` packages, from nixpkgs |
+| GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix` |
+| GUI app without a cask | Pinned derivation, max five; otherwise `docs/manual.md` |
+| App Store app | `docs/manual.md` only |
+| Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` |
+| Preference | Decide the file by rule 4, then add it |
+| Secret | Never in this repo; see `docs/plan.md` |
+
+## Conventions
+
+- Nix files are `nixfmt`-formatted; bash is `shellcheck`-clean under
+  `set -euo pipefail`.
+- Scripts return `0` clean, `1` drift, `2` error.
+- Every new preference gets a comment saying why, not what.
