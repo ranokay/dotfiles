@@ -28,6 +28,6 @@ and shellcheck on staged files, and `mise run check` before push.
 
 ## Consequences
 
-Not built yet: #5 adds hk and the config-based entries, writes `hk.pkl`,
+Not built yet: [#5](https://github.com/ranokay/dotfiles/issues/5) adds hk and the config-based entries, writes `hk.pkl`,
 deletes `hooks/pre-push` and drops `programs.git.hooks`. Today `git.nix` still
 sets a global pre-push hook.

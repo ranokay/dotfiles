@@ -6,7 +6,7 @@ Status: Accepted
 
 Global mise tools pinned to `latest` shadowed Nix: mise shims came first on
 PATH, roughly 6 GB of orphaned global installs sat in `~/.local/share/mise`,
-and the `npx` shim had no node behind it. The PATH tail also carried five
+and the `npx` shim had no node behind it. The PATH tail also carried four
 directories from other installers.
 
 ## Decision
@@ -27,7 +27,8 @@ is Nix first, then only `~/.local/bin` and `~/.kiri/bin`.
 
 ## Consequences
 
-Not built yet: #5 adds the runtimes, removes the shims and the orphaned
-installs, trims PATH and drops the leftover aliases. Today `packages.nix` has
-`uv` and some linters but no node, bun, go or rustup, and `shell.nix` still
-appends five directories.
+Not built yet: [#5](https://github.com/ranokay/dotfiles/issues/5) adds the
+runtimes, removes the shims and the orphaned installs, trims PATH and drops
+the leftover aliases. Today `packages.nix` has `uv` and some linters but no
+node, bun, go or rustup, and `shell.nix` appends six directories, four beyond
+the allowed two.

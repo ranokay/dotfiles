@@ -28,6 +28,6 @@ starts, against the JSON contract.
 
 ## Consequences
 
-No GUI is built. #7 keeps stable JSON for status, diff and doctor, which is
+No GUI is built. [#7](https://github.com/ranokay/dotfiles/issues/7) keeps stable JSON for status, diff and doctor, which is
 the only interface a future client needs. There is no implementing issue for
 the GUI itself because it is deliberately unscheduled.

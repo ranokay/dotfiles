@@ -28,6 +28,6 @@ free public tier is the fallback. Documentation builds are off.
 ## Consequences
 
 Partly built: no overlays, and `llm-agents` without `follows`, today. Not
-built: the CI budget check is #6, and the documentation switches and the
-`jadx` removal are #5. Until those land, a full update can compile `jadx` and
+built: the CI budget check is [#6](https://github.com/ranokay/dotfiles/issues/6), and the documentation switches and the
+`jadx` removal are [#5](https://github.com/ranokay/dotfiles/issues/5). Until those land, a full update can compile `jadx` and
 docs locally.

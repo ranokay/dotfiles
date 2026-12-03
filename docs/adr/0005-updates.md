@@ -21,7 +21,7 @@ update-and-build path and never commits or pushes.
 
 - **A nightly local update job.** It never succeeded, a successful run would
   dirty `flake.lock` and block the next, and it builds internet-fetched code
-  unattended (#5 removes it).
+  unattended ([#5](https://github.com/ranokay/dotfiles/issues/5) removes it).
 - **Renovate managing the flake.** No local build budget, and dependency
   policy mixed with Actions pinning.
 - **Manual updates as the only path.** Easy to skip, with no closure build
@@ -30,7 +30,7 @@ update-and-build path and never commits or pushes.
 
 ## Consequences
 
-Not built yet: #6 adds the two update workflows, scopes Renovate and adds the
+Not built yet: [#6](https://github.com/ranokay/dotfiles/issues/6) adds the two update workflows, scopes Renovate and adds the
 local build budget check. Today the nightly launchd `agents-update` job still
-tries to bump `llm-agents` locally, and #5 removes it. #6 also aligns the local
+tries to bump `llm-agents` locally, and [#5](https://github.com/ranokay/dotfiles/issues/5) removes it. [#6](https://github.com/ranokay/dotfiles/issues/6) also aligns the local
 Determinate Nix release with the version CI uses.

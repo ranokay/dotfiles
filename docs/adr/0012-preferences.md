@@ -15,8 +15,9 @@ A key is written by exactly one of three files:
 `modules/darwin/defaults/system.nix` (typed `system.defaults`, including
 `CustomSystemPreferences`), `modules/darwin/defaults/plist.nix` (system-level
 nix-plist-manager keys), or `modules/home/defaults.nix` (per-user
-nix-plist-manager keys). Each file's header lists its territory. Nothing kills
-animation, changes a security or privacy switch, or guesses taste.
+nix-plist-manager keys). The split is documented here, in `AGENTS.md` rule 4
+and in `modules/darwin/defaults/default.nix`. Nothing kills animation, changes
+a security or privacy switch, or guesses taste.
 
 ## Alternatives considered
 
@@ -28,5 +29,7 @@ animation, changes a security or privacy switch, or guesses taste.
 
 ## Consequences
 
-Built: the three files and their territory comments, plus rule 4 in
-`AGENTS.md`. Adding a preference starts by checking all three files.
+Built: the three files, this record and rule 4 in `AGENTS.md`. Adding a
+preference starts by checking all three files. Only
+`modules/home/defaults.nix` currently carries a territory comment; the other
+two rely on this record.
