@@ -169,26 +169,46 @@
               ];
               enableZshIntegration = builtins.toJSON hm.programs.mise.enableZshIntegration;
               zshInit = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
-              zshEnv = pkgs.writeText "zshenv" hm.home.file."./.zshenv".text;
-              zshEnvExtra = pkgs.writeText "zsh-env-extra" hm.programs.zsh.envExtra;
-              sessionPath = pkgs.writeText "session-path" (builtins.concatStringsSep "\n" hm.home.sessionPath);
-              sessionVariables = pkgs.writeText "session-variables" (
-                builtins.concatStringsSep "\n" (
-                  pkgs.lib.mapAttrsToList (name: value: "${name}=${toString value}") hm.home.sessionVariables
-                )
-              );
-              sessionVariablesExtra = pkgs.writeText "session-variables-extra" hm.home.sessionVariablesExtra;
+              # One directory of startup surfaces, so adding a surface is one
+              # entry here and the fixture scans all of them without a second
+              # list to keep in sync.
+              surfaces = pkgs.linkFarm "mise-activation-surfaces" [
+                {
+                  name = "zshrc";
+                  path = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
+                }
+                {
+                  name = "zshenv";
+                  path = pkgs.writeText "zshenv" hm.home.file."./.zshenv".text;
+                }
+                {
+                  name = "programs.zsh.envExtra";
+                  path = pkgs.writeText "zsh-env-extra" hm.programs.zsh.envExtra;
+                }
+                {
+                  name = "home.sessionPath";
+                  path = pkgs.writeText "session-path" (builtins.concatStringsSep "\n" hm.home.sessionPath);
+                }
+                {
+                  name = "home.sessionVariables";
+                  path = pkgs.writeText "session-variables" (
+                    builtins.concatStringsSep "\n" (
+                      pkgs.lib.mapAttrsToList (name: value: "${name}=${toString value}") hm.home.sessionVariables
+                    )
+                  );
+                }
+                {
+                  name = "home.sessionVariablesExtra";
+                  path = pkgs.writeText "session-variables-extra" hm.home.sessionVariablesExtra;
+                }
+              ];
               globalConfig = hm.xdg.configFile."mise/config.toml".source;
             }
             ''
               export HOME=$TMPDIR
               export MISE_ZSH_INTEGRATION=$enableZshIntegration
               export MISE_ZSH_INIT=$zshInit
-              export MISE_ZSH_ENV=$zshEnv
-              export MISE_ZSH_ENV_EXTRA=$zshEnvExtra
-              export MISE_SESSION_PATH=$sessionPath
-              export MISE_SESSION_VARIABLES=$sessionVariables
-              export MISE_SESSION_VARIABLES_EXTRA=$sessionVariablesExtra
+              export MISE_SURFACES=$surfaces
               export MISE_GLOBAL_CONFIG=$globalConfig
               bash ${self}/tests/mise-activation.sh
               touch $out

@@ -7,11 +7,7 @@ set -euo pipefail
 
 : "${MISE_ZSH_INTEGRATION:?}"
 : "${MISE_ZSH_INIT:?}"
-: "${MISE_ZSH_ENV:?}"
-: "${MISE_ZSH_ENV_EXTRA:?}"
-: "${MISE_SESSION_PATH:?}"
-: "${MISE_SESSION_VARIABLES:?}"
-: "${MISE_SESSION_VARIABLES_EXTRA:?}"
+: "${MISE_SURFACES:?}"
 : "${MISE_GLOBAL_CONFIG:?}"
 
 fail() {
@@ -29,17 +25,14 @@ remarshal -f toml -t json "$MISE_GLOBAL_CONFIG" |
 grep -q 'mise activate zsh' "$MISE_ZSH_INIT" ||
   fail "the generated ~/.zshrc has no mise activate zsh line; programs.mise.enableZshIntegration must stay on for per-project tools (ADR 0008)"
 
-no_shims() { # label file
-  if grep -q 'mise/shims' "$2"; then
-    fail "$1 puts mise/shims on PATH; the shims dir must stay off PATH (ADR 0008)"
+no_shims() { # file
+  if grep -q 'mise/shims' "$1"; then
+    fail "${1##*/} puts mise/shims on PATH; the shims dir must stay off PATH (ADR 0008)"
   fi
 }
 
-no_shims "the generated .zshrc" "$MISE_ZSH_INIT"
-no_shims "the generated .zshenv" "$MISE_ZSH_ENV"
-no_shims "programs.zsh.envExtra" "$MISE_ZSH_ENV_EXTRA"
-no_shims "home.sessionPath" "$MISE_SESSION_PATH"
-no_shims "home.sessionVariables" "$MISE_SESSION_VARIABLES"
-no_shims "home.sessionVariablesExtra" "$MISE_SESSION_VARIABLES_EXTRA"
+for surface in "$MISE_SURFACES"/*; do
+  no_shims "$surface"
+done
 
 printf 'ok mise activation\n'
