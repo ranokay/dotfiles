@@ -6,7 +6,6 @@
 set -euo pipefail
 
 : "${MISE_ZSH_INTEGRATION:?}"
-: "${MISE_ZSH_INIT:?}"
 : "${MISE_SURFACES:?}"
 : "${MISE_GLOBAL_CONFIG:?}"
 
@@ -22,7 +21,7 @@ remarshal -f toml -t json "$MISE_GLOBAL_CONFIG" |
   jq -e '.settings.activate_shims == false' >/dev/null ||
   fail "settings.activate_shims is not false in the generated ~/.config/mise/config.toml; mise's shims dir would shadow Nix (ADR 0008)"
 
-grep -q 'mise activate zsh' "$MISE_ZSH_INIT" ||
+grep -q 'mise activate zsh' "$MISE_SURFACES/zshrc" ||
   fail "the generated ~/.zshrc has no mise activate zsh line; programs.mise.enableZshIntegration must stay on for per-project tools (ADR 0008)"
 
 no_shims() { # file

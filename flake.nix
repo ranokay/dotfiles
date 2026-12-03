@@ -168,10 +168,10 @@
                 pkgs.remarshal
               ];
               enableZshIntegration = builtins.toJSON hm.programs.mise.enableZshIntegration;
-              zshInit = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
               # One directory of startup surfaces, so adding a surface is one
               # entry here and the fixture scans all of them without a second
-              # list to keep in sync.
+              # list to keep in sync. A name must not start with a dot: the
+              # fixture globs the directory and skips dotfiles.
               surfaces = pkgs.linkFarm "mise-activation-surfaces" [
                 {
                   name = "zshrc";
@@ -207,7 +207,6 @@
             ''
               export HOME=$TMPDIR
               export MISE_ZSH_INTEGRATION=$enableZshIntegration
-              export MISE_ZSH_INIT=$zshInit
               export MISE_SURFACES=$surfaces
               export MISE_GLOBAL_CONFIG=$globalConfig
               bash ${self}/tests/mise-activation.sh
