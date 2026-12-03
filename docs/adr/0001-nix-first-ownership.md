@@ -12,7 +12,9 @@ is one Mac for one user, with agentic work as the main workload.
 ## Decision
 
 Every artifact has exactly one owner: nixpkgs through Home Manager for CLI and
-TUI tools, the `llm-agents` input for agent CLIs, a Homebrew cask for GUI apps
+TUI tools, the `llm-agents` input for agent CLIs, a pinned upstream release
+binary in `packages/` for a CLI nixpkgs cannot keep current
+([ADR 0016](0016-pinned-release-binaries.md)), a Homebrew cask for GUI apps
 with no Nix package, and a human for App Store apps, licences and TCC grants.
 Homebrew runs casks only, and `brew` is absent from PATH so it cannot shadow a
 Nix package. No installer edits a shell rc file; PATH comes from Home Manager

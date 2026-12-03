@@ -50,6 +50,7 @@
       # Pinned rebuild tool: `nix run .#darwin-rebuild -- switch --flake .#mac`
       packages.${system} = {
         inherit (nix-darwin.packages.${system}) darwin-rebuild;
+        mise = pkgs.callPackage ./packages/mise.nix { };
         default = self.packages.${system}.darwin-rebuild;
       };
 

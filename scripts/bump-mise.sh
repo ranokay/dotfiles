@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Bump the pinned mise release binary to the latest GitHub release, checking
+# the published SHA-256 before rewriting the pin. ADR 0016.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+file="$root/packages/mise.nix"
+repo="jdx/mise"
+asset_suffix="macos-arm64.tar.gz"
+
+old=$(sed -n 's/^  version = "\(.*\)";$/\1/p' "$file")
+if [[ -z "$old" ]]; then
+  printf 'bump-mise: cannot read the pinned version from %s\n' "$file" >&2
+  exit 2
+fi
+
+latest=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+  "https://github.com/$repo/releases/latest")
+version=${latest##*/}
+version=${version#v}
+if [[ ! "$version" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+  printf 'bump-mise: unexpected release tag: %s\n' "$latest" >&2
+  exit 2
+fi
+if [[ "$old" == "$version" ]]; then
+  printf 'bump-mise: already at %s\n' "$version"
+  exit 0
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+asset="mise-v${version}-${asset_suffix}"
+base="https://github.com/$repo/releases/download/v${version}"
+curl -fsSL -o "$tmp/$asset" "$base/$asset"
+curl -fsSL -o "$tmp/SHASUMS256.txt" "$base/SHASUMS256.txt"
+
+actual=$(nix hash file --type sha256 --base16 "$tmp/$asset")
+expected=$(awk -v a="$asset" '$2 == a || $2 == "./" a { print $1 }' \
+  "$tmp/SHASUMS256.txt")
+if [[ -z "$expected" || "$actual" != "$expected" ]]; then
+  printf 'bump-mise: checksum mismatch for %s (published: %s, downloaded: %s)\n' \
+    "$asset" "${expected:-missing}" "$actual" >&2
+  exit 2
+fi
+hash=$(nix hash file --type sha256 --sri "$tmp/$asset")
+
+sed -i '' -E "s|^  version = \".*\";$|  version = \"$version\";|" "$file"
+sed -i '' -E "s|^    hash = \"sha256-.*\";$|    hash = \"$hash\";|" "$file"
+
+out=$(nix build --no-link --print-out-paths "$root#mise")
+printf 'bump-mise: %s -> %s\n' "$old" "$version"
+"$out/bin/mise" --version
