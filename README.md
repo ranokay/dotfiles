@@ -10,6 +10,6 @@ mac apply           # build and activate
 mac doctor          # what Nix cannot see
 ```
 
-Design and migration: [docs/plan.md](docs/plan.md).
+Architecture decisions: [docs/adr/](docs/adr/).
 Restoring a wiped Mac: [docs/runbook.md](docs/runbook.md).
 Things only a human can do: [docs/manual.md](docs/manual.md).

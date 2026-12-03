@@ -8,6 +8,9 @@
     enable = true;
     enableRosetta = false;
     autoMigrate = true;
+    enableBashIntegration = false;
+    enableZshIntegration = false;
+    enableFishIntegration = false;
     user = "ranokay";
   };
 
@@ -24,6 +27,23 @@
 
     taps = [ ];
     brews = [ ];
-    casks = [ ];
+    casks = [
+      "1password"
+      "alienator88-sentinel"
+      "bettercmdtab"
+      "compresso"
+      "font-geist"
+      "font-geist-mono"
+      "font-jetbrains-mono"
+      "font-jetbrains-mono-nerd-font"
+      "homebrew-app"
+      "iina"
+      "keka"
+      "localsend"
+      "megacmd-app"
+      "t3-code"
+      "telegram"
+      "vlc"
+    ];
   };
 }

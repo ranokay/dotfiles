@@ -14,8 +14,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: DeterminateSystems/determinate-nix-action@v3
-      # Evaluation catches the whole class of configuration errors; building
-      # the closure is the local gate, not CI's job.
-      - run: nix flake check --no-build
-      - run: nix build .#checks.aarch64-darwin.{formatting,statix,deadnix,shellcheck}
+      - uses: DeterminateSystems/determinate-nix-action@v3.24.3
+        with:
+          extra-conf: |
+            extra-substituters = https://cache.numtide.com
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+      - run: nix flake check

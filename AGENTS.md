@@ -52,7 +52,7 @@ the gate; nothing else is authoritative.
 | App Store app | `docs/manual.md` only |
 | Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` |
 | Preference | Decide the file by rule 4, then add it |
-| Secret | Never in this repo; see `docs/plan.md` |
+| Secret | Never in this repo; see `docs/runbook.md` |
 
 ## Conventions
 

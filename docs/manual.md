@@ -25,7 +25,9 @@ accounts) or because it needs a human decision (licences, sign-ins).
 - [ ] App Store apps installed and signed in.
 - [ ] Licences activated (1Password, any paid editor).
 - [ ] VS Code signed in so Settings Sync restores extensions.
-- [ ] T3 Code signed in.
+- [ ] T3 Code Nightly signed in; it remains a manual exception because the
+      current cask installs Alpha.
+- [ ] CompressO retained manually until its third-party cask is repaired.
 - [ ] 1Password CLI integration enabled (`op signin` works).
 
 ## Agents
@@ -34,7 +36,17 @@ accounts) or because it needs a human decision (licences, sign-ins).
 - [ ] `codex` authenticated.
 - [ ] `opencode` authenticated and pointed at the right provider.
 - [ ] MCP servers respond (`claude mcp list`, `codex mcp list`).
-- [ ] Factory service-account token at `~/.config/factory/token`, mode `0600`.
+- [ ] Factory service-account token is stored in Keychain by Factory
+      bootstrap; no token file or global environment variable exists.
+
+## Manual tool exceptions
+
+These remain outside Nix until a deterministic Darwin package exists. They are
+appended after the Nix profile on PATH, and `mac doctor` reports loose binaries.
+
+- Ardia CLI, Cua and CuaDriver.
+- Warp TUI, Serena, Lume, Threadbear's runner launcher and droppykit.
+- `N_m3u8DL-RE`, Poetry and the Bun-global Codacy/OCR/Oxc tools.
 
 ## Accounts
 

@@ -26,6 +26,12 @@
           useSmartQuotesAndDashes = false;
         };
       };
+
+      appleIntelligenceAndSiri.siri.enable = false;
+      menuBar.siri = false;
+      privacyAndSecurity.appleAdvertising.personalizedAds = false;
+
+      desktopAndDock.windows.closeWindowsWhenQuittingAnApplication = true;
     };
   };
 }

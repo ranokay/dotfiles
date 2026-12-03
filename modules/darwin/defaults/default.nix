@@ -4,5 +4,8 @@
 # `modules/home/defaults.nix`. No key is written by both.
 { ... }:
 {
-  imports = [ ./system.nix ];
+  imports = [
+    ./system.nix
+    ./plist.nix
+  ];
 }

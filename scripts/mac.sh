@@ -29,7 +29,7 @@ mac — deterministic macOS management
   mac update            nix flake update, then apply
   mac rollback          activate the previous system generation
   mac doctor [--json]   ten health checks; 0 clean, 1 findings, 2 error
-  mac clean             collect garbage, keep 5 generations, clean brew
+  mac clean [--agents]  clean Homebrew or agent caches; Determinate owns store GC
   mac agents sync       bump only the llm-agents input, smoke test, apply
   mac manual            the checklist only a human can complete
   mac restore           the from-scratch runbook
@@ -46,13 +46,41 @@ rebuild() {
   fi
 }
 
+build_system() {
+  nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system"
+}
+
 generation() {
-  rebuild --list-generations 2>/dev/null | tail -n 1 | awk '{ print $1 }'
+  local current link candidate
+  current=$(readlink /run/current-system 2>/dev/null) || {
+    echo unknown
+    return
+  }
+  for link in /nix/var/nix/profiles/system-*-link; do
+    [ -L "$link" ] || continue
+    candidate=$(readlink "$link")
+    if [ "$candidate" = "$current" ]; then
+      candidate=${link##*/system-}
+      echo "${candidate%-link}"
+      return
+    fi
+  done
+  echo unknown
+}
+
+list_generations() {
+  local link target generation
+  for link in /nix/var/nix/profiles/system-*-link; do
+    [ -L "$link" ] || continue
+    target=$(readlink "$link")
+    generation=${link##*/system-}
+    printf '%s\t%s\n' "${generation%-link}" "$target"
+  done | sort -n
 }
 
 lock_age_days() {
   local stamp
-  stamp=$(stat -f %m "$DOTFILES/flake.lock" 2>/dev/null) || {
+  stamp=$(/usr/bin/stat -f %m "$DOTFILES/flake.lock" 2>/dev/null) || {
     echo null
     return
   }
@@ -68,7 +96,7 @@ agent_version() {
   "$bin" --version 2>/dev/null | head -n 1 | sed 's/^[^0-9]*//'
 }
 
-free_gib() { df -g / | awk 'NR==2 { print $4 }'; }
+free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
 nix_size() { du -sh /nix/store 2>/dev/null | awk '{ print $1 }'; }
 
 cmd_status() {
@@ -116,9 +144,8 @@ cmd_status() {
 cmd_diff() {
   local json=${1:-}
   need_repo
-  (cd "$DOTFILES" && rebuild build --flake "$DOTFILES#mac") >/dev/null
   local next
-  next=$(realpath "$DOTFILES/result")
+  next=$(build_system)
   if [ "$next" = "$(realpath /run/current-system)" ]; then
     [ "$json" = "--json" ] && jq -n '{ drift: false }'
     [ "$json" = "--json" ] || say "no drift"
@@ -136,23 +163,21 @@ cmd_diff() {
 
 cmd_apply() {
   need_repo
+  build_system >/dev/null
   rebuild switch --flake "$DOTFILES#mac"
+  cmd_doctor
 }
 
 cmd_update() {
   need_repo
   (cd "$DOTFILES" && nix flake update)
   cmd_apply
-  if [ -n "$(git -C "$DOTFILES" status --porcelain flake.lock)" ]; then
-    git -C "$DOTFILES" add flake.lock
-    git -C "$DOTFILES" commit -q -m "chore: flake update"
-    git -C "$DOTFILES" push -q || warn "could not push flake.lock"
-  fi
+  say "flake.lock updated in the working tree; review and commit it explicitly"
 }
 
 cmd_rollback() {
   say "generations:"
-  rebuild --list-generations || die "cannot list generations"
+  list_generations
   say ""
   rebuild --rollback
 }
@@ -167,14 +192,20 @@ cmd_doctor() {
 }
 
 cmd_clean() {
-  say "collecting garbage older than 14 days"
-  nix-collect-garbage --delete-older-than 14d
-  say "keeping the last 5 system generations"
-  nix-env --delete-generations +5 -p /nix/var/nix/profiles/system
+  local mode=${1:-} dir
+  if [ "$mode" = "--agents" ]; then
+    for dir in "$HOME/.cache/claude" "$HOME/.cache/codex" "$HOME/.cache/opencode" "$HOME/Library/Caches/claude" "$HOME/Library/Caches/codex" "$HOME/Library/Caches/opencode"; do
+      [ -d "$dir" ] && rm -rf "$dir"
+    done
+    say "agent caches removed; auth, sessions and project history were left untouched"
+    return
+  fi
+  [ -z "$mode" ] || die "usage: mac clean [--agents]"
   if [ -x /opt/homebrew/bin/brew ]; then
     say "cleaning Homebrew caches"
     /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warn "brew cleanup failed"
   fi
+  say "Nix store garbage collection remains owned by Determinate"
   say "free space now: $(free_gib) GiB"
 }
 
@@ -186,10 +217,10 @@ factory_busy() {
 }
 
 smoke() {
-  local root=$1 bin
+  local bindir=$1 bin
   for bin in claude codex opencode; do
-    [ -x "$root/sw/bin/$bin" ] || return 1
-    "$root/sw/bin/$bin" --version >/dev/null 2>&1 || return 1
+    [ -x "$bindir/$bin" ] || return 1
+    "$bindir/$bin" --version >/dev/null 2>&1 || return 1
   done
 }
 
@@ -206,35 +237,60 @@ cmd_agents_sync() {
     say "a Factory Run is in flight, skipping"
     return 0
   fi
-  [ -z "$(git status --porcelain flake.lock)" ] || die "flake.lock has uncommitted changes"
+  [ -z "$(git status --porcelain)" ] || die "working tree must be clean before syncing agents"
 
   say "bumping llm-agents"
   nix flake update llm-agents
 
   say "building"
-  if ! rebuild build --flake "$DOTFILES#mac"; then
+  local next
+  if ! next=$(build_system); then
     git checkout -- flake.lock
     die "build failed, flake.lock restored"
   fi
 
-  if ! smoke "$DOTFILES/result"; then
+  local home_path
+  if ! home_path=$(nix eval --raw "$DOTFILES#darwinConfigurations.mac.config.home-manager.users.ranokay.home.path"); then
+    git checkout -- flake.lock
+    die "could not evaluate the Home Manager profile, flake.lock restored"
+  fi
+  if ! smoke "$home_path/bin"; then
     git checkout -- flake.lock
     die "agent smoke test failed, flake.lock restored"
   fi
 
   say "activating"
-  rebuild switch --flake "$DOTFILES#mac"
+  if ! rebuild switch --flake "$DOTFILES#mac"; then
+    git checkout -- flake.lock
+    die "activation failed, flake.lock restored"
+  fi
 
-  git add flake.lock
-  git commit -q -m "chore: bump llm-agents" || true
-  git push -q || warn "could not push flake.lock"
   say "agents synced: $(agent_version claude) · $(agent_version codex) · $(agent_version opencode)"
+  say "flake.lock updated in the working tree; review and commit it explicitly"
 }
 
 cmd_docs() {
   local file="$DOCS/$1"
   [ -f "$file" ] || die "missing $file"
   cat "$file"
+}
+
+cmd_restore() {
+  local file="$DOCS/runbook.md" line section=""
+  [ -f "$file" ] || die "missing $file"
+  if [ ! -t 0 ]; then
+    cat "$file"
+    return
+  fi
+  while IFS= read -r line; do
+    if [[ "$line" == "## "* ]]; then
+      if [ -n "$section" ]; then
+        read -r -p "Press Enter for the next restore step..." _
+      fi
+      section=$line
+    fi
+    printf '%s\n' "$line"
+  done < "$file"
 }
 
 case "${1:-}" in
@@ -244,7 +300,7 @@ case "${1:-}" in
   update) cmd_update ;;
   rollback) cmd_rollback ;;
   doctor) shift; cmd_doctor "${1:-}" ;;
-  clean) cmd_clean ;;
+  clean) shift; cmd_clean "${1:-}" ;;
   agents)
     shift
     [ "${1:-}" = "sync" ] || die "usage: mac agents sync [--auto]"
@@ -252,7 +308,7 @@ case "${1:-}" in
     cmd_agents_sync "${1:-}"
     ;;
   manual) cmd_docs manual.md ;;
-  restore) cmd_docs runbook.md ;;
+  restore) cmd_restore ;;
   "" | -h | --help | help) usage ;;
   *) usage; die "unknown command: $1" ;;
 esac

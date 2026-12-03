@@ -4,10 +4,14 @@
     inputs.determinate.darwinModules.default
     inputs.nix-homebrew.darwinModules.nix-homebrew
     inputs.home-manager.darwinModules.home-manager
+    inputs.nix-plist-manager.darwinModules.default
     ../../modules/darwin
   ];
 
-  nixpkgs.hostPlatform = "aarch64-darwin";
+  nixpkgs = {
+    hostPlatform = "aarch64-darwin";
+    config.allowUnfree = true;
+  };
 
   networking = {
     hostName = "mac";

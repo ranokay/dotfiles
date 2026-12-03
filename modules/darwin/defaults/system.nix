@@ -20,20 +20,27 @@
 
     trackpad = {
       Clicking = true;
+      TrackpadRightClick = true;
       TrackpadThreeFingerDrag = true;
     };
 
     dock = {
       orientation = "bottom";
       autohide = true;
-      tilesize = 40;
+      tilesize = 48;
       magnification = false;
-      mineffect = "scale";
       minimize-to-application = true;
       show-recents = false;
       show-process-indicators = true;
       mru-spaces = false;
+      scroll-to-open = false;
       static-only = true;
+    };
+
+    menuExtraClock = {
+      Show24Hour = true;
+      ShowSeconds = false;
+      FlashDateSeparators = false;
     };
 
     finder = {
@@ -48,7 +55,9 @@
       FXEnableExtensionChangeWarning = false;
       FXPreferredViewStyle = "Nlsv";
       FXDefaultSearchScope = "SCcf";
+      FXRemoveOldTrashItems = true;
       NewWindowTarget = "Home";
+      QuitMenuItem = true;
       _FXSortFoldersFirst = true;
       _FXShowPosixPathInTitle = true;
     };
@@ -56,7 +65,7 @@
     screencapture = {
       type = "png";
       target = "file";
-      location = "~/Desktop";
+      location = "~/Pictures/Screenshots";
       disable-shadow = true;
       show-thumbnail = false;
       include-date = true;
@@ -71,6 +80,8 @@
       GuestEnabled = false;
       DisableConsoleAccess = true;
     };
+
+    CustomSystemPreferences."com.apple.SoftwareUpdate".AutomaticCheckForUpdates = true;
 
     # macOS updates are applied deliberately, not overnight.
     SoftwareUpdate.AutomaticallyInstallMacOSUpdates = false;

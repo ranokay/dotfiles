@@ -5,6 +5,7 @@
   programs = {
     git = {
       enable = true;
+      hooks.pre-push = ../../hooks/pre-push;
       settings = {
         user = {
           name = "ranokay";
@@ -24,6 +25,19 @@
         branch.sort = "-committerdate";
         tag.sort = "version:refname";
         help.autocorrect = "prompt";
+
+        # Commits are signed with the SSH key that also verifies them. The
+        # key path is the only thing a machine needs to know; the key itself
+        # is state in ~/.ssh, never in this repo.
+        user.signingkey = "~/.ssh/id_ed25519_signing";
+        commit.gpgsign = true;
+        gpg = {
+          format = "ssh";
+          ssh = {
+            program = "ssh-keygen";
+            allowedSignersFile = "~/.ssh/allowed_signers";
+          };
+        };
       };
     };
 
@@ -37,13 +51,12 @@
       };
     };
 
-    # Provides the credential helper, so unattended `mac agents sync` pushes
-    # never wait for a password prompt.
     gh = {
       enable = true;
       settings = {
         git_protocol = "https";
         prompt = "enabled";
+        aliases.co = "pr checkout";
       };
     };
   };

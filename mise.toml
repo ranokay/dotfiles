@@ -3,7 +3,7 @@
 # project's own mise.toml; there are no global tools and no global runtimes.
 
 [settings]
-auto_update = false
+lockfile = true
 
 [tasks.check]
 description = "The gate: flake checks (formatting, lint, shellcheck, closure)"

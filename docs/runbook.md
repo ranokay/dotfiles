@@ -29,9 +29,9 @@ cd ~/dotfiles
 nix run .#darwin-rebuild -- switch --flake .#mac
 ```
 
-The first switch installs Home Manager, Homebrew, the shell and the `mac`
-CLI. It does not install casks or apps: those are phase 2 of
-`docs/plan.md`.
+The first switch installs Home Manager, Homebrew, the shell, the `mac` CLI,
+and every package and cask declared by the flake. App Store apps, licences and
+manual exceptions remain on the checklist.
 
 ## 4. Credentials
 
@@ -39,8 +39,8 @@ CLI. It does not install casks or apps: those are phase 2 of
 2. Restore the SSH key from 1Password, or create a new one and add it to
    GitHub.
 3. `gh auth login` — HTTPS, so agents and unattended pushes work.
-4. Put the Factory service-account token at `~/.config/factory/token` with
-   mode `0600`. Never export it globally.
+4. Let Factory bootstrap store its service-account token in Keychain. Do not
+   create a token file or export the token into the global environment.
 
 ## 5. Manual checklist
 
@@ -68,8 +68,8 @@ mac doctor      # the daemon check must now pass
 ## 7. If something is wrong
 
 ```sh
-mac rollback              # previous generation
-darwin-rebuild --list-generations
+mac rollback              # lists generations, then activates the previous one
+mac status                # current generation and system path
 ```
 
 A generation is a complete previous system. Rolling back is not a repair, it
