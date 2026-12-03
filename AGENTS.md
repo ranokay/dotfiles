@@ -11,15 +11,20 @@ built yet links the issue that lands it.
   build of the darwin closure. Must pass before any commit is pushed.
 - `mise run fmt` — format with `nixfmt`.
 - `mac diff` — what would change on this machine.
-- `mac apply` — build and activate. Never run this from CI.
+- `mac apply` — build and activate (sudo, Touch ID). Never run this from CI.
 - `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
   release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
+
+Git hooks come from `hk.pkl`: pre-commit lints staged files with the flake's
+`lintTools`, pre-push runs `mise run check`. The global `hook.hk-*` entries
+are declared in `modules/home/git.nix`; `hk install` is not used.
 
 ## Layout
 
 | Path | Owns |
 | --- | --- |
-| `flake.nix` | Inputs and the single `mac` host |
+| `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the hk check |
+| `vars/` | Machine identity: username, full name, email, home directory, hostname |
 | `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | Host identity, user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
@@ -60,6 +65,7 @@ built yet links the issue that lands it.
 | GUI app without a cask | Pinned derivation, max five; otherwise `docs/manual.md` |
 | App Store app | `docs/manual.md` only |
 | Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` |
+| Linter or formatter for hooks | The flake's `lintTools`/devShell, never a global package ([ADR 0008](docs/adr/0008-runtimes-and-path.md)) |
 | Preference | Decide the file by rule 4, then add it |
 | Secret | Never in this repo; see `docs/runbook.md` |
 

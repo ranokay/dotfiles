@@ -31,8 +31,8 @@ The packaged binary and `scripts/mac.sh` go away. Exit codes stay 0 clean,
 
 ## Consequences
 
-Not built yet: [#7](https://github.com/ranokay/dotfiles/issues/7) moves the
-tasks, adds the zsh function, removes the packaging and drops the repo's
-`switch` task. Until then `mac` is the packaged binary and `mise.toml` also
-has a `switch` task. The zsh function is a shortcut, not a second
-implementation.
+Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): the repository's
+`switch` task is gone, so `mac apply` is the only activation path. Not built:
+[#7](https://github.com/ranokay/dotfiles/issues/7) still moves the subcommands
+to `mise-tasks/mac/`, adds the zsh function and removes the packaged binary.
+The zsh function is a shortcut, not a second implementation.

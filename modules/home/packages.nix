@@ -5,18 +5,20 @@
 {
   home.packages = with pkgs; [
     _1password-cli
+    bun
     gitleaks # rule catalog for the Factory secret guard hook
     glab # GitLab CLI
-    jadx # Android decompiler
+    go
+    hk # git hooks; the pre-commit entries live in modules/home/git.nix
     just # command runner
     lazygit # terminal git UI, aliased as `lg`
     neovim
+    nodejs # current LTS, with npx
     rclone
     ripgrep # `rg`
-    ruff
+    rustup # honours a project's rust-toolchain.toml
     tree
-    ty
-    uv
+    uv # manages Python per project
   ];
 
   programs.mise = {
@@ -24,7 +26,13 @@
     enableZshIntegration = true;
     # nixpkgs lags mise releases by weeks; the flake package is the one owner.
     package = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.mise;
-    globalConfig.settings.auto_update = false;
+    globalConfig.settings = {
+      auto_update = false;
+      # `mise activate` otherwise prepends its shims dir, which shadows Nix
+      # ([ADR 0008](../../docs/adr/0008-runtimes-and-path.md)). The hook-env
+      # still puts a project's own tools first when you enter it.
+      activate_shims = false;
+    };
   };
 
   # Atuin replaces the old `eval "$(atuin init zsh)"` line in ~/.zshrc, which

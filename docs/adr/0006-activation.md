@@ -28,6 +28,7 @@ not change that exit code. `mac doctor` itself keeps 0 clean and 1 findings.
 
 ## Consequences
 
-Not built yet: [#5](https://github.com/ranokay/dotfiles/issues/5) makes `mac apply` and `mac rollback` invoke `sudo`, fixes the
-exit codes, and deletes `launchd.agents.agents-update` along with
-`mac agents sync`. Until then activation fails as described in [#5](https://github.com/ranokay/dotfiles/issues/5).
+Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): `mac apply`,
+`mac update` and `mac rollback` invoke `sudo` (Touch ID), apply and update
+exit 0 after activation with doctor findings printed, and the launchd
+`agents-update` job and `mac agents sync` are gone.

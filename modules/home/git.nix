@@ -1,15 +1,14 @@
 # Human git operations use SSH. Agents authenticate with `gh` over HTTPS, so
 # no insteadOf rewrite is configured: it would hijack their clones.
-{ ... }:
+{ config, vars, ... }:
 {
   programs = {
     git = {
       enable = true;
-      hooks.pre-push = ../../hooks/pre-push;
       settings = {
         user = {
-          name = "ranokay";
-          email = "github@ranokay.com";
+          name = vars.username;
+          inherit (vars) email;
         };
         init.defaultBranch = "main";
         pull.rebase = true;
@@ -36,6 +35,20 @@
           ssh = {
             program = "ssh-keygen";
             allowedSignersFile = "~/.ssh/allowed_signers";
+          };
+        };
+
+        # Git 2.54+ config-based hooks, copied from `hk install --global`
+        # against a scratch HOME. `hk` is the Nix profile symlink, so the
+        # entries survive upgrades; repos without hk.pkl exit silently.
+        hook = {
+          "hk-pre-commit" = {
+            event = "pre-commit";
+            command = "test \"\${HK:-1}\" = \"0\" || ${config.home.profileDirectory}/bin/hk run pre-commit --from-hook --staged";
+          };
+          "hk-pre-push" = {
+            event = "pre-push";
+            command = "test \"\${HK:-1}\" = \"0\" || ${config.home.profileDirectory}/bin/hk run pre-push --from-hook";
           };
         };
       };

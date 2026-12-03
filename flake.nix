@@ -35,15 +35,28 @@
       ...
     }:
     let
-      inherit (nixpkgs) lib;
       system = "aarch64-darwin";
       pkgs = nixpkgs.legacyPackages.${system};
       mac = self.darwinConfigurations.mac;
+      vars = import ./vars;
+
+      # One definition for the linters: the gate runs these derivations, and
+      # the flake devShell hands the same ones to hk's pre-commit hook.
+      lintTools = with pkgs; {
+        inherit
+          deadnix
+          nixfmt
+          shellcheck
+          statix
+          ;
+      };
     in
     {
       darwinConfigurations.mac = nix-darwin.lib.darwinSystem {
         inherit system;
-        specialArgs = { inherit inputs; };
+        specialArgs = {
+          inherit inputs vars;
+        };
         modules = [ ./hosts/mac ];
       };
 
@@ -56,30 +69,44 @@
 
       formatter.${system} = pkgs.nixfmt-tree;
 
+      devShells.${system}.default = pkgs.mkShell {
+        packages = builtins.attrValues lintTools;
+      };
+
       checks.${system} = {
         closure = mac.system;
 
         formatting =
-          pkgs.runCommandLocal "check-formatting" { nativeBuildInputs = [ pkgs.nixfmt-tree ]; }
+          pkgs.runCommandLocal "check-formatting" { nativeBuildInputs = [ lintTools.nixfmt ]; }
             ''
               cd ${self}
-              ${lib.getExe pkgs.nixfmt-tree} --ci --tree-root . .
+              find . -name '*.nix' -print0 | xargs -0 nixfmt --check
               touch $out
             '';
 
-        statix = pkgs.runCommandLocal "check-statix" { nativeBuildInputs = [ pkgs.statix ]; } ''
+        statix = pkgs.runCommandLocal "check-statix" { nativeBuildInputs = [ lintTools.statix ]; } ''
           cd ${self}
           statix check .
           touch $out
         '';
 
-        deadnix = pkgs.runCommandLocal "check-deadnix" { nativeBuildInputs = [ pkgs.deadnix ]; } ''
+        deadnix = pkgs.runCommandLocal "check-deadnix" { nativeBuildInputs = [ lintTools.deadnix ]; } ''
           deadnix --fail ${self}
           touch $out
         '';
 
-        shellcheck = pkgs.runCommandLocal "check-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
-          shellcheck ${self}/scripts/*.sh
+        shellcheck =
+          pkgs.runCommandLocal "check-shellcheck" { nativeBuildInputs = [ lintTools.shellcheck ]; }
+            ''
+              shellcheck ${self}/scripts/*.sh
+              touch $out
+            '';
+
+        # hk.pkl is not Nix; validate it with the same hk the machine runs.
+        hk = pkgs.runCommandLocal "check-hk" { nativeBuildInputs = [ pkgs.hk ]; } ''
+          cd ${self}
+          export HOME=$TMPDIR
+          hk validate --deny-warnings
           touch $out
         '';
       };

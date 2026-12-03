@@ -28,6 +28,8 @@ and shellcheck on staged files, and `mise run check` before push.
 
 ## Consequences
 
-Not built yet: [#5](https://github.com/ranokay/dotfiles/issues/5) adds hk and the config-based entries, writes `hk.pkl`,
-deletes `hooks/pre-push` and drops `programs.git.hooks`. Today `git.nix` still
-sets a global pre-push hook.
+Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): `hk` comes from
+nixpkgs, the global `hook.hk-*` entries are declared in
+`modules/home/git.nix`, `hk.pkl` runs nixfmt, statix, deadnix and shellcheck
+before commit and `mise run check` before push, `programs.git.hooks` and
+`hooks/pre-push` are gone, and a repository without `hk.pkl` runs nothing.

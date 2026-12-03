@@ -33,6 +33,23 @@ The first switch installs Home Manager, Homebrew, the shell, the `mac` CLI,
 and every package and cask declared by the flake. App Store apps, licences and
 manual exceptions remain on the checklist.
 
+### Removing pre-Nix mise state
+
+A machine that predates this configuration still has global mise installs and
+shims under `~/.local/share/mise`. The shims no longer reach PATH
+([ADR 0008](adr/0008-runtimes-and-path.md)), and every global tool is
+Nix-owned or per project, so once the new generation is verified:
+
+```sh
+mac clean --mise --dry-run   # list what would go
+mac clean --mise             # delete installs and shims
+mac clean --backups          # Home Manager's *.before-nix-darwin files
+```
+
+`mac clean --mise` reports the freed size and leaves the rest of
+`~/.local/share/mise` alone. Mise recreates installs only for projects that
+declare tools; run `exec zsh` in any shell that predates the purge.
+
 ## 4. Credentials
 
 1. Install 1Password, sign in, enable the CLI integration.

@@ -1,0 +1,51 @@
+amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+
+// Bump this URL and min_hk_version together with hk in nixpkgs: an hk of a
+// different version downloads this schema at hook time instead of using the
+// copy built into the binary.
+min_hk_version = "2.13.0"
+
+// Each step starts `nix develop`, which shares one eval cache; running the
+// steps one at a time keeps concurrent evaluations from contending on it.
+jobs = 1
+
+// The linters are the flake devShell's packages, never global installs
+// (ADR 0008); `nix develop` supplies the exact derivations the gate uses.
+local lint = "nix develop --command"
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stage = true
+    stash = "git"
+    steps {
+      ["nixfmt"] {
+        glob = "**/*.nix"
+        check = "\(lint) nixfmt --check {{files}}"
+        fix = "\(lint) nixfmt {{files}}"
+      }
+      ["statix"] {
+        glob = "**/*.nix"
+        // statix takes one path, so loop over the staged files inside one shell.
+        check = "\(lint) bash -c 'for f in \"$@\"; do statix check \"$f\" || exit 1; done' _ {{files}}"
+        fix = "\(lint) bash -c 'for f in \"$@\"; do statix fix \"$f\" || exit 1; done' _ {{files}}"
+      }
+      ["deadnix"] {
+        glob = "**/*.nix"
+        check = "\(lint) deadnix --fail {{files}}"
+        fix = "\(lint) deadnix --edit {{files}}"
+      }
+      ["shellcheck"] {
+        glob = "**/*.sh"
+        check = "\(lint) shellcheck {{files}}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["check"] {
+        check = "mise run check"
+      }
+    }
+  }
+}

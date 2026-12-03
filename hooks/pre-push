@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-
-root=$(git rev-parse --show-toplevel)
-expected=${MAC_DOTFILES:-$HOME/dotfiles}
-[ "$root" = "$expected" ] || exit 0
-
-exec mise run check

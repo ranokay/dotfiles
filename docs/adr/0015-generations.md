@@ -25,6 +25,7 @@ with `sudo`; doctor warns above 30 generations.
 
 ## Consequences
 
-Not built yet: [#7](https://github.com/ranokay/dotfiles/issues/7) adds pruning to `mac clean` and the doctor warning. Today
-`mac clean` only clears Homebrew and agent caches; store GC remains
-Determinate's.
+Not built yet: [#7](https://github.com/ranokay/dotfiles/issues/7) adds pruning
+to `mac clean` and the doctor warning. Today `mac clean` clears Homebrew and
+agent caches, `--mise` and `--backups` remove the pre-Nix leftovers, and store
+GC remains Determinate's.
