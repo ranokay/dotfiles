@@ -30,6 +30,6 @@ guesses taste.
 ## Consequences
 
 Built: the three files, this record and rule 4 in `AGENTS.md`. Adding a
-preference starts by checking all three files. Of the three key-owning files,
-only `modules/home/defaults.nix` currently carries a territory comment; the
-other two rely on this record.
+preference starts by checking all three files. `modules/home/defaults.nix`
+has a file-header territory map; `system.nix` has an inline note; `plist.nix`
+relies on this record.
