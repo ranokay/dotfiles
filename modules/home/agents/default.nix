@@ -1,6 +1,6 @@
 # Three agent CLIs, one source: the `llm-agents` flake input. nixpkgs never
-# provides them, so a stale nixpkgs cannot pin an agent; updates are CI PRs
-# ([ADR 0005](../../../docs/adr/0005-updates.md)), not a local job.
+# provides them, so a stale nixpkgs cannot pin an agent; the CI update PRs
+# described in ADR 0005 will bump it, not a local job.
 { ... }:
 {
   imports = [

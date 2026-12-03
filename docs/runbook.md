@@ -38,12 +38,18 @@ manual exceptions remain on the checklist.
 A machine that predates this configuration still has global mise installs and
 shims under `~/.local/share/mise`. The shims no longer reach PATH
 ([ADR 0008](adr/0008-runtimes-and-path.md)), and every global tool is
-Nix-owned or per project, so once the new generation is verified:
+Nix-owned or per project. The Factory secrets agent must already run on the
+Nix `uv` ([ranokay/factory#321](https://github.com/ranokay/factory/issues/321),
+fixed by [PR #324](https://github.com/ranokay/factory/pull/324)): the purge
+deletes the mise Python it used to run on. Then, once the new generation is
+verified:
 
 ```sh
 mac clean --mise --dry-run   # list what would go
 mac clean --mise             # delete installs and shims
 mac clean --backups          # Home Manager's *.before-nix-darwin files
+launchctl kickstart -k gui/$(id -u)/dev.factory.secrets; echo $?
+launchctl getenv CONTEXT7_API_KEY | wc -c   # non-zero
 ```
 
 `mac clean --mise` reports the freed size and leaves the rest of
@@ -71,10 +77,11 @@ the next boot.
 
 ## 6. Verify
 
-```sh
+```zsh
 mac doctor      # expect warnings for anything still manual
 mac diff        # expect no drift
-print -l $path  # Nix first, no mise shims; a mise project adds its dirs first
+print -l $path | head -3                              # Nix first, no mise shims
+(cd ~/Developer/factory && print -l $path | head -3)  # project tools first
 ```
 
 Reboot, then:
