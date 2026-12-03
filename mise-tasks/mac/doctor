@@ -183,13 +183,17 @@ check_brew() {
 # condition the apply preflight refuses, so it is visible before a switch.
 check_taps() {
   local taps=/opt/homebrew/Library/Taps
-  if [ -L "$taps" ]; then
-    ok taps "taps link to $(readlink "$taps")"
-  elif [ -d "$taps" ]; then
-    warn taps "mutable checkouts at $taps; mac apply refuses until they move to $taps.pre-nix"
-  else
-    unknown taps "no Homebrew taps at $taps yet"
-  fi
+  case "$(taps_state "$taps")" in
+    linked)
+      ok taps "taps link to $(readlink "$taps")"
+      ;;
+    mutable)
+      warn taps "mutable checkouts at $taps; mac apply refuses until they move to $taps.pre-nix"
+      ;;
+    *)
+      unknown taps "no Homebrew taps at $taps yet"
+      ;;
+  esac
 }
 
 check_rc() {
