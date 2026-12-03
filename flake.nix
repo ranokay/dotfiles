@@ -42,7 +42,7 @@
 
       # The expectations doctor and clean read, built from the same Home
       # Manager text the activation writes. The fixture test consumes it so
-      # the retention numbers are never copied into the test.
+      # the retention policy comes from the generated file, not a test copy.
       expected =
         pkgs.writeText "mac-expected.json"
           mac.config.home-manager.users.${vars.username}.home.file.".config/mac/expected.json".text;

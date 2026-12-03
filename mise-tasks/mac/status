@@ -9,24 +9,6 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 json=${usage_json:-false}
 
-generation() {
-  local current link candidate
-  current=$(readlink /run/current-system 2>/dev/null) || {
-    echo unknown
-    return
-  }
-  for link in "$SYSTEM_PROFILE"-*-link; do
-    [ -L "$link" ] || continue
-    candidate=$(readlink "$link")
-    if [ "$candidate" = "$current" ]; then
-      candidate=${link##*/system-}
-      echo "${candidate%-link}"
-      return
-    fi
-  done
-  echo unknown
-}
-
 lock_age_days() {
   local stamp
   stamp=$(/usr/bin/stat -f %m "$DOTFILES/flake.lock" 2>/dev/null) || {
@@ -45,7 +27,8 @@ agent_version() {
   "$bin" --version 2>/dev/null | head -n 1 | sed 's/^[^0-9]*//'
 }
 
-gen=$(generation)
+gen=$(active_system_generation)
+gen=${gen:-unknown}
 age=$(lock_age_days)
 dirty=$(git -C "$DOTFILES" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
 disk=$(free_gib)

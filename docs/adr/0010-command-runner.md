@@ -13,12 +13,12 @@ duplicates `mac apply`.
 
 mise is the only command runner. The `mac` subcommands become file tasks under
 `mise-tasks/mac/` (apply, diff, status, update, rollback, doctor, clean,
-manual, restore), with arguments declared by `#USAGE` comments. Home Manager
-links that directory to `~/.config/mise/tasks/mac/`, so `mise run mac:apply`
-works in every directory; inside this repository the repo copy wins. A small
-zsh function named `mac` forwards its first argument to the matching task.
-The packaged binary and `scripts/mac.sh` go away. Exit codes stay 0 clean,
-1 drift, 2 error, and status, diff and doctor keep stable JSON.
+manual, restore, plus `help`), with arguments declared by `#USAGE` comments.
+Home Manager links those files to `~/.config/mise/tasks/mac/`, so
+`mise run mac:apply` works in every directory; inside this repository the repo
+copy wins. A small zsh function named `mac` forwards its first argument to the
+matching task. The packaged binary and `scripts/mac.sh` go away. Exit codes
+stay 0 clean, 1 drift, 2 error, and status, diff and doctor keep stable JSON.
 
 ## Alternatives considered
 

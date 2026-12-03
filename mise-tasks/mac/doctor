@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # mac doctor — compares the running machine with the expectations Home
-# Manager generated from the evaluated configuration. No expected value is
-# written here: change the flake, rebuild, and this file sees the new value.
+# Manager generated from the evaluated configuration. No preference, cask or
+# budget is written here; the checks below read the machine and the JSON.
 #MISE description="Audit the machine against the generated expectations"
 #MISE quiet=true
 #USAGE flag "--json" help="Machine-readable output"
@@ -73,7 +73,7 @@ check_path() {
 }
 
 check_pathdirs() {
-  local allowed prefixes dir nix extras=""
+  local allowed prefixes dir nix extras="" count=0
   allowed=$(mktemp)
   prefixes=$(mktemp)
   {
@@ -84,6 +84,7 @@ check_pathdirs() {
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
     dir=${dir%/}
+    count=$((count + 1))
     grep -Fxq "$dir" "$allowed" && continue
     nix=false
     while IFS= read -r prefix; do
@@ -98,9 +99,9 @@ check_pathdirs() {
   done <<<"$(printf '%s' "$PATH" | tr ':' '\n')"
   rm -f "$allowed" "$prefixes"
   if [ -z "$extras" ]; then
-    ok pathdirs "PATH has only Nix, base-system and allowed directories"
+    ok pathdirs "$count PATH entries, all Nix, base-system or allowed"
   else
-    warn pathdirs "unexpected directories:$extras"
+    warn pathdirs "$count PATH entries, unexpected:$extras"
   fi
 }
 
@@ -264,12 +265,11 @@ check_disk() {
   local free store cache_kib=0 dir size
   free=$(free_gib)
   store=$(nix_size)
-  for dir in "$HOME/.cache/claude" "$HOME/.cache/codex" "$HOME/.cache/opencode" \
-    "$HOME/Library/Caches/claude" "$HOME/Library/Caches/codex" "$HOME/Library/Caches/opencode"; do
+  while IFS= read -r dir; do
     [ -d "$dir" ] || continue
     size=$(du -sk "$dir" 2>/dev/null | awk '{ print $1 }')
     cache_kib=$((cache_kib + ${size:-0}))
-  done
+  done < <(agent_cache_dirs)
   if [ "$free" -lt 10 ]; then
     fail disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
   elif [ "$free" -lt 25 ] || [ "$cache_kib" -gt $((10 * 1024 * 1024)) ]; then
@@ -295,6 +295,8 @@ check_manual() {
   fi
 }
 
+# Loose binaries under the manual exceptions in docs/manual.md. Doctor cannot
+# read prose, so the names it should tolerate live here.
 check_installers() {
   local dir file name stale=() downloads manual=(
     ardia cua cua-driver cua-microvm-init cua-spacesd-linux-aarch64 cua-vz

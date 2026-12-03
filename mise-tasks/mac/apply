@@ -8,16 +8,6 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 need_repo
 
-rebuild() {
-  # nix-darwin activation must run as root. Touch ID comes from
-  # /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
-  if [ -x /run/current-system/sw/bin/darwin-rebuild ]; then
-    sudo /run/current-system/sw/bin/darwin-rebuild "$@"
-  else
-    sudo "$(command -v nix)" run "$DOTFILES#darwin-rebuild" -- "$@"
-  fi
-}
-
 nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system" >/dev/null
 rebuild switch --flake "$DOTFILES#mac"
 
@@ -26,6 +16,6 @@ status=0
 "$TASK_DIR/doctor" || status=$?
 case "$status" in
   0) ;;
-  1) warn "mac doctor reported findings" ;;
+  1) warning "mac doctor reported findings" ;;
   *) die "mac doctor failed with exit $status" ;;
 esac

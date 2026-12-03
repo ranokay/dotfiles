@@ -21,8 +21,4 @@ list_generations() {
 say "generations:"
 list_generations
 say ""
-if [ -x /run/current-system/sw/bin/darwin-rebuild ]; then
-  sudo /run/current-system/sw/bin/darwin-rebuild --rollback
-else
-  sudo "$(command -v nix)" run "$DOTFILES#darwin-rebuild" -- --rollback
-fi
+rebuild --rollback

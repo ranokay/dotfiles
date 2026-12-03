@@ -13,15 +13,54 @@ EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 
 SYSTEM_PROFILE=/nix/var/nix/profiles/system
 HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
+# Exported so shellcheck sees the absolute tools; tasks use them instead of
+# trusting sudo's PATH.
+export NIX=/nix/var/nix/profiles/default/bin/nix
+export NIX_ENV=/nix/var/nix/profiles/default/bin/nix-env
 
 say() { printf '%s\n' "$*"; }
-warn() { printf 'warning: %s\n' "$*" >&2; }
+warning() { printf 'warning: %s\n' "$*" >&2; }
 die() {
   printf 'error: %s\n' "$*" >&2
   exit 2
 }
 
+# A command that fails unexpectedly is an error (2), never drift (1).
+on_error() {
+  local status=$?
+  printf 'error: task failed with exit %s\n' "$status" >&2
+  exit 2
+}
+trap on_error ERR
+
 need_repo() { [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"; }
+
+docs_file() {
+  local file="$DOTFILES/docs/$1"
+  [ -f "$file" ] || die "missing $file"
+  printf '%s' "$file"
+}
+
+# nix-darwin activation must run as root. Touch ID comes from
+# /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
+rebuild() {
+  if [ -x /run/current-system/sw/bin/darwin-rebuild ]; then
+    sudo /run/current-system/sw/bin/darwin-rebuild "$@"
+  else
+    sudo "$(command -v nix)" run "$DOTFILES#darwin-rebuild" -- "$@"
+  fi
+}
+
+# The one list of agent cache directories clean removes and doctor sizes.
+agent_cache_dirs() {
+  printf '%s\n' \
+    "$HOME/.cache/claude" \
+    "$HOME/.cache/codex" \
+    "$HOME/.cache/opencode" \
+    "$HOME/Library/Caches/claude" \
+    "$HOME/Library/Caches/codex" \
+    "$HOME/Library/Caches/opencode"
+}
 
 # The expectations file is written by Home Manager from the evaluated
 # configuration; doctor and clean never carry their own copy of a value.

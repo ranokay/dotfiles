@@ -17,7 +17,7 @@ built yet links the issue that lands it.
 
 `mac` is a zsh function that forwards `mac <sub> …` to
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in
-`mise-tasks/mac/`; Home Manager links that directory to
+`mise-tasks/mac/`; Home Manager links those files to
 `~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
 repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read
 `~/.config/mac/expected.json`, which Home Manager writes from the evaluated
@@ -41,6 +41,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
+| `tests/` | Fixture checks the flake gate runs (generation retention) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules

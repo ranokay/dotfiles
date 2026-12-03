@@ -12,8 +12,6 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 dry=${usage_dry_run:-false}
-NIX=/nix/var/nix/profiles/default/bin/nix
-NIX_ENV=/nix/var/nix/profiles/default/bin/nix-env
 mode=""
 for flag in agents mise backups generations; do
   var="usage_$flag"
@@ -37,11 +35,10 @@ remove_path() {
 
 clean_agents() {
   local dir
-  for dir in "$HOME/.cache/claude" "$HOME/.cache/codex" "$HOME/.cache/opencode" \
-    "$HOME/Library/Caches/claude" "$HOME/Library/Caches/codex" "$HOME/Library/Caches/opencode"; do
+  while IFS= read -r dir; do
     [ -d "$dir" ] || continue
     remove_path "$dir"
-  done
+  done < <(agent_cache_dirs)
   if [ "$dry" = true ]; then
     say "dry run: no agent cache removed"
   else
@@ -61,10 +58,10 @@ clean_mise() {
     return
   }
   if [ "${MISE_ACTIVATE_SHIMS:-}" = "true" ] || [ "${MISE_ACTIVATE_SHIMS:-}" = "1" ]; then
-    warn "MISE_ACTIVATE_SHIMS is set in this shell; unset it or the next shell re-adds the shims"
+    warning "MISE_ACTIVATE_SHIMS is set in this shell; unset it or the next shell re-adds the shims"
   fi
   case ":$PATH:" in
-    *"/mise/shims:"*) warn "this shell still has the mise shims dir on PATH; run 'exec zsh' when done" ;;
+    *"/mise/shims:"*) warning "this shell still has the mise shims dir on PATH; run 'exec zsh' when done" ;;
   esac
   for dir in "$data/installs" "$data/shims"; do
     [ -e "$dir" ] || continue
@@ -95,7 +92,7 @@ clean_backups() {
 }
 
 clean_generations() {
-  local rows plan profile number action reason removed=0
+  local rows plan profile number action reason active_sys active_hm
   local sys=() hm=()
   need_expected
   rows=$(generation_rows)
@@ -103,18 +100,16 @@ clean_generations() {
     say "no system or Home Manager generations found"
     return
   fi
-  plan=$(printf '%s\n' "$rows" | plan_generations \
-    "${MAC_ACTIVE_SYSTEM:-$(active_system_generation)}" \
-    "${MAC_ACTIVE_HM:-$(active_hm_generation)}")
+  active_sys=${MAC_ACTIVE_SYSTEM:-$(active_system_generation)}
+  active_hm=${MAC_ACTIVE_HM:-$(active_hm_generation)}
+  plan=$(printf '%s\n' "$rows" | plan_generations "$active_sys" "$active_hm")
   # Deleting a profile's active generation would break rollback and the
   # running system; refuse rather than guess when it cannot be identified.
   if printf '%s\n' "$plan" | awk -F '\t' '$1 == "system" { found = 1 } END { exit !found }'; then
-    [ -n "${MAC_ACTIVE_SYSTEM:-$(active_system_generation)}" ] ||
-      die "cannot identify the active system generation; refusing to prune"
+    [ -n "$active_sys" ] || die "cannot identify the active system generation; refusing to prune"
   fi
   if printf '%s\n' "$plan" | awk -F '\t' '$1 == "home-manager" { found = 1 } END { exit !found }'; then
-    [ -n "${MAC_ACTIVE_HM:-$(active_hm_generation)}" ] ||
-      die "cannot identify the active Home Manager generation; refusing to prune"
+    [ -n "$active_hm" ] || die "cannot identify the active Home Manager generation; refusing to prune"
   fi
   while IFS=$'\t' read -r profile number action reason; do
     [ -n "$profile" ] || continue
@@ -137,19 +132,15 @@ clean_generations() {
   if [ ${#sys[@]} -gt 0 ]; then
     say "deleting system generations: ${sys[*]}"
     sudo "$NIX_ENV" -p "$SYSTEM_PROFILE" --delete-generations "${sys[@]}"
-    removed=1
   fi
   if [ ${#hm[@]} -gt 0 ]; then
     say "deleting Home Manager generations: ${hm[*]}"
     "$NIX_ENV" -p "$HM_PROFILE" --delete-generations "${hm[@]}"
-    removed=1
   fi
-  if [ "$removed" -eq 1 ]; then
-    say "collecting store garbage"
-    sudo "$NIX" store gc
-  else
-    say "no generation outside the retention window"
-  fi
+  # GC after pruning is the point of clean: it collects paths the deleted
+  # generations kept alive and anything else the current system does not use.
+  say "collecting store garbage"
+  sudo "$NIX" store gc
 }
 
 case "$mode" in
@@ -162,7 +153,7 @@ case "$mode" in
       say "dry run: would clean Homebrew caches"
     elif [ -x /opt/homebrew/bin/brew ]; then
       say "cleaning Homebrew caches"
-      /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warn "brew cleanup failed"
+      /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warning "brew cleanup failed"
     fi
     clean_generations
     say "free space now: $(free_gib) GiB"

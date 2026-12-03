@@ -6,8 +6,7 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 . "$TASK_DIR/_lib"
 
-file="$DOTFILES/docs/runbook.md"
-[ -f "$file" ] || die "missing $file"
+file=$(docs_file runbook.md)
 if [ ! -t 0 ]; then
   cat "$file"
   exit 0

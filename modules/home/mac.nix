@@ -198,8 +198,8 @@ let
       signed = osConfig.networking.applicationFirewall.allowSigned;
     };
     path = {
-      # Every directory a task shell may legitimately have; /etc/paths and
-      # the Nix prefixes are read separately at runtime.
+      # The two tails Home Manager appends after the Nix profile, plus the Nix
+      # profiles themselves; /etc/paths covers the OS directories at runtime.
       allowed = [
         "${home}/.local/bin"
         "${home}/.kiri/bin"
@@ -208,6 +208,8 @@ let
         "/run/current-system/sw/bin"
         "/nix/var/nix/profiles/default/bin"
       ];
+      # Directories a task shell may inherit from Nix itself. They are data so
+      # doctor has no directory policy of its own.
       nixPrefixes = [
         "/nix/store/"
         "/nix/var/nix/profiles/"
@@ -221,12 +223,17 @@ let
         reason = "declared in the flake";
       }) (unique declaredLaunchd)
       ++ mapAttrsToList (label: reason: { inherit label reason; }) manualLaunchd;
+    # Budgets from ADR 0015 and the issue: an interactive shell under 150 ms,
+    # and no more than 30 generations while clean keeps the newest 10 and 30
+    # days. The numbers live here, not in the shell.
     budgets = {
       zshStartupMs = 150;
       maxGenerations = 30;
       keepGenerations = 10;
       generationAgeDays = 30;
     };
+    # The store is immutable and huge, and the source tree is churn; indexing
+    # either buys Spotlight nothing.
     spotlight = [
       "/nix"
       "${home}/Developer"
