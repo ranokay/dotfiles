@@ -41,7 +41,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
-| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules

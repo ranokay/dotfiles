@@ -58,13 +58,14 @@
       pkgs = nixpkgs.legacyPackages.${system};
       mac = self.darwinConfigurations.mac;
       vars = import ./vars;
+      # The mac user's Home Manager config. Checks read the generated outputs
+      # from it, so they assert what activation writes, not the .nix text.
+      hm = mac.config.home-manager.users.${vars.username};
 
       # The expectations doctor and clean read, built from the same Home
       # Manager text the activation writes. The fixture test consumes it so
       # the retention policy comes from the generated file, not a test copy.
-      expected =
-        pkgs.writeText "mac-expected.json"
-          mac.config.home-manager.users.${vars.username}.home.file.".config/mac/expected.json".text;
+      expected = pkgs.writeText "mac-expected.json" hm.home.file.".config/mac/expected.json".text;
 
       # One definition for the linters: the gate runs these derivations, and
       # the flake devShell hands the same ones to hk's pre-commit hook.
@@ -154,6 +155,63 @@
           bash ${self}/tests/taps.sh
           touch $out
         '';
+
+        # ADR 0008's mise invariant as generated: activation on, shims off.
+        # It takes only the generated Home Manager files, so it never builds
+        # the system closure.
+        mise-activation =
+          pkgs.runCommandLocal "check-mise-activation"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+                pkgs.remarshal
+              ];
+              enableZshIntegration = builtins.toJSON hm.programs.mise.enableZshIntegration;
+              # One directory of startup surfaces, so adding a surface is one
+              # entry here and the fixture scans all of them without a second
+              # list to keep in sync. A name must not start with a dot: the
+              # fixture globs the directory and skips dotfiles.
+              surfaces = pkgs.linkFarm "mise-activation-surfaces" [
+                {
+                  name = "zshrc";
+                  path = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
+                }
+                {
+                  name = "zshenv";
+                  path = pkgs.writeText "zshenv" hm.home.file."./.zshenv".text;
+                }
+                {
+                  name = "programs.zsh.envExtra";
+                  path = pkgs.writeText "zsh-env-extra" hm.programs.zsh.envExtra;
+                }
+                {
+                  name = "home.sessionPath";
+                  path = pkgs.writeText "session-path" (builtins.concatStringsSep "\n" hm.home.sessionPath);
+                }
+                {
+                  name = "home.sessionVariables";
+                  path = pkgs.writeText "session-variables" (
+                    builtins.concatStringsSep "\n" (
+                      pkgs.lib.mapAttrsToList (name: value: "${name}=${toString value}") hm.home.sessionVariables
+                    )
+                  );
+                }
+                {
+                  name = "home.sessionVariablesExtra";
+                  path = pkgs.writeText "session-variables-extra" hm.home.sessionVariablesExtra;
+                }
+              ];
+              globalConfig = hm.xdg.configFile."mise/config.toml".source;
+            }
+            ''
+              export HOME=$TMPDIR
+              export MISE_ZSH_INTEGRATION=$enableZshIntegration
+              export MISE_SURFACES=$surfaces
+              export MISE_GLOBAL_CONFIG=$globalConfig
+              bash ${self}/tests/mise-activation.sh
+              touch $out
+            '';
 
         # hk.pkl is not Nix; validate it with the same hk the machine runs.
         hk = pkgs.runCommandLocal "check-hk" { nativeBuildInputs = [ pkgs.hk ]; } ''
