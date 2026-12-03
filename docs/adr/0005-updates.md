@@ -13,7 +13,7 @@ run `check`.
 
 ## Decision
 
-`flake.lock` reaches `main` only through two scheduled workflows.
+`flake.lock`'s automated path is two scheduled workflows.
 `.github/workflows/update-llm-agents.yml` runs daily and moves only the
 `llm-agents` input together with the pinned mise release
 ([ADR 0016](0016-pinned-release-binaries.md)).

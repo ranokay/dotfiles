@@ -44,7 +44,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/home/` | Shell, git, per-user defaults, the `mac` tasks and expectations |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
-| `scripts/` | `bump-mise.sh`, `build-budget.sh` with its allowlist; shellcheck-clean bash |
+| `scripts/` | `bump-mise.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
 | `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation, build budget) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
