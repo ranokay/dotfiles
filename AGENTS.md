@@ -12,24 +12,28 @@ built yet links the issue that lands it.
 - `mise run fmt` — format with `nixfmt`.
 - `mac diff` — what would change on this machine.
 - `mac apply` — build and activate. Never run this from CI.
+- `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
+  release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
 
 ## Layout
 
 | Path | Owns |
 | --- | --- |
 | `flake.nix` | Inputs and the single `mac` host |
+| `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | Host identity, user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
 | `modules/home/` | Shell, git, per-user defaults, the `mac` CLI |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
-| `scripts/` | `mac` and `mac-doctor`; shellcheck-clean bash |
+| `scripts/` | `mac`, `mac-doctor` and `bump-mise`; shellcheck-clean bash |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules
 
 1. **One owner per artifact.** A tool comes from exactly one of: nixpkgs, the
-   `llm-agents` input, a Homebrew cask, or a human. Never two.
+   `llm-agents` input, a pinned upstream release binary in `packages/`, a
+   Homebrew cask, or a human. Never two.
 2. **No Homebrew formulae.** Homebrew runs casks only. `brew` is not on PATH,
    so `brew install` cannot shadow a Nix package.
 3. **No PATH edits outside Home Manager.** `~/.zshenv` and `~/.zshrc` are
@@ -51,6 +55,7 @@ built yet links the issue that lands it.
 | Want | Do |
 | --- | --- |
 | CLI or TUI tool | Add to `modules/home/` packages, from nixpkgs |
+| Fast-moving CLI nixpkgs lags | Pinned upstream release binary in `packages/`, see ADR 0016 |
 | GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix` |
 | GUI app without a cask | Pinned derivation, max five; otherwise `docs/manual.md` |
 | App Store app | `docs/manual.md` only |
