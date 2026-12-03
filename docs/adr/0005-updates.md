@@ -21,7 +21,8 @@ run `check`.
 root input in one PR; the input list is read from `flake.lock`, so a new input
 is covered without editing the workflow. Both use
 `peter-evans/create-pull-request`, pinned by commit, request only
-`contents: write` and `pull-requests: write`, and have `workflow_dispatch`.
+`contents: read` (the fine-grained PAT carries the writes), and have
+`workflow_dispatch`.
 Each PR runs `check`, so the full darwin closure builds on GitHub's macOS
 runner before merge ([#6](https://github.com/ranokay/dotfiles/issues/6)).
 
