@@ -1,0 +1,16 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>ranokay/factory", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["github-actions"],
+  "nix": {
+    "enabled": false
+  },
+  "packageRules": [
+    {
+      "description": "Factory tooling stays on a release tag (Factory ADR 0010); zizmor and pinact exempt it.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["ranokay/factory", "ranokay/factory/**"],
+      "pinDigests": false
+    }
+  ]
+}

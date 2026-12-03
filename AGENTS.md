@@ -14,6 +14,10 @@ built yet links the issue that lands it.
 - `mac apply` — build and activate (sudo, Touch ID). Never run this from CI.
 - `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
   release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
+- `.github/workflows/update-*.yml` — the only path that commits `flake.lock`
+  ([ADR 0005](docs/adr/0005-updates.md)); the daily workflow also runs
+  `scripts/bump-mise.sh`. `mac update` may move the lock in the working tree
+  for a manual commit and stays manual.
 
 `mac` is a zsh function that forwards `mac <sub> …` to
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in
@@ -31,7 +35,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 
 | Path | Owns |
 | --- | --- |
-| `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the hk check |
+| `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the flake checks |
 | `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap` |
 | `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
@@ -39,9 +43,10 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
 | `modules/home/` | Shell, git, per-user defaults, the `mac` tasks and expectations |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
-| `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
+| `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
+| `scripts/` | `bump-mise.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
-| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation, build budget) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules

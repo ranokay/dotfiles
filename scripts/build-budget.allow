@@ -1,0 +1,68 @@
+# Derivation names allowed to build in the darwin closure. One ERE per line,
+# matched against the name without its store hash and .drv suffix; the text
+# after # says why that derivation is a trivial config artifact (a script, a
+# symlink tree or a generated file), never a compile. Keep the list exact: an
+# over-broad pattern hides the compiles the budget exists to catch (ADR 0011).
+# Versions appear where they move with an input: the package stays trivial.
+^darwin-system-[0-9]+\.[0-9]+\.[0-9a-f]+$             # system toplevel symlink tree
+^system-path$                                        # system package symlink tree
+^system-applications$                                # /Applications symlink tree
+^user-environment$                                   # per-user package symlink tree
+^fonts$                                              # /Library/Fonts symlink tree
+^etc$                                                # generated /etc tree
+^etc-config\.json$                                   # generated /etc/config.json
+^etc-nix\.custom\.conf$                              # generated /etc/nix/nix.custom.conf
+^etc-zshenv$                                         # generated /etc/zshenv
+^etc-zshrc$                                          # generated /etc/zshrc
+^etc-zprofile$                                       # generated /etc/zprofile
+^etc-bashrc$                                         # generated /etc/bashrc
+^etc-sudo_local$                                     # generated /etc/pam.d/sudo_local
+^darwin-version\.json$                               # generated nix-darwin version record
+^darwin-option$                                      # nix-darwin option reader script
+^darwin-rebuild$                                     # nix-darwin rebuild script
+^check-link-targets\.sh$                             # nix-darwin symlink-check script
+^activate-system-start$                              # nix-darwin launchd helper script
+^org\.nixos\.activate-system\.plist$                 # nix-darwin launchd plist
+^launchd$                                            # nix-darwin launchd directory tree
+^activation-[a-z0-9]+$                               # nix-darwin activation shell scripts
+^set-environment$                                    # activation environment script
+^cleanup$                                            # Home Manager activation step
+^link$                                               # Home Manager activation step
+^home-manager-generation$                            # Home Manager generation script
+^home-manager-files$                                 # Home Manager file tree
+^home-manager-path$                                  # Home Manager package symlink tree
+^home-manager-agents$                                # generated launchd agents directory
+^home-manager-agent-domains$                         # generated agent domain list
+^home-manager-agent-restart-triggers$                # generated restart-trigger list
+^home-manager-applications$                          # generated application links
+^home-manager-fonts$                                 # generated font links
+^hm_\.\.zprofile$                                    # Home Manager link for ~/.zprofile
+^hm_\.\.zshrc$                                       # Home Manager link for ~/.zshrc
+^hm_\.\.zshenv$                                      # Home Manager link for ~/.zshenv
+^hm_gitconfig$                                       # Home Manager link for ~/.gitconfig
+^hm_\.configmacexpected\.json$                       # generated expectations JSON
+^hm_LibraryFonts\.homemanagerfontsversion$           # font version stamp
+^hm_Users[^.]+\.cache\.keep$                         # empty keep file
+^hm_Users[^.]+\.localstate\.keep$                    # empty keep file
+^hm-session-vars\.sh$                                # generated session variables script
+^hm-modules-messages$                                # generated module messages
+^hm-putter\.json$                                    # generated putter record
+^launchd-empty-restart-triggers\.json$               # generated empty trigger list
+^claude-code-settings\.json$                         # generated Claude Code settings
+^gh-config\.yml$                                     # generated GitHub CLI config
+^mise-config$                                        # generated mise config
+^starship-config$                                    # generated starship config
+^brew$                                               # nix-homebrew brew launcher
+^brew\.in$                                           # nix-homebrew brew launcher template
+^brew-[0-9]+\.[0-9]+\.[0-9]+-patched$                # patched brew shell script
+^Brewfile$                                           # generated Brewfile
+^taps-env$                                           # nix-homebrew taps environment script
+^nuke-homebrew-repository$                           # nix-homebrew setup script
+^setup-homebrew$                                     # nix-homebrew setup script
+^determinate-nixd-[0-9]+\.[0-9]+\.[0-9]+$            # copies the released daemon binary
+^determinate-nixd-shell-completions$                 # emits completions from the daemon binary
+^opencode2-compat$                                   # symlinks the llm-agents opencode binary
+^1password-cli-[0-9]+\.[0-9]+\.[0-9]+$               # unpacks the CLI from the pkg
+^op_apple_universal_v[0-9]+(\.[0-9]+)+\.pkg$         # 1Password fixed-output download
+^mise-[0-9]{4}\.[0-9]+\.[0-9]+$                      # installs the pinned mise binary
+^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download

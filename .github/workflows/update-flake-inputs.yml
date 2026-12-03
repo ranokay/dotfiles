@@ -1,0 +1,60 @@
+name: Update flake inputs
+
+# The weekly half of ADR 0005: every root input except llm-agents, which the
+# daily workflow owns, moves here in one PR. The list comes from flake.lock so
+# a new input is covered without editing this file.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+# The PAT in `token:` carries the writes; GITHUB_TOKEN writes nothing.
+permissions:
+  contents: read
+
+concurrency:
+  group: update-flake-inputs
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A GITHUB_TOKEN-authored PR would never start check. Fail loudly before
+      # spending a runner on an update nobody can merge.
+      - name: Require the update token
+        env:
+          UPDATE_TOKEN: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
+        run: ./scripts/check-update-token.sh
+      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+        with:
+          extra-conf: |
+            extra-substituters = https://cache.numtide.com
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+      - name: Update every other flake input
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t inputs < <(jq -r '.nodes.root.inputs | keys[] | select(. != "llm-agents")' flake.lock)
+          if [ ${#inputs[@]} -eq 0 ]; then
+            echo "::error::flake.lock has no inputs besides llm-agents"
+            exit 1
+          fi
+          printf 'updating: %s\n' "${inputs[*]}"
+          nix flake update "${inputs[@]}"
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
+          branch: ci/update-flake-inputs
+          delete-branch: true
+          add-paths: |
+            flake.lock
+          commit-message: Update flake inputs
+          title: Update flake inputs
+          body: |
+            The weekly update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md)) moves every root input except `llm-agents`, which the daily workflow owns.
+
+            `check` runs on this PR because `GH_TOKEN_FOR_UPDATES` authored it. Merge by hand after it is green.

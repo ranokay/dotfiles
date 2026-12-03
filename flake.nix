@@ -68,13 +68,17 @@
       expected = pkgs.writeText "mac-expected.json" hm.home.file.".config/mac/expected.json".text;
 
       # One definition for the linters: the gate runs these derivations, and
-      # the flake devShell hands the same ones to hk's pre-commit hook.
+      # the flake devShell supplies the same binaries to hk's steps (which use
+      # a subset). A tool lives here, never as a global install (ADR 0008).
       lintTools = with pkgs; {
         inherit
+          actionlint
           deadnix
           nixfmt
+          pinact
           shellcheck
           statix
+          zizmor
           ;
       };
     in
@@ -220,6 +224,46 @@
           hk validate --deny-warnings
           touch $out
         '';
+
+        # The workflows are code too: actionlint for syntax and expressions,
+        # pinact for full-SHA pins, zizmor for the rest. All three run offline
+        # so the sandbox needs no network. Factory release tags are exempt
+        # from hash pinning (Factory ADR 0010) in .pinact.yaml and zizmor.yml.
+        workflows =
+          pkgs.runCommandLocal "check-workflows"
+            {
+              nativeBuildInputs = [
+                lintTools.actionlint
+                lintTools.pinact
+                lintTools.zizmor
+              ];
+            }
+            ''
+              cd ${self}
+              export HOME=$TMPDIR
+              actionlint .github/workflows/*.yml
+              pinact run --check --fix=false --no-api
+              zizmor --offline --config zizmor.yml .github
+              touch $out
+            '';
+
+        # The budget parser and allowlist against fixture logs; the real
+        # closure dry-run is check.yml's step, not a sandboxed check.
+        build-budget =
+          pkgs.runCommandLocal "check-build-budget"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.gawk
+                pkgs.gnugrep
+                pkgs.gnused
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/build-budget.sh
+              touch $out
+            '';
       };
     };
 }

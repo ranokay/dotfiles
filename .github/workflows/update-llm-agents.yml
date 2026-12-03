@@ -1,0 +1,54 @@
+name: Update llm-agents
+
+# The daily half of ADR 0005: the llm-agents input and the pinned mise
+# release (ADR 0016) move here and nowhere else. The PR must be authored by
+# the fine-grained PAT, not GITHUB_TOKEN, or check.yml never runs on it.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+# The PAT in `token:` carries the writes; GITHUB_TOKEN writes nothing.
+permissions:
+  contents: read
+
+concurrency:
+  group: update-llm-agents
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A GITHUB_TOKEN-authored PR would never start check. Fail loudly before
+      # spending a runner on an update nobody can merge.
+      - name: Require the update token
+        env:
+          UPDATE_TOKEN: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
+        run: ./scripts/check-update-token.sh
+      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+        with:
+          extra-conf: |
+            extra-substituters = https://cache.numtide.com
+            extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+      - name: Update llm-agents
+        run: nix flake update llm-agents
+      - name: Bump the mise pin
+        run: ./scripts/bump-mise.sh
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
+          branch: ci/update-llm-agents
+          delete-branch: true
+          add-paths: |
+            flake.lock
+            packages/mise.nix
+          commit-message: Update llm-agents and the mise pin
+          title: Update llm-agents and the mise pin
+          body: |
+            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise release.
+
+            `check` runs on this PR because `GH_TOKEN_FOR_UPDATES` authored it. Merge by hand after it is green.

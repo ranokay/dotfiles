@@ -33,5 +33,14 @@ manuals), `jadx` is gone and package man pages stay, all by
 [#5](https://github.com/ranokay/dotfiles/issues/5). The nix-darwin
 uninstaller is disabled as well: it embeds a fresh system whose manual is
 rebuilt even with `documentation.enable` off, so it was the last source of
-option-doc builds. Not built: the CI budget check is
-[#6](https://github.com/ranokay/dotfiles/issues/6).
+option-doc builds.
+
+The budget is
+[`scripts/build-budget.sh`](../../scripts/build-budget.sh) with its allowlist
+in [`scripts/build-budget.allow`](../../scripts/build-budget.allow), run by
+`.github/workflows/check.yml` before `nix flake check`, so the closure is only
+built once the dry-run names no offender
+([#6](https://github.com/ranokay/dotfiles/issues/6)). The allowlist is data
+and every entry is a trivial config artifact. No binary cache is configured;
+Cachix's free public tier remains the recorded fallback if the budget reports
+a recurring compile.

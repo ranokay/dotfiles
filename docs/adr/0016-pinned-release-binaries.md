@@ -57,7 +57,8 @@ store. `nix-update` cannot drive this flake under Determinate Nix's lazy trees
 (it evaluates an unrealized source path) and its default feed picks workspace
 tags such as `vfox-…`, hence the small script.
 
-Not built yet: [#6](https://github.com/ranokay/dotfiles/issues/6) will add the
-daily CI bump that runs the script; until then the bump is manual. `hk` is the
-next candidate if nixpkgs falls behind a version the Factory requires; it stays
-in nixpkgs for now. mise's own binary is the only artifact using this owner.
+Built ([#6](https://github.com/ranokay/dotfiles/issues/6)): the daily update
+workflow runs `scripts/bump-mise.sh` next to the `llm-agents` bump, so the pin
+moves in the same PR. `hk` is the next candidate if nixpkgs falls behind a
+version the Factory requires; it stays in nixpkgs for now. mise's own binary is
+the only artifact using this owner.

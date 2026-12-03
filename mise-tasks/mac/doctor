@@ -50,6 +50,7 @@ check_expected() {
     and (.budgets.keepGenerations | type == "number")
     and (.budgets.generationAgeDays | type == "number")
     and (.budgets.installerAgeDays | type == "number")
+    and (.nix.determinateVersion | type == "string")
   ' "$EXPECTED" >/dev/null 2>&1; then
     die "expectations at $EXPECTED are incomplete; run mac apply"
   fi
@@ -297,16 +298,33 @@ check_agents() {
 }
 
 check_nix() {
-  local findings=()
+  local findings=() version want
   nix store ping >/dev/null 2>&1 || findings+=("store unreachable")
   pgrep -qx determinate-nixd || findings+=("determinate-nixd not running")
   [ -d /nix/store ] || findings+=("/nix/store missing")
   [ -r /nix/store ] || findings+=("/nix/store unreadable")
   [ -f "$DOTFILES/flake.lock" ] || findings+=("no flake.lock")
-  if [ ${#findings[@]} -eq 0 ]; then
-    ok nix "store reachable, daemon up, flake pinned"
-  else
+  if [ ${#findings[@]} -gt 0 ]; then
     fail nix "${findings[*]}"
+    return
+  fi
+  # The expectation is generated from check.yml's pinned action, so the
+  # machine is compared with the release CI actually installs (ADR 0005).
+  want=$(expected '.nix.determinateVersion')
+  version=$(nix --version | sed -n -E 's/.*Determinate Nix ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+  if [ -z "$version" ]; then
+    warn nix "cannot read the local Determinate Nix version; CI installs $want"
+  elif awk -v have="$version" -v want="$want" 'BEGIN {
+      split(have, h, "."); split(want, w, ".")
+      for (i = 1; i <= 3; i++) {
+        if (h[i] + 0 < w[i] + 0) exit 0
+        if (h[i] + 0 > w[i] + 0) exit 1
+      }
+      exit 1
+    }'; then
+    warn nix "Determinate Nix $version is older than CI's $want; run: sudo determinate-nixd upgrade"
+  else
+    ok nix "store reachable, daemon up, flake pinned, Determinate Nix $version is not older than CI's $want"
   fi
 }
 
