@@ -1,3 +1,38 @@
 # Nix-first ownership boundaries
 
-The machine has one owner per artifact: nix-darwin and Home Manager declare system state, dotfiles and CLI/TUI tools; Determinate Nix owns the daemon, store and garbage collector; nix-homebrew declares casks but not formulae; mise is project-scoped; and tools without a deterministic Darwin package are explicit manual exceptions. This replaces competing installers and PATH writers with a pinned flake, generation rollback and drift reporting.
+Status: Accepted
+
+## Context
+
+The pre-Nix machine had Homebrew, per-tool install scripts and global mise
+packages all writing tools, PATH entries and configuration. Two owners for one
+artifact produced silent shadowing and drift that no diff could explain. This
+is one Mac for one user, with agentic work as the main workload.
+
+## Decision
+
+Every artifact has exactly one owner: nixpkgs through Home Manager for CLI and
+TUI tools, the `llm-agents` input for agent CLIs, a Homebrew cask for GUI apps
+with no Nix package, and a human for App Store apps, licences and TCC grants.
+Homebrew runs casks only, and `brew` is absent from PATH so it cannot shadow a
+Nix package. No installer edits a shell rc file; PATH comes from Home Manager
+only. Exceptions live in `docs/manual.md`.
+
+## Alternatives considered
+
+- **Homebrew formulae for CLI tools.** Duplicates nixpkgs and lets
+  `brew install` shadow a Nix binary; the cutover removes the old formulae.
+- **`brew bundle dump` to import the old state.** Imports the mess this
+  decision removes.
+- **Installers that append to `~/.zshrc` or `~/.zshenv`.** A second PATH
+  writer; an installer that does it is a bug.
+- **Allow two owners when convenient.** That is the shadowing and drift this
+  record exists to prevent.
+
+## Consequences
+
+Built: `AGENTS.md` rules 1–3, `modules/home/packages.nix`,
+`modules/darwin/homebrew.nix`, the doctor drift checks and the manual
+exceptions list. Agent-specific ownership is [ADR 0002](0002-agent-configuration-ownership.md).
+Manual exceptions such as Ardia, Cua and Kiri remain until a deterministic
+Darwin package exists; `mac doctor` reports loose binaries.

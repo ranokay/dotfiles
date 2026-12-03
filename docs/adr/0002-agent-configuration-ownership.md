@@ -1,3 +1,42 @@
 # Agent configuration has one writer
 
-Claude Code, Codex and OpenCode come from the daily cached `llm-agents` input and use Home Manager's native modules; app-owned mutable state remains mutable rather than being replaced wholesale. Factory hooks, plugins and MCP declarations move to a pinned Factory `homeModules.factory`, ending direct bootstrap writes to agent configuration. Agent updates build and smoke-test before activation and never commit or push Git history automatically.
+Status: Accepted
+
+## Context
+
+Claude Code, Codex and OpenCode each keep settings, sessions and project state,
+and each ships an installer or self-updater. Letting those installers own
+binaries and configuration puts a second writer on PATH and in dotfiles.
+Owning whole config files from Nix would clobber state the apps need.
+
+## Decision
+
+Binaries come from the daily `llm-agents` input with no `nixpkgs` `follows`, so
+an agent bump cannot move nixpkgs. Configuration uses Home Manager's native
+modules with `mutableSettings`: declared keys are merged in, and app-owned
+state such as `~/.claude.json` is left alone. MCP servers are declared once in
+`programs.mcp` and reach each CLI through `enableMcpIntegration`. Factory hooks
+and plugins will arrive later as a pinned Factory `homeModules.factory`.
+Freshness comes from the daily CI update PR ([ADR 0005](0005-updates.md)), not
+from a local activation job.
+
+## Alternatives considered
+
+- **Agents from nixpkgs.** Pins go stale against upstream releases, and an
+  agent bump would drag nixpkgs with it.
+- **Agents that self-update or use their own installers.** A second owner,
+  PATH writes, and configuration outside the flake.
+- **Home Manager owning the files whole.** Clobbers `~/.claude.json` and
+  session state.
+- **A hand-maintained MCP copy per CLI.** The three copies diverge.
+
+## Consequences
+
+Built: the `llm-agents` input without `follows`, the native modules in
+`modules/home/agents/`, `mutableSettings` for Claude Code and Codex,
+`programs.mcp`, and OpenCode left unmanaged until its settings are declared.
+Not built: the nightly launchd `agents-update` sync still exists and is
+removed by [#5](https://github.com/ranokay/dotfiles/issues/5); daily CI update
+PRs are [#6](https://github.com/ranokay/dotfiles/issues/6); Factory hooks and
+plugins are tracked in
+[ranokay/factory#322](https://github.com/ranokay/factory/issues/322).

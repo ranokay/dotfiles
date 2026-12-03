@@ -1,0 +1,33 @@
+# Git hooks come from hk, declared in Home Manager
+
+Status: Accepted
+
+## Context
+
+`programs.git.hooks.pre-push` sets a global `core.hooksPath` into the Nix
+store, which disables `.git/hooks` in every repository and makes pre-commit
+refuse to install. Hooks differ per repository, and upstream forks ship their
+own tooling.
+
+## Decision
+
+hk runs hooks for every repository ranokay owns. The entries use Git 2.54+
+config-based hooks (`hook.hk-*`) declared in Home Manager, because the global
+git config is a read-only Home Manager symlink and `hk install --global`
+cannot write it. Repositories migrate to `hk.pkl` when touched; upstream forks
+keep upstream's hooks. This repository's `hk.pkl` will run nixfmt, statix, deadnix
+and shellcheck on staged files, and `mise run check` before push.
+
+## Alternatives considered
+
+- **A global `core.hooksPath`.** Breaks `.git/hooks` and pre-commit.
+- **The pre-commit framework.** Adds a Python runtime and per-repository
+  configuration.
+- **Hand-written hooks in each repository.** Undiscoverable and duplicated.
+- **`hk install --global`.** It cannot write the Home Manager symlink.
+
+## Consequences
+
+Not built yet: [#5](https://github.com/ranokay/dotfiles/issues/5) adds hk and the config-based entries, writes `hk.pkl`,
+deletes `hooks/pre-push` and drops `programs.git.hooks`. Today `git.nix` still
+sets a global pre-push hook.
