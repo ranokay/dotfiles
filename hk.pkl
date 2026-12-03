@@ -39,6 +39,11 @@ hooks {
         glob = "**/*.sh"
         check = "\(lint) shellcheck {{files}}"
       }
+      ["shellcheck-tasks"] {
+        // The mise tasks have no .sh extension; shellcheck reads the shebang.
+        glob = "mise-tasks/**"
+        check = "\(lint) shellcheck {{files}}"
+      }
     }
   }
   ["pre-push"] {

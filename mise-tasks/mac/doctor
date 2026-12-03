@@ -1,0 +1,483 @@
+#!/usr/bin/env bash
+# mac doctor — compares the running machine with the expectations Home
+# Manager generated from the evaluated configuration. No preference or cask
+# value is written here; the retention window and the budgets doctor reports
+# come from the JSON. Disk headroom is a local operational limit from before
+# the expectations file.
+#MISE description="Audit the machine against the generated expectations"
+#MISE quiet=true
+#USAGE flag "--json" help="Machine-readable output"
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+json=${usage_json:-false}
+work=$(mktemp -d)
+report="$work/report"
+trap 'rm -rf "$work"' EXIT
+
+record() {
+  jq -cn --arg id "$1" --arg status "$2" --arg detail "$3" \
+    '{ id: $id, status: $status, detail: $detail }' >>"$report"
+}
+ok() { record "$1" ok "$2"; }
+warn() { record "$1" warn "$2"; }
+fail() { record "$1" fail "$2"; }
+unknown() { record "$1" unknown "$2"; }
+
+need_expected
+
+check_expected() {
+  local version
+  version=$(jq -r '.version // 0' "$EXPECTED")
+  if [ "$version" != "1" ]; then
+    die "expectations version $version at $EXPECTED, doctor reads version 1; run mac apply"
+  fi
+  # A stale or partial file must fail as an error with a clear instruction,
+  # not as a jq error halfway through the checks.
+  if ! jq -e '
+    (.defaults | type == "array")
+    and (.casks | type == "array")
+    and (.launchd | type == "array")
+    and (.manualBinaries | type == "array")
+    and (.spotlight | type == "array")
+    and (.path.allowed | type == "array")
+    and (.path.nixDirs | type == "array")
+    and (.path.nixPrefixes | type == "array")
+    and (.budgets.zshStartupMs | type == "number")
+    and (.budgets.maxGenerations | type == "number")
+    and (.budgets.keepGenerations | type == "number")
+    and (.budgets.generationAgeDays | type == "number")
+    and (.budgets.installerAgeDays | type == "number")
+  ' "$EXPECTED" >/dev/null 2>&1; then
+    die "expectations at $EXPECTED are incomplete; run mac apply"
+  fi
+  ok expected "expectations at $EXPECTED are complete, version 1"
+}
+
+check_path() {
+  local dir exe name nixdir shadows=() found skipfile nix_prefixes=() is_nix
+  local nixdirs=()
+  while IFS= read -r nixdir; do
+    nixdirs+=("$nixdir")
+  done < <(jq -r '.path.nixDirs[]' "$EXPECTED")
+  while IFS= read -r nixdir; do
+    nix_prefixes+=("$nixdir")
+  done < <(jq -r '.path.nixPrefixes[]' "$EXPECTED")
+  skipfile="$work/path-skip"
+  # OS directories are expected to own their tools; /usr/local/bin is still a
+  # shadow zone, so it stays under the duplicate-owner check.
+  os_path_dirs | grep -vxF /usr/local/bin >"$skipfile" || true
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    grep -Fxq "$dir" "$skipfile" && continue
+    is_nix=false
+    for nixdir in "${nixdirs[@]}"; do
+      [ "$dir" = "$nixdir" ] && is_nix=true && break
+    done
+    for nixdir in "${nix_prefixes[@]}"; do
+      case "$dir/" in
+        "$nixdir"*) is_nix=true && break ;;
+      esac
+    done
+    [ "$is_nix" = true ] && continue
+    [ -d "$dir" ] || continue
+    for exe in "$dir"/*; do
+      [ -x "$exe" ] || continue
+      name=${exe##*/}
+      found=false
+      for nixdir in "${nixdirs[@]}"; do
+        if [ -e "$nixdir/$name" ]; then
+          found=true
+          break
+        fi
+      done
+      [ "$found" = true ] && shadows+=("$name=$dir")
+    done
+  done < <(printf '%s' "$PATH" | tr ':' '\n')
+  if [ ${#shadows[@]} -eq 0 ]; then
+    ok path "no command has a second non-Nix owner"
+  else
+    warn path "${#shadows[@]} duplicate owner(s): $(printf '%s\n' "${shadows[@]}" | sort -u | head -n 8 | paste -sd ' ' -)"
+  fi
+}
+
+check_pathdirs() {
+  local allowed prefixes dir nix extras="" count=0
+  allowed="$work/path-allowed"
+  prefixes="$work/path-prefixes"
+  {
+    os_path_dirs
+    jq -r '.path.allowed[]' "$EXPECTED"
+  } | sort -u >"$allowed"
+  jq -r '.path.nixPrefixes[]' "$EXPECTED" >"$prefixes"
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    dir=${dir%/}
+    count=$((count + 1))
+    grep -Fxq "$dir" "$allowed" && continue
+    nix=false
+    while IFS= read -r prefix; do
+      [ -n "$prefix" ] || continue
+      case "$dir/" in
+        "$prefix"*) nix=true && break ;;
+      esac
+    done <"$prefixes"
+    if [ "$nix" = false ]; then
+      extras="$extras $dir"
+    fi
+  done <<<"$(printf '%s' "$PATH" | tr ':' '\n')"
+  if [ -z "$extras" ]; then
+    ok pathdirs "$count PATH entries, all Nix, base-system or allowed"
+  else
+    warn pathdirs "$count PATH entries, unexpected:$extras"
+  fi
+}
+
+check_bundles() {
+  local apps=() root app dupes
+  for root in /Applications "$HOME/Applications" /run/current-system/Applications /nix/var/nix/profiles/default/Applications; do
+    [ -d "$root" ] || continue
+    while IFS= read -r app; do apps+=("$app"); done < <(find "$root" -maxdepth 2 -name '*.app' -type d 2>/dev/null)
+  done
+  if [ ${#apps[@]} -eq 0 ]; then
+    ok bundles "no applications found"
+    return
+  fi
+  dupes=$(for app in "${apps[@]}"; do
+    defaults read "$app/Contents/Info" CFBundleIdentifier 2>/dev/null || true
+  done | sed '/^$/d' | sort | uniq -d)
+  if [ -z "$dupes" ]; then
+    ok bundles "${#apps[@]} applications, no duplicate bundle IDs"
+  else
+    fail bundles "duplicate bundle IDs: $(echo "$dupes" | tr '\n' ' ')"
+  fi
+}
+
+check_brew() {
+  local brew=/opt/homebrew/bin/brew declared installed formulae formula_count missing extra
+  if [ ! -x "$brew" ]; then
+    warn brew "brew missing at $brew"
+    return
+  fi
+  declared="$work/declared-casks"
+  installed="$work/installed-casks"
+  jq -r '.casks[]' "$EXPECTED" | sort -u >"$declared"
+  "$brew" list --cask 2>/dev/null | sort -u >"$installed"
+  formulae=$("$brew" leaves 2>/dev/null | sort -u)
+  formula_count=$(printf '%s\n' "$formulae" | sed '/^$/d' | wc -l | tr -d ' ')
+  missing=$(comm -13 "$installed" "$declared" | sed '/^$/d')
+  extra=$(comm -23 "$installed" "$declared" | sed '/^$/d')
+  if [ -n "$formulae" ] || [ -n "$missing" ] || [ -n "$extra" ]; then
+    warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}; undeclared casks: ${extra:-none}"
+  else
+    ok brew "installed casks match the flake and no formulae remain"
+  fi
+}
+
+check_rc() {
+  local file target hits=()
+  for file in "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile"; do
+    if [ ! -L "$file" ]; then
+      hits+=("$file unmanaged")
+      continue
+    fi
+    target=$(readlink "$file")
+    case "$target" in
+      /nix/store/*) ;;
+      *) hits+=("$file -> $target") ;;
+    esac
+  done
+  if grep -q 'brew shellenv' /etc/zshrc 2>/dev/null; then
+    hits+=("/etc/zshrc runs brew shellenv")
+  fi
+  for file in "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
+    [ -e "$file" ] || continue
+    if grep -qE '(^|[[:space:]])(export[[:space:]]+)?PATH=' "$file" 2>/dev/null; then
+      hits+=("$file edits PATH")
+    fi
+  done
+  if [ ${#hits[@]} -eq 0 ]; then
+    ok rc "shell startup is Home Manager-owned and brew does not rewrite PATH"
+  else
+    fail rc "${hits[*]}"
+  fi
+}
+
+# Every expectation in the JSON is a domain, key, expected display value and
+# a by-host flag. `defaults read` prints booleans as 1/0, which is how the
+# expectation was generated.
+check_defaults() {
+  local domain key want byhost got total drift=()
+  total=$(jq '.defaults | length' "$EXPECTED")
+  while IFS=$'\t' read -r domain key want byhost; do
+    if [ "$byhost" = true ]; then
+      got=$(defaults -currentHost read "$domain" "$key" 2>/dev/null) || got=""
+    else
+      got=$(defaults read "$domain" "$key" 2>/dev/null) || got=""
+    fi
+    # Root-owned Library preferences are unreadable in a user session; a
+    # missing read is not drift.
+    if [ -z "$got" ] && [[ $domain == /Library/* ]]; then
+      continue
+    fi
+    [ "$got" = "$want" ] || drift+=("$domain.$key=$got (want $want)")
+  done < <(jq -r '.defaults[] | [.domain, .key, .value, (.byHost | tostring)] | @tsv' "$EXPECTED")
+  if [ ${#drift[@]} -eq 0 ]; then
+    ok defaults "$total declared values match the running system"
+  else
+    warn defaults "${#drift[@]} of $total drifted: $(printf '%s\n' "${drift[@]}" | head -n 8 | paste -sd ';' -)"
+  fi
+}
+
+check_firewall() {
+  local enable stealth signed state stealth_state signed_state findings=()
+  enable=$(expected '.firewall.enable')
+  stealth=$(expected '.firewall.stealth')
+  signed=$(expected '.firewall.signed')
+  state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null || true)
+  stealth_state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode 2>/dev/null || true)
+  signed_state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned 2>/dev/null || true)
+  if [ "$enable" = true ]; then
+    [[ "$state" == *enabled* ]] || findings+=("firewall=$state")
+  else
+    [[ "$state" == *disabled* ]] || findings+=("firewall=$state")
+  fi
+  if [ "$stealth" = true ]; then
+    [[ "$stealth_state" == *" on"* ]] || findings+=("stealth=$stealth_state")
+  else
+    [[ "$stealth_state" == *" off"* ]] || findings+=("stealth=$stealth_state")
+  fi
+  if [ "$signed" = true ]; then
+    [[ "$signed_state" == *ENABLED* ]] || findings+=("signed=$signed_state")
+  else
+    [[ "$signed_state" == *DISABLED* ]] || findings+=("signed=$signed_state")
+  fi
+  if [ ${#findings[@]} -eq 0 ]; then
+    ok firewall "declared firewall state is active"
+  else
+    warn firewall "${findings[*]}"
+  fi
+}
+
+# Agent state stays mutable (ADR 0002). A symlink would put an app's files
+# in the read-only store, which is the only condition worth checking here.
+check_agents() {
+  local findings=() file
+  for file in "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.codex/config.toml" "$HOME/.config/opencode/opencode.json"; do
+    [ -e "$file" ] || continue
+    [ -L "$file" ] && findings+=("$file is a symlink")
+  done
+  if [ ${#findings[@]} -eq 0 ]; then
+    ok agents "mutable agent state is unmanaged"
+  else
+    warn agents "${findings[*]}"
+  fi
+}
+
+check_nix() {
+  local findings=()
+  nix store ping >/dev/null 2>&1 || findings+=("store unreachable")
+  pgrep -qx determinate-nixd || findings+=("determinate-nixd not running")
+  [ -d /nix/store ] || findings+=("/nix/store missing")
+  [ -r /nix/store ] || findings+=("/nix/store unreadable")
+  [ -f "$DOTFILES/flake.lock" ] || findings+=("no flake.lock")
+  if [ ${#findings[@]} -eq 0 ]; then
+    ok nix "store reachable, daemon up, flake pinned"
+  else
+    fail nix "${findings[*]}"
+  fi
+}
+
+check_disk() {
+  local free store cache_kib=0 dir size
+  free=$(free_gib)
+  store=$(nix_size)
+  while IFS= read -r dir; do
+    [ -d "$dir" ] || continue
+    size=$(du -sk "$dir" 2>/dev/null | awk '{ print $1 }')
+    cache_kib=$((cache_kib + ${size:-0}))
+  done < <(agent_cache_dirs)
+  if [ "$free" -lt 10 ]; then
+    fail disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
+  elif [ "$free" -lt 25 ] || [ "$cache_kib" -gt $((10 * 1024 * 1024)) ]; then
+    warn disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
+  else
+    ok disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
+  fi
+}
+
+check_manual() {
+  local findings=()
+  fdesetup status 2>/dev/null | grep -q 'FileVault is On' || findings+=("FileVault off")
+  xcode-select -p >/dev/null 2>&1 || findings+=("no Xcode CLT")
+  [ -d "/Applications/1Password.app" ] || findings+=("1Password not installed")
+  [ -f "$HOME/.ssh/id_ed25519_signing" ] || findings+=("no SSH signing key")
+  [ -f "$HOME/.ssh/id_ed25519_signing.pub" ] || findings+=("no SSH signing public key")
+  [ -f "$HOME/.ssh/allowed_signers" ] || findings+=("no allowed signers")
+  grep -q 'pam_tid.so' /etc/pam.d/sudo_local 2>/dev/null || findings+=("Touch ID sudo inactive")
+  if [ ${#findings[@]} -eq 0 ]; then
+    ok manual "FileVault, CLT, 1Password, SSH signing and Touch ID are present"
+  else
+    warn manual "${findings[*]}"
+  fi
+}
+
+# Loose binaries under the manual exceptions in docs/manual.md. The names
+# doctor tolerates come from modules/home/manual-binaries.nix via the JSON.
+check_installers() {
+  local dir file name stale=() downloads manual age_days
+  manual=$(jq -r '.manualBinaries[]' "$EXPECTED")
+  age_days=$(expected '.budgets.installerAgeDays')
+  for dir in "$HOME/.local/bin" "$HOME/.bun/bin" "$HOME/.opencode/bin"; do
+    [ -d "$dir" ] || continue
+    for file in "$dir"/*; do
+      [ -f "$file" ] || [ -L "$file" ] || continue
+      name=${file##*/}
+      if [ -x "/etc/profiles/per-user/$(id -un)/bin/$name" ] || [ -x "/run/current-system/sw/bin/$name" ]; then
+        stale+=("$name")
+      elif ! grep -Fxq "$name" <<<"$manual"; then
+        stale+=("$name")
+      fi
+    done
+  done
+  downloads=$(find "$HOME/Downloads" -maxdepth 1 \( -name '*.dmg' -o -name '*.pkg' \) -mtime +"$age_days" 2>/dev/null | wc -l | tr -d ' ')
+  if [ ${#stale[@]} -eq 0 ] && [ "$downloads" -eq 0 ]; then
+    ok installers "0 stale loose binaries, 0 installers older than $age_days days"
+  else
+    local loose="none"
+    if [ ${#stale[@]} -gt 0 ]; then
+      loose=$(printf '%s\n' "${stale[@]}" | sort -u | paste -sd ' ' -)
+    fi
+    warn installers "loose: $loose; installers older than $age_days days: $downloads"
+  fi
+}
+
+# Non-Apple launchd jobs installed as plists must be either declared by the
+# flake or listed in modules/home/launchd-exceptions.nix. `launchctl list`
+# also shows transient per-app services, so the plist directories are the
+# stable set.
+check_launchd() {
+  local dir file label jobs=() undeclared=() declared
+  declared=$(jq -r '.launchd[].label' "$EXPECTED")
+  for dir in "$HOME/Library/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons; do
+    [ -d "$dir" ] || continue
+    for file in "$dir"/*.plist; do
+      [ -f "$file" ] || continue
+      # The job's identity is the plist's Label, which need not match the
+      # filename a Nix option produced.
+      label=$(/usr/bin/plutil -extract Label raw -o - "$file" 2>/dev/null) || label=${file##*/}
+      label=${label%.plist}
+      case "$label" in
+        com.apple.*) continue ;;
+      esac
+      jobs+=("$label")
+    done
+  done
+  for label in "${jobs[@]+"${jobs[@]}"}"; do
+    grep -Fxq "$label" <<<"$declared" || undeclared+=("$label")
+  done
+  if [ ${#undeclared[@]} -gt 0 ]; then
+    warn launchd "${#undeclared[@]} undeclared job(s): $(printf '%s\n' "${undeclared[@]}" | sort -u | paste -sd ' ' -)"
+  else
+    ok launchd "${#jobs[@]} non-Apple jobs, all declared or listed"
+  fi
+}
+
+check_startup() {
+  local budget t times=() median ms
+  budget=$(expected '.budgets.zshStartupMs')
+  for _ in 1 2 3; do
+    t=$( { /usr/bin/time -p zsh -i -c exit; } 2>&1 | awk '/^real/ { print $2 }' || true)
+    [ -n "$t" ] && times+=("$t")
+  done
+  if [ ${#times[@]} -lt 3 ]; then
+    warn startup "could not time an interactive zsh (${#times[@]} of 3 runs)"
+    return
+  fi
+  median=$(printf '%s\n' "${times[@]}" | sort -n | sed -n '2p')
+  ms=$(awk -v seconds="$median" 'BEGIN { printf "%d", seconds * 1000 }')
+  if [ "$ms" -lt "$budget" ]; then
+    ok startup "${ms} ms median of 3, budget ${budget} ms"
+  else
+    warn startup "${ms} ms median of 3, budget ${budget} ms"
+  fi
+}
+
+check_spotlight() {
+  local path out results=() enabled=() unknown_paths=()
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    out=$(sudo -n /usr/bin/mdutil -s "$path" 2>&1) || true
+    case "$out" in
+      *"Indexing disabled"*)
+        results+=("$path=off")
+        ;;
+      *"Indexing enabled"*)
+        results+=("$path=on")
+        enabled+=("$path")
+        ;;
+      *)
+        results+=("$path=unknown")
+        unknown_paths+=("$path")
+        ;;
+    esac
+  done < <(jq -r '.spotlight[]' "$EXPECTED")
+  if [ ${#enabled[@]} -gt 0 ]; then
+    warn spotlight "indexing on for ${enabled[*]}; measured: ${results[*]}"
+  elif [ ${#unknown_paths[@]} -gt 0 ]; then
+    unknown spotlight "${unknown_paths[*]}: mdutil needs root and sudo -n has no cached credential; run mac doctor right after mac apply"
+  else
+    ok spotlight "indexing off for ${results[*]}"
+  fi
+}
+
+check_generations() {
+  local rows total system_count hm_count max
+  rows=$(generation_rows)
+  total=$(printf '%s\n' "$rows" | awk -F '\t' 'NF == 3 { c++ } END { print c + 0 }')
+  system_count=$(printf '%s\n' "$rows" | awk -F '\t' '$1 == "system" { c++ } END { print c + 0 }')
+  hm_count=$(printf '%s\n' "$rows" | awk -F '\t' '$1 == "home-manager" { c++ } END { print c + 0 }')
+  max=$(expected '.budgets.maxGenerations')
+  if [ "$total" -gt "$max" ]; then
+    warn generations "$total generations (system $system_count, home-manager $hm_count), budget $max"
+  else
+    ok generations "$total generations (system $system_count, home-manager $hm_count), budget $max"
+  fi
+}
+
+check_expected
+check_path
+check_pathdirs
+check_bundles
+check_brew
+check_rc
+check_defaults
+check_firewall
+check_agents
+check_nix
+check_disk
+check_manual
+check_installers
+check_launchd
+check_startup
+check_spotlight
+check_generations
+
+if [ "$json" = true ]; then
+  jq -s '.' "$report"
+else
+  printf '%-10s %-7s %s\n' "check" "state" "detail"
+  jq -rs '.[] | "\(.id)\t\(.status)\t\(.detail)"' "$report" |
+    while IFS=$'\t' read -r id status detail; do
+      printf '%-10s %-7s %s\n' "$id" "$status" "$detail"
+    done
+  printf '\n'
+  jq -rs '"\(map(select(.status=="ok"))|length) ok, \(map(select(.status=="warn"))|length) warn, \(map(select(.status=="fail"))|length) fail, \(map(select(.status=="unknown"))|length) unknown"' "$report"
+fi
+
+if jq -se 'any(.status != "ok")' "$report" >/dev/null; then
+  exit 1
+fi
+exit 0

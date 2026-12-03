@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# Shared helpers for the mac:* tasks. mise treats every file in this
+# directory as a task, so this one is hidden with #MISE hide=true.
+#MISE description="Shared helpers for the mac tasks"
+#MISE hide=true
+
+# A terminal or Home Manager's activation may start a task without Nix on
+# PATH; the Nix client lives here.
+export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+
+DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
+EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
+
+SYSTEM_PROFILE=/nix/var/nix/profiles/system
+HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
+# Exported so shellcheck sees the absolute tools; tasks use them instead of
+# trusting sudo's PATH.
+export NIX=/nix/var/nix/profiles/default/bin/nix
+export NIX_ENV=/nix/var/nix/profiles/default/bin/nix-env
+
+say() { printf '%s\n' "$*"; }
+warning() { printf 'warning: %s\n' "$*" >&2; }
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 2
+}
+
+# A command that fails unexpectedly is an error (2), never drift (1).
+# errtrace is required so the trap also covers failures inside functions.
+set -E
+on_error() {
+  local status=$?
+  # A subshell may already have reported the real failure; do not print a
+  # second line for its mapped exit 2 in the parent.
+  if [ "$status" -ne 2 ]; then
+    printf 'error: task failed with exit %s\n' "$status" >&2
+  fi
+  exit 2
+}
+trap on_error ERR
+
+need_repo() { [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"; }
+
+docs_file() {
+  local file="$DOTFILES/docs/$1"
+  [ -f "$file" ] || die "missing $file"
+  printf '%s' "$file"
+}
+
+# nix-darwin activation must run as root. Touch ID comes from
+# /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
+rebuild() {
+  if [ -x /run/current-system/sw/bin/darwin-rebuild ]; then
+    sudo /run/current-system/sw/bin/darwin-rebuild "$@"
+  else
+    sudo "$(command -v nix)" run "$DOTFILES#darwin-rebuild" -- "$@"
+  fi
+}
+
+# The one list of agent cache directories clean removes and doctor sizes.
+agent_cache_dirs() {
+  printf '%s\n' \
+    "$HOME/.cache/claude" \
+    "$HOME/.cache/codex" \
+    "$HOME/.cache/opencode" \
+    "$HOME/Library/Caches/claude" \
+    "$HOME/Library/Caches/codex" \
+    "$HOME/Library/Caches/opencode"
+}
+
+# The expectations file is written by Home Manager from the evaluated
+# configuration; doctor and clean never carry their own copy of a value.
+need_expected() {
+  [ -f "$EXPECTED" ] || die "no expectations at $EXPECTED; run mac apply first"
+}
+
+expected() { jq -r "$1" "$EXPECTED"; }
+
+free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
+nix_size() { du -sh /nix/store 2>/dev/null | awk '{ print $1 }'; }
+
+# The OS PATH base directories; doctor reads these instead of listing them,
+# and scans /usr/local/bin separately because it is still a shadow zone.
+os_path_dirs() { sed '/^[[:space:]]*$/d' /etc/paths; }
+
+# The generation a profile is currently running. A missing answer is not a
+# reason to guess: clean refuses to prune a profile whose active generation
+# it cannot identify.
+active_system_generation() {
+  local link number current
+  current=$(readlink /run/current-system 2>/dev/null) || return 0
+  for link in "$SYSTEM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    [ "$(readlink "$link")" = "$current" ] || continue
+    number=${link##*/system-}
+    printf '%s' "${number%-link}"
+    return 0
+  done
+}
+
+active_hm_generation() {
+  local link number target current name
+  current=$(readlink "$HM_PROFILE" 2>/dev/null) || return 0
+  name=${current##*/}
+  if [[ $name =~ ^home-manager-([0-9]+)-link$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+    return 0
+  fi
+  for link in "$HM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    target=$(readlink "$link")
+    [ "$target" = "$current" ] || continue
+    number=${link##*/home-manager-}
+    printf '%s' "${number%-link}"
+    return 0
+  done
+}
+
+# Rows of profile<TAB>number<TAB>age-days. MAC_GENERATIONS_FILE replaces the
+# live profiles with a fixture, which is how tests/generations.sh drives the
+# selection without touching real links.
+generation_rows() {
+  local link number mtime age now
+  now=$(date +%s)
+  if [ -n "${MAC_GENERATIONS_FILE:-}" ]; then
+    cat "$MAC_GENERATIONS_FILE"
+    return 0
+  fi
+  for link in "$SYSTEM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    number=${link##*/system-}
+    number=${number%-link}
+    mtime=$(/usr/bin/stat -f %m "$link" 2>/dev/null) || continue
+    age=$(( (now - mtime) / 86400 ))
+    [ "$age" -ge 0 ] || age=0
+    printf 'system\t%s\t%s\n' "$number" "$age"
+  done
+  for link in "$HM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    number=${link##*/home-manager-}
+    number=${number%-link}
+    mtime=$(/usr/bin/stat -f %m "$link" 2>/dev/null) || continue
+    age=$(( (now - mtime) / 86400 ))
+    [ "$age" -ge 0 ] || age=0
+    printf 'home-manager\t%s\t%s\n' "$number" "$age"
+  done
+}
+
+# Keep the newest N generations by number, everything at most max-age days
+# old, and the active generation of either profile. Print one decision per
+# row: profile<TAB>number<TAB>keep|delete<TAB>reason.
+plan_generations() {
+  local active_sys=$1 active_hm=$2 keep max_age
+  keep=$(expected '.budgets.keepGenerations')
+  max_age=$(expected '.budgets.generationAgeDays')
+  awk -F '\t' -v OFS='\t' -v keep="$keep" -v max_age="$max_age" \
+    -v active_sys="$active_sys" -v active_hm="$active_hm" '
+    { profile[NR] = $1; number[NR] = $2; age[NR] = $3 }
+    END {
+      # Rank within the profile: how many generations have a higher number.
+      # The newest ten are the ten lowest ranks, even when numbers have gaps.
+      for (i = 1; i <= NR; i++) {
+        rankOf[i] = 0
+        for (j = 1; j <= NR; j++)
+          if (profile[j] == profile[i] && number[j] + 0 > number[i] + 0) rankOf[i]++
+      }
+      for (i = 1; i <= NR; i++) {
+        p = profile[i]; n = number[i] + 0; a = age[i] + 0
+        active = (p == "system" && active_sys != "" && n == active_sys + 0) \
+          || (p == "home-manager" && active_hm != "" && n == active_hm + 0)
+        if (active)
+          print p, n, "keep", "active generation"
+        else if (rankOf[i] < keep)
+          print p, n, "keep", "newest " keep
+        else if (a <= max_age)
+          print p, n, "keep", "younger than " max_age " days"
+        else
+          print p, n, "delete", "older than " max_age " days and outside the newest " keep
+      }
+    }'
+}

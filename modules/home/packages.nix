@@ -10,6 +10,7 @@
     glab # GitLab CLI
     go
     hk # git hooks; the pre-commit entries live in modules/home/git.nix
+    jq # mac tasks read the generated expectations with this, not Apple's jq
     just # command runner
     lazygit # terminal git UI, aliased as `lg`
     neovim

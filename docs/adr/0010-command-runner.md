@@ -13,12 +13,12 @@ duplicates `mac apply`.
 
 mise is the only command runner. The `mac` subcommands become file tasks under
 `mise-tasks/mac/` (apply, diff, status, update, rollback, doctor, clean,
-manual, restore), with arguments declared by `#USAGE` comments. Home Manager
-links that directory to `~/.config/mise/tasks/mac/`, so `mise run mac:apply`
-works in every directory; inside this repository the repo copy wins. A small
-zsh function named `mac` forwards its first argument to the matching task.
-The packaged binary and `scripts/mac.sh` go away. Exit codes stay 0 clean,
-1 drift, 2 error, and status, diff and doctor keep stable JSON.
+manual, restore, plus `help`), with arguments declared by `#USAGE` comments.
+Home Manager links those files to `~/.config/mise/tasks/mac/`, so
+`mise run mac:apply` works in every directory; inside this repository the repo
+copy wins. A small zsh function named `mac` forwards its first argument to the
+matching task. The packaged binary and `scripts/mac.sh` go away. Exit codes
+stay 0 clean, 1 drift, 2 error, and status, diff and doctor keep stable JSON.
 
 ## Alternatives considered
 
@@ -32,7 +32,10 @@ The packaged binary and `scripts/mac.sh` go away. Exit codes stay 0 clean,
 ## Consequences
 
 Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): the repository's
-`switch` task is gone, so `mac apply` is the only activation path. Not built:
-[#7](https://github.com/ranokay/dotfiles/issues/7) still moves the subcommands
-to `mise-tasks/mac/`, adds the zsh function and removes the packaged binary.
-The zsh function is a shortcut, not a second implementation.
+`switch` task is gone, so `mac apply` is the only activation path. Built
+([#7](https://github.com/ranokay/dotfiles/issues/7)): the subcommands are mise
+file tasks in `mise-tasks/mac/`, Home Manager links them to
+`~/.config/mise/tasks/mac/`, a zsh function forwards to them, and the packaged
+binary and `scripts/mac.sh` are gone. `status`, `diff` and `doctor` keep their
+JSON shapes ([docs/json.md](../json.md)). The zsh function is a shortcut, not a
+second implementation.

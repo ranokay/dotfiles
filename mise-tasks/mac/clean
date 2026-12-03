@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+#MISE description="Clean caches, pre-Nix state, backups and old generations"
+#MISE quiet=true
+#USAGE flag "--dry-run" help="Print what would be removed and remove nothing"
+#USAGE flag "--agents" help="Remove only agent caches"
+#USAGE flag "--mise" help="Remove only pre-Nix mise installs and shims"
+#USAGE flag "--backups" help="Remove only *.before-nix-darwin backups"
+#USAGE flag "--generations" help="Prune old generations and collect store garbage"
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+dry=${usage_dry_run:-false}
+mode=""
+for flag in agents mise backups generations; do
+  var="usage_$flag"
+  if [ "${!var:-false}" = true ]; then
+    [ -z "$mode" ] || die "one clean mode at a time"
+    mode=$flag
+  fi
+done
+
+size_kib() { du -sk "$1" 2>/dev/null | awk '{ print $1 }'; }
+
+remove_path() {
+  local path=$1 note=${2:-}
+  if [ "$dry" = true ]; then
+    say "would remove $path${note:+ ($note)}"
+  else
+    say "removing $path${note:+ ($note)}"
+    rm -rf "$path"
+  fi
+}
+
+clean_agents() {
+  local dir
+  while IFS= read -r dir; do
+    [ -d "$dir" ] || continue
+    remove_path "$dir"
+  done < <(agent_cache_dirs)
+  if [ "$dry" = true ]; then
+    say "dry run: no agent cache removed"
+  else
+    say "agent caches removed; auth, sessions and project history were left untouched"
+  fi
+}
+
+clean_mise() {
+  local data=${MISE_DATA_DIR:-$HOME/.local/share/mise} dir size total=0
+  case "$data" in
+    / | "$HOME")
+      die "refusing to clean mise data at $data"
+      ;;
+  esac
+  [ -d "$data" ] || {
+    say "no mise data at $data"
+    return
+  }
+  if [ "${MISE_ACTIVATE_SHIMS:-}" = "true" ] || [ "${MISE_ACTIVATE_SHIMS:-}" = "1" ]; then
+    warning "MISE_ACTIVATE_SHIMS is set in this shell; unset it or the next shell re-adds the shims"
+  fi
+  case ":$PATH:" in
+    *"/mise/shims:"*) warning "this shell still has the mise shims dir on PATH; run 'exec zsh' when done" ;;
+  esac
+  for dir in "$data/installs" "$data/shims"; do
+    [ -e "$dir" ] || continue
+    size=$(size_kib "$dir")
+    total=$((total + ${size:-0}))
+    remove_path "$dir" "$((size / 1024)) MiB"
+  done
+  if [ "$dry" = true ]; then
+    say "dry run: would free $((total / 1024)) MiB"
+  else
+    say "freed $((total / 1024)) MiB; mise recreates installs only for projects that declare tools"
+  fi
+}
+
+clean_backups() {
+  local file found=0
+  # Only the two places Home Manager has ever written a backup: $HOME itself
+  # and ~/.config. Walking all of $HOME would crawl ~/Library.
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    found=1
+    remove_path "$file"
+  done < <(
+    find "$HOME" -maxdepth 1 -name '*.before-nix-darwin' -type f -print 2>/dev/null
+    find "$HOME/.config" -name '*.before-nix-darwin' -type f -print 2>/dev/null
+  )
+  [ "$found" -eq 1 ] || say "no *.before-nix-darwin files found"
+}
+
+clean_generations() {
+  local rows plan profile number action reason active_sys active_hm
+  local sys=() hm=()
+  need_expected
+  rows=$(generation_rows)
+  if [ -z "$rows" ]; then
+    say "no system or Home Manager generations found"
+    return
+  fi
+  active_sys=${MAC_ACTIVE_SYSTEM:-$(active_system_generation)}
+  active_hm=${MAC_ACTIVE_HM:-$(active_hm_generation)}
+  plan=$(printf '%s\n' "$rows" | plan_generations "$active_sys" "$active_hm")
+  # Deleting a profile's active generation would break rollback and the
+  # running system; refuse rather than guess when it cannot be identified.
+  if printf '%s\n' "$plan" | awk -F '\t' '$1 == "system" { found = 1 } END { exit !found }'; then
+    [ -n "$active_sys" ] || die "cannot identify the active system generation; refusing to prune"
+  fi
+  if printf '%s\n' "$plan" | awk -F '\t' '$1 == "home-manager" { found = 1 } END { exit !found }'; then
+    [ -n "$active_hm" ] || die "cannot identify the active Home Manager generation; refusing to prune"
+  fi
+  while IFS=$'\t' read -r profile number action reason; do
+    [ -n "$profile" ] || continue
+    if [ "$action" = delete ]; then
+      if [ "$dry" = true ]; then
+        say "would delete $profile generation $number ($reason)"
+      fi
+      case "$profile" in
+        system) sys+=("$number") ;;
+        home-manager) hm+=("$number") ;;
+      esac
+    elif [ "$dry" = true ]; then
+      say "keep $profile generation $number ($reason)"
+    fi
+  done <<<"$plan"
+  if [ "$dry" = true ]; then
+    say "dry run: nothing deleted, no store GC"
+    return
+  fi
+  if [ ${#sys[@]} -gt 0 ]; then
+    say "deleting system generations: ${sys[*]}"
+    sudo "$NIX_ENV" -p "$SYSTEM_PROFILE" --delete-generations "${sys[@]}"
+  fi
+  if [ ${#hm[@]} -gt 0 ]; then
+    say "deleting Home Manager generations: ${hm[*]}"
+    "$NIX_ENV" -p "$HM_PROFILE" --delete-generations "${hm[@]}"
+  fi
+  # GC after pruning is the point of clean: it collects paths the deleted
+  # generations kept alive and anything else the current system does not use.
+  say "collecting store garbage"
+  sudo "$NIX" store gc
+}
+
+case "$mode" in
+  agents) clean_agents ;;
+  mise) clean_mise ;;
+  backups) clean_backups ;;
+  generations) clean_generations ;;
+  "")
+    if [ "$dry" = true ]; then
+      say "dry run: would clean Homebrew caches"
+    elif [ -x /opt/homebrew/bin/brew ]; then
+      say "cleaning Homebrew caches"
+      /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warning "brew cleanup failed"
+    fi
+    clean_generations
+    say "free space now: $(free_gib) GiB"
+    ;;
+esac

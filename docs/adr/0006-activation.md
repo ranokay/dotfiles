@@ -4,9 +4,9 @@ Status: Accepted
 
 ## Context
 
-nix-darwin activation must run as root. `scripts/mac.sh` calls
-`darwin-rebuild` without `sudo` and fails, and the nightly launchd job runs as
-the user, so it cannot activate either.
+nix-darwin activation must run as root. The old `scripts/mac.sh` called
+`darwin-rebuild` without `sudo` and failed, and the nightly launchd job ran as
+the user, so it could not activate either.
 
 ## Decision
 

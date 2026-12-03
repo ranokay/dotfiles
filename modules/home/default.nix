@@ -10,7 +10,7 @@
     ./packages.nix
     ./git.nix
     ./defaults.nix
-    ./scripts.nix
+    ./mac.nix
     ./agents
   ];
 

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Activate the previous system generation (sudo)"
+#MISE quiet=true
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+need_repo
+
+list_generations() {
+  local link target number
+  for link in "$SYSTEM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    target=$(readlink "$link")
+    number=${link##*/system-}
+    printf '%s\t%s\n' "${number%-link}" "$target"
+  done | sort -n
+}
+
+say "generations:"
+list_generations
+say ""
+rebuild --rollback

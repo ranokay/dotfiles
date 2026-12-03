@@ -44,7 +44,8 @@ accounts) or because it needs a human decision (licences, sign-ins).
 These remain outside Nix until a deterministic Darwin package exists. Only
 `~/.local/bin` and `~/.kiri/bin` are appended after the Nix profile, so a tool
 installed elsewhere needs an explicit path; `mac doctor` reports loose
-binaries.
+binaries. The names it tolerates are data in
+[`modules/home/manual-binaries.nix`](../modules/home/manual-binaries.nix).
 
 - Ardia CLI, Cua and CuaDriver.
 - Warp TUI, Serena, Lume, Threadbear's runner launcher and droppykit.
@@ -53,6 +54,13 @@ binaries.
 - Kiri (Docker runtime). It has no cask and writes a PATH line to
   `~/.bash_profile` on install, which `mac doctor` reports until the file is
   moved aside; Home Manager already adds `~/.kiri/bin`.
+
+## Launchd exceptions
+
+Application installers, the Factory and the tools above own the non-Apple
+launchd jobs that the flake cannot declare. Their labels and reasons are data
+in [`modules/home/launchd-exceptions.nix`](../modules/home/launchd-exceptions.nix);
+`mac doctor` reports a plist job that is in neither that file nor the flake.
 
 ## Accounts
 

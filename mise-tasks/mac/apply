@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#MISE description="Build and activate the flake (sudo, Touch ID)"
+#MISE quiet=true
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+need_repo
+
+nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system" >/dev/null
+rebuild switch --flake "$DOTFILES#mac"
+
+# Doctor findings (1) are information; an error (2) is still an error.
+status=0
+"$TASK_DIR/doctor" || status=$?
+case "$status" in
+  0) ;;
+  1) warning "mac doctor reported findings" ;;
+  *) die "mac doctor failed with exit $status" ;;
+esac

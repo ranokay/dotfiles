@@ -25,7 +25,8 @@ with `sudo`; doctor warns above 30 generations.
 
 ## Consequences
 
-Not built yet: [#7](https://github.com/ranokay/dotfiles/issues/7) adds pruning
-to `mac clean` and the doctor warning. Today `mac clean` clears Homebrew and
-agent caches, `--mise` and `--backups` remove the pre-Nix leftovers, and store
-GC remains Determinate's.
+Built ([#7](https://github.com/ranokay/dotfiles/issues/7)): `mac clean` prunes
+system and Home Manager generations older than 30 days while keeping the newest
+10 and never the active generation, then runs `nix store gc`; `--dry-run` prints
+the selection. `mac doctor` warns above 30 generations. `--mise`, `--backups`
+and `--agents` still remove the pre-Nix leftovers and caches.

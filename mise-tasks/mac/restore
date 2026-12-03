@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#MISE description="Walk the from-scratch restore runbook"
+#MISE quiet=true
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+file=$(docs_file runbook.md)
+if [ ! -t 0 ]; then
+  cat "$file"
+  exit 0
+fi
+section=""
+while IFS= read -r line; do
+  if [[ "$line" == "## "* ]]; then
+    if [ -n "$section" ]; then
+      read -r -p "Press Enter for the next restore step..." _
+    fi
+    section=$line
+  fi
+  printf '%s\n' "$line"
+done <"$file"
