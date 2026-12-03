@@ -26,7 +26,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the hk check |
 | `vars/` | Machine identity: username, full name, email, home directory, hostname |
 | `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
-| `hosts/mac/` | Host identity, user, Home Manager wiring |
+| `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
 | `modules/home/` | Shell, git, per-user defaults, the `mac` CLI |

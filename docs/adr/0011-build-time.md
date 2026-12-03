@@ -30,5 +30,8 @@ free public tier is the fallback. Documentation builds are off.
 Built: no overlays, and `llm-agents` without `follows`. Documentation builds
 are off (nix-darwin `documentation.enable = false` and Home Manager's
 manuals), `jadx` is gone and package man pages stay, all by
-[#5](https://github.com/ranokay/dotfiles/issues/5). Not built: the CI budget
-check is [#6](https://github.com/ranokay/dotfiles/issues/6).
+[#5](https://github.com/ranokay/dotfiles/issues/5). The nix-darwin
+uninstaller is disabled as well: it embeds a fresh system whose manual is
+rebuilt even with `documentation.enable` off, so it was the last source of
+option-doc builds. Not built: the CI budget check is
+[#6](https://github.com/ranokay/dotfiles/issues/6).

@@ -38,9 +38,10 @@
           };
         };
 
-        # Git 2.54+ config-based hooks, copied from `hk install --global`
-        # against a scratch HOME. `hk` is the Nix profile symlink, so the
-        # entries survive upgrades; repos without hk.pkl exit silently.
+        # Git 2.54+ config-based hooks, verbatim from `hk install --global`
+        # against a scratch HOME (including hk's own `${HK:-1}` guard).
+        # `hk` is the Nix profile symlink, so the entries survive upgrades;
+        # repos without hk.pkl exit silently.
         hook = {
           "hk-pre-commit" = {
             event = "pre-commit";

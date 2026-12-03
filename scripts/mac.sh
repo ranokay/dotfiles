@@ -4,7 +4,8 @@
 # Exit codes: 0 clean, 1 drift, 2 error.
 set -euo pipefail
 
-# launchd starts this with a bare PATH; the Nix client lives here.
+# A terminal or Home Manager's activation may start this without Nix on PATH;
+# the Nix client lives here.
 export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 
 DOTFILES="${MAC_DOTFILES:-$HOME/dotfiles}"
@@ -170,8 +171,14 @@ cmd_apply() {
   need_repo
   build_system >/dev/null
   rebuild switch --flake "$DOTFILES#mac"
-  # Doctor findings are information, not an activation failure.
-  mac-doctor || warn "mac doctor reported findings"
+  # Doctor findings (1) are information; an error (2) is still an error.
+  local status=0
+  mac-doctor || status=$?
+  case "$status" in
+    0) ;;
+    1) warn "mac doctor reported findings" ;;
+    *) die "mac doctor failed with exit $status" ;;
+  esac
 }
 
 cmd_update() {
@@ -199,16 +206,21 @@ cmd_doctor() {
 
 size_kib() { du -sk "$1" 2>/dev/null | awk '{ print $1 }'; }
 
+remove_path() {
+  local path=$1 dry=${2:-} note=${3:-}
+  if [ "$dry" = "--dry-run" ]; then
+    say "would remove $path${note:+ ($note)}"
+  else
+    say "removing $path${note:+ ($note)}"
+    rm -rf "$path"
+  fi
+}
+
 clean_agents() {
   local dry=${1:-} dir
   for dir in "$HOME/.cache/claude" "$HOME/.cache/codex" "$HOME/.cache/opencode" "$HOME/Library/Caches/claude" "$HOME/Library/Caches/codex" "$HOME/Library/Caches/opencode"; do
     [ -d "$dir" ] || continue
-    if [ "$dry" = "--dry-run" ]; then
-      say "would remove $dir"
-    else
-      say "removing $dir"
-      rm -rf "$dir"
-    fi
+    remove_path "$dir" "$dry"
   done
   if [ "$dry" = "--dry-run" ]; then
     say "dry run: no agent cache removed"
@@ -219,6 +231,11 @@ clean_agents() {
 
 clean_mise() {
   local dry=${1:-} data=${MISE_DATA_DIR:-$HOME/.local/share/mise} dir size total=0
+  case "$data" in
+    / | "$HOME")
+      die "refusing to clean mise data at $data"
+      ;;
+  esac
   [ -d "$data" ] || {
     say "no mise data at $data"
     return
@@ -233,12 +250,7 @@ clean_mise() {
     [ -e "$dir" ] || continue
     size=$(size_kib "$dir")
     total=$((total + ${size:-0}))
-    if [ "$dry" = "--dry-run" ]; then
-      say "would remove $dir ($((size / 1024)) MiB)"
-    else
-      say "removing $dir ($((size / 1024)) MiB)"
-      rm -rf "$dir"
-    fi
+    remove_path "$dir" "$dry" "$((size / 1024)) MiB"
   done
   if [ "$dry" = "--dry-run" ]; then
     say "dry run: would free $((total / 1024)) MiB"
@@ -254,12 +266,7 @@ clean_backups() {
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     found=1
-    if [ "$dry" = "--dry-run" ]; then
-      say "would remove $file"
-    else
-      say "removing $file"
-      rm -f "$file"
-    fi
+    remove_path "$file" "$dry"
   done < <(
     find "$HOME" -maxdepth 1 -name '*.before-nix-darwin' -type f -print 2>/dev/null
     find "$HOME/.config" -name '*.before-nix-darwin' -type f -print 2>/dev/null
@@ -268,23 +275,36 @@ clean_backups() {
 }
 
 cmd_clean() {
-  local mode=${1:-} dry=${2:-}
-  [ -z "$dry" ] || [ "$dry" = "--dry-run" ] || die "usage: mac clean [--agents|--mise|--backups] [--dry-run]"
+  local mode="" dry="" arg
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run) dry=--dry-run ;;
+      --agents | --mise | --backups)
+        [ -z "$mode" ] || {
+          usage
+          die "one clean mode at a time"
+        }
+        mode=$arg
+        ;;
+      *)
+        usage
+        die "unknown clean argument: $arg"
+        ;;
+    esac
+  done
   case "$mode" in
     --agents) clean_agents "$dry" ;;
     --mise) clean_mise "$dry" ;;
     --backups) clean_backups "$dry" ;;
     "")
-      if [ -x /opt/homebrew/bin/brew ]; then
+      if [ "$dry" = "--dry-run" ]; then
+        say "dry run: would clean Homebrew caches"
+      elif [ -x /opt/homebrew/bin/brew ]; then
         say "cleaning Homebrew caches"
         /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warn "brew cleanup failed"
       fi
       say "Nix store garbage collection remains owned by Determinate"
       say "free space now: $(free_gib) GiB"
-      ;;
-    *)
-      usage
-      die "unknown clean mode: $mode"
       ;;
   esac
 }
@@ -320,7 +340,7 @@ case "${1:-}" in
   update) cmd_update ;;
   rollback) cmd_rollback ;;
   doctor) shift; cmd_doctor "${1:-}" ;;
-  clean) shift; cmd_clean "${1:-}" "${2:-}" ;;
+  clean) shift; cmd_clean "$@" ;;
   manual) cmd_docs manual.md ;;
   restore) cmd_restore ;;
   "" | -h | --help | help) usage ;;

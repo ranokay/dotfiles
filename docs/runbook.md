@@ -74,6 +74,7 @@ the next boot.
 ```sh
 mac doctor      # expect warnings for anything still manual
 mac diff        # expect no drift
+print -l $path  # Nix first, no mise shims; a mise project adds its dirs first
 ```
 
 Reboot, then:

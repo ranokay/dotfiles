@@ -67,6 +67,8 @@
         default = self.packages.${system}.darwin-rebuild;
       };
 
+      # nixfmt-tree wraps lintTools.nixfmt, so `nix fmt` and the gate format
+      # with the same binary.
       formatter.${system} = pkgs.nixfmt-tree;
 
       devShells.${system}.default = pkgs.mkShell {
