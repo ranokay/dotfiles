@@ -211,6 +211,12 @@ let
       ];
       # Directories a task shell may inherit from Nix itself. They are data so
       # doctor has no directory policy of its own.
+      nixDirs = [
+        "/run/current-system/sw/bin"
+        "${config.home.profileDirectory}/bin"
+        "/nix/var/nix/profiles/default/bin"
+        "${home}/.nix-profile/bin"
+      ];
       nixPrefixes = [
         "/nix/store/"
         "/nix/var/nix/profiles/"
@@ -225,14 +231,16 @@ let
       }) (unique declaredLaunchd)
       ++ mapAttrsToList (label: reason: { inherit label reason; }) manualLaunchd;
     manualBinaries = builtins.attrNames manualBinarySet;
-    # Budgets from ADR 0015 and the issue: an interactive shell under 150 ms,
-    # and no more than 30 generations while clean keeps the newest 10 and 30
-    # days. The numbers live here, not in the shell.
+    # Budgets from the issue, with the generation window from ADR 0015: an
+    # interactive shell under 150 ms, and no more than 30 generations while
+    # clean keeps the newest 10 and 30 days. The numbers live here, not in
+    # the shell.
     budgets = {
       zshStartupMs = 150;
       maxGenerations = 30;
       keepGenerations = 10;
       generationAgeDays = 30;
+      installerAgeDays = 30;
     };
     # The store is immutable and huge, and the source tree is churn; indexing
     # either buys Spotlight nothing.

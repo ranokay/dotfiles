@@ -26,9 +26,15 @@ die() {
 }
 
 # A command that fails unexpectedly is an error (2), never drift (1).
+# errtrace is required so the trap also covers failures inside functions.
+set -E
 on_error() {
   local status=$?
-  printf 'error: task failed with exit %s\n' "$status" >&2
+  # A subshell may already have reported the real failure; do not print a
+  # second line for its mapped exit 2 in the parent.
+  if [ "$status" -ne 2 ]; then
+    printf 'error: task failed with exit %s\n' "$status" >&2
+  fi
   exit 2
 }
 trap on_error ERR

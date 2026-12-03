@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # mac doctor — compares the running machine with the expectations Home
-# Manager generated from the evaluated configuration. No preference, cask or
-# budget is written here; the checks below read the machine and the JSON.#MISE description="Audit the machine against the generated expectations"
+# Manager generated from the evaluated configuration. No preference or cask
+# value is written here; the retention window and the budgets doctor reports
+# come from the JSON. Disk headroom is a local operational limit from before
+# the expectations file.
+#MISE description="Audit the machine against the generated expectations"
 #MISE quiet=true
 #USAGE flag "--json" help="Machine-readable output"
 set -euo pipefail
@@ -10,8 +13,9 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 json=${usage_json:-false}
-report=$(mktemp)
-trap 'rm -f "$report"' EXIT
+work=$(mktemp -d)
+report="$work/report"
+trap 'rm -rf "$work"' EXIT
 
 record() {
   jq -cn --arg id "$1" --arg status "$2" --arg detail "$3" \
@@ -27,31 +31,57 @@ need_expected
 check_expected() {
   local version
   version=$(jq -r '.version // 0' "$EXPECTED")
-  if [ "$version" = "1" ]; then
-    ok expected "expectations at $EXPECTED are version 1"
-  else
-    warn expected "expectations version $version, doctor reads version 1; run mac apply"
+  if [ "$version" != "1" ]; then
+    die "expectations version $version at $EXPECTED, doctor reads version 1; run mac apply"
   fi
+  # A stale or partial file must fail as an error with a clear instruction,
+  # not as a jq error halfway through the checks.
+  if ! jq -e '
+    (.defaults | type == "array")
+    and (.casks | type == "array")
+    and (.launchd | type == "array")
+    and (.manualBinaries | type == "array")
+    and (.spotlight | type == "array")
+    and (.path.allowed | type == "array")
+    and (.path.nixDirs | type == "array")
+    and (.path.nixPrefixes | type == "array")
+    and (.budgets.zshStartupMs | type == "number")
+    and (.budgets.maxGenerations | type == "number")
+    and (.budgets.keepGenerations | type == "number")
+    and (.budgets.generationAgeDays | type == "number")
+    and (.budgets.installerAgeDays | type == "number")
+  ' "$EXPECTED" >/dev/null 2>&1; then
+    die "expectations at $EXPECTED are incomplete; run mac apply"
+  fi
+  ok expected "expectations at $EXPECTED are complete, version 1"
 }
 
 check_path() {
-  local dir exe name nixdir shadows=() found skip
-  skip=$(mktemp)
+  local dir exe name nixdir shadows=() found skipfile nix_prefixes=() is_nix
+  local nixdirs=()
+  while IFS= read -r nixdir; do
+    nixdirs+=("$nixdir")
+  done < <(jq -r '.path.nixDirs[]' "$EXPECTED")
+  while IFS= read -r nixdir; do
+    nix_prefixes+=("$nixdir")
+  done < <(jq -r '.path.nixPrefixes[]' "$EXPECTED")
+  skipfile="$work/path-skip"
   # OS directories are expected to own their tools; /usr/local/bin is still a
   # shadow zone, so it stays under the duplicate-owner check.
-  os_path_dirs | grep -vxF /usr/local/bin >"$skip" || true
-  local nixdirs=(
-    /run/current-system/sw/bin
-    "/etc/profiles/per-user/$(id -un)/bin"
-    /nix/var/nix/profiles/default/bin
-    "$HOME/.nix-profile/bin"
-  )
+  os_path_dirs | grep -vxF /usr/local/bin >"$skipfile" || true
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
-    grep -Fxq "$dir" "$skip" && continue
-    case "$dir" in
-      "$HOME/.nix-profile/bin" | /etc/profiles/* | /run/current-system/* | /nix/*) continue ;;
-    esac
+    grep -Fxq "$dir" "$skipfile" && continue
+    is_nix=false
+    for nixdir in "${nixdirs[@]}"; do
+      [ "$dir" = "$nixdir" ] && is_nix=true && break
+    done
+    for nixdir in "${nix_prefixes[@]}"; do
+      case "$dir/" in
+        "$nixdir"*) is_nix=true && break ;;
+      esac
+    done
+    [ "$is_nix" = true ] && continue
     [ -d "$dir" ] || continue
     for exe in "$dir"/*; do
       [ -x "$exe" ] || continue
@@ -66,7 +96,6 @@ check_path() {
       [ "$found" = true ] && shadows+=("$name=$dir")
     done
   done < <(printf '%s' "$PATH" | tr ':' '\n')
-  rm -f "$skip"
   if [ ${#shadows[@]} -eq 0 ]; then
     ok path "no command has a second non-Nix owner"
   else
@@ -76,8 +105,8 @@ check_path() {
 
 check_pathdirs() {
   local allowed prefixes dir nix extras="" count=0
-  allowed=$(mktemp)
-  prefixes=$(mktemp)
+  allowed="$work/path-allowed"
+  prefixes="$work/path-prefixes"
   {
     os_path_dirs
     jq -r '.path.allowed[]' "$EXPECTED"
@@ -99,7 +128,6 @@ check_pathdirs() {
       extras="$extras $dir"
     fi
   done <<<"$(printf '%s' "$PATH" | tr ':' '\n')"
-  rm -f "$allowed" "$prefixes"
   if [ -z "$extras" ]; then
     ok pathdirs "$count PATH entries, all Nix, base-system or allowed"
   else
@@ -133,15 +161,14 @@ check_brew() {
     warn brew "brew missing at $brew"
     return
   fi
-  declared=$(mktemp)
-  installed=$(mktemp)
+  declared="$work/declared-casks"
+  installed="$work/installed-casks"
   jq -r '.casks[]' "$EXPECTED" | sort -u >"$declared"
   "$brew" list --cask 2>/dev/null | sort -u >"$installed"
   formulae=$("$brew" leaves 2>/dev/null | sort -u)
   formula_count=$(printf '%s\n' "$formulae" | sed '/^$/d' | wc -l | tr -d ' ')
   missing=$(comm -13 "$installed" "$declared" | sed '/^$/d')
   extra=$(comm -23 "$installed" "$declared" | sed '/^$/d')
-  rm -f "$declared" "$installed"
   if [ -n "$formulae" ] || [ -n "$missing" ] || [ -n "$extra" ]; then
     warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}; undeclared casks: ${extra:-none}"
   else
@@ -300,8 +327,9 @@ check_manual() {
 # Loose binaries under the manual exceptions in docs/manual.md. The names
 # doctor tolerates come from modules/home/manual-binaries.nix via the JSON.
 check_installers() {
-  local dir file name stale=() downloads manual
+  local dir file name stale=() downloads manual age_days
   manual=$(jq -r '.manualBinaries[]' "$EXPECTED")
+  age_days=$(expected '.budgets.installerAgeDays')
   for dir in "$HOME/.local/bin" "$HOME/.bun/bin" "$HOME/.opencode/bin"; do
     [ -d "$dir" ] || continue
     for file in "$dir"/*; do
@@ -314,15 +342,15 @@ check_installers() {
       fi
     done
   done
-  downloads=$(find "$HOME/Downloads" -maxdepth 1 \( -name '*.dmg' -o -name '*.pkg' \) -mtime +30 2>/dev/null | wc -l | tr -d ' ')
+  downloads=$(find "$HOME/Downloads" -maxdepth 1 \( -name '*.dmg' -o -name '*.pkg' \) -mtime +"$age_days" 2>/dev/null | wc -l | tr -d ' ')
   if [ ${#stale[@]} -eq 0 ] && [ "$downloads" -eq 0 ]; then
-    ok installers "no stale loose binaries or old installers"
+    ok installers "0 stale loose binaries, 0 installers older than $age_days days"
   else
     local loose="none"
     if [ ${#stale[@]} -gt 0 ]; then
       loose=$(printf '%s\n' "${stale[@]}" | sort -u | paste -sd ' ' -)
     fi
-    warn installers "loose: $loose; installers older than 30 days: $downloads"
+    warn installers "loose: $loose; installers older than $age_days days: $downloads"
   fi
 }
 
