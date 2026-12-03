@@ -14,9 +14,10 @@ built yet links the issue that lands it.
 - `mac apply` — build and activate (sudo, Touch ID). Never run this from CI.
 - `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
   release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
-- `.github/workflows/update-*.yml` — the only path that moves `flake.lock`
+- `.github/workflows/update-*.yml` — the only path that commits `flake.lock`
   ([ADR 0005](docs/adr/0005-updates.md)); the daily workflow also runs
-  `scripts/bump-mise.sh`, and `mac update` stays manual.
+  `scripts/bump-mise.sh`. `mac update` may move the lock in the working tree
+  for a manual commit and stays manual.
 
 `mac` is a zsh function that forwards `mac <sub> …` to
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in

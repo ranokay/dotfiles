@@ -25,9 +25,10 @@ jobs:
           persist-credentials: false
       # A GITHUB_TOKEN-authored PR would never start check. Fail loudly before
       # spending a runner on an update nobody can merge.
-      - uses: ./.github/actions/update-token # zizmor: ignore[self-repository] -- Codacy does not understand the self-repository form
-        with:
-          token: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
+      - name: Require the update token
+        env:
+          UPDATE_TOKEN: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
+        run: ./scripts/check-update-token.sh
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
         with:
           extra-conf: |

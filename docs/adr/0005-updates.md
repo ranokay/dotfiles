@@ -13,7 +13,7 @@ run `check`.
 
 ## Decision
 
-`flake.lock` changes only through two scheduled workflows.
+`flake.lock` reaches `main` only through two scheduled workflows.
 `.github/workflows/update-llm-agents.yml` runs daily and moves only the
 `llm-agents` input together with the pinned mise release
 ([ADR 0016](0016-pinned-release-binaries.md)).
@@ -38,14 +38,19 @@ date: create a new token and run
 one ([docs/runbook.md](../runbook.md)).
 
 The default-branch ruleset requires the `check` status, so an update PR cannot
-merge before the closure build passes. Update PRs are merged by hand; the
-workflows do not enable auto-merge.
+merge before the closure build passes. The two updater PRs are merged by hand;
+their workflows do not enable auto-merge.
 
 Renovate is scoped to GitHub Actions only (`enabledManagers:
 ["github-actions"]`, `nix` disabled) and pins actions by digest;
-`ranokay/factory` release tags stay tags (Factory ADR 0010). Nothing updates
-or activates unattended on the Mac. `mac update` remains the manual
-update-and-build path and never commits or pushes.
+`ranokay/factory` release tags stay tags (Factory ADR 0010). It still extends
+the Factory preset, so Renovate's own Actions PRs keep the preset's weekly
+schedule, minor/patch grouping and platform auto-merge, now gated by the
+required `check`. That is not a conflict with Actions-only: the only manager
+left is `github-actions`, and the preset's mise and hk custom managers match
+nothing here. Nothing updates or activates unattended on the Mac. `mac update`
+remains the manual update-and-build path: it moves `flake.lock` in the working
+tree, applies it, and never commits or pushes.
 
 ## Alternatives considered
 
