@@ -8,7 +8,13 @@ file="$root/packages/mise.nix"
 repo="jdx/mise"
 asset_suffix="macos-arm64.tar.gz"
 
-old=$(sed -n 's/^  version = "\(.*\)";$/\1/p' "$file")
+tmp=
+restore=
+# Any unexpected failure, including the network probe, is an error (2), and a
+# half-written pin is rolled back to the previous version and hash.
+trap 'if [[ -n "$restore" ]]; then cp "$tmp/mise.nix" "$file"; fi; exit 2' ERR
+
+old=$(sed -n -E 's/^[[:space:]]*version = "(.*)";$/\1/p' "$file")
 if [[ -z "$old" ]]; then
   printf 'bump-mise: cannot read the pinned version from %s\n' "$file" >&2
   exit 2
@@ -29,11 +35,7 @@ fi
 
 tmp=$(mktemp -d)
 cp "$file" "$tmp/mise.nix"
-restore=
 trap 'rm -rf "$tmp"' EXIT
-# Any unexpected failure, including a failed build, is an error (2), and a
-# half-written pin is rolled back to the previous version and hash.
-trap 'if [[ -n "$restore" ]]; then cp "$tmp/mise.nix" "$file"; fi; exit 2' ERR
 asset="mise-v${version}-${asset_suffix}"
 base="https://github.com/$repo/releases/download/v${version}"
 curl -fsSL -o "$tmp/$asset" "$base/$asset"
