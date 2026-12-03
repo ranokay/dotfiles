@@ -8,9 +8,9 @@ on:
     - cron: "23 5 * * 1"
   workflow_dispatch:
 
+# The PAT in `token:` carries the writes; GITHUB_TOKEN writes nothing.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: update-flake-inputs
