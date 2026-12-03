@@ -15,7 +15,7 @@ hk runs hooks for every repository ranokay owns. The entries use Git 2.54+
 config-based hooks (`hook.hk-*`) declared in Home Manager, because the global
 git config is a read-only Home Manager symlink and `hk install --global`
 cannot write it. Repositories migrate to `hk.pkl` when touched; upstream forks
-keep upstream's hooks. This repository's `hk.pkl` runs nixfmt, statix, deadnix
+keep upstream's hooks. This repository's `hk.pkl` will run nixfmt, statix, deadnix
 and shellcheck on staged files, and `mise run check` before push.
 
 ## Alternatives considered

@@ -33,5 +33,7 @@ own cadence ([ADR 0005](0005-updates.md)).
 
 Built: `flake.nix`, `modules/darwin/nix.nix` and `hosts/mac/`. Unstable
 everywhere means updates move as one weekly change. nix-darwin GC and optimise
-stay off-limits; Determinate's GC schedule applies and `mac clean` is the
-manual lever. No overlays ([ADR 0011](0011-build-time.md)).
+stay off-limits; Determinate's GC schedule applies, and `mac clean` is the
+intended manual lever for generations once [#7](https://github.com/ranokay/dotfiles/issues/7)
+lands ([ADR 0015](0015-generations.md)). No overlays
+([ADR 0011](0011-build-time.md)).

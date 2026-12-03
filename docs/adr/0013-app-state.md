@@ -11,7 +11,8 @@ own.
 
 ## Decision
 
-Text configuration comes from Home Manager. Opaque app state is set up again
+Text configuration the flake owns comes from Home Manager. Opaque app state
+is set up again
 by hand through `docs/manual.md` after a restore. No snapshot or state-capture
 tool is used, and app-owned mutable files stay mutable rather than being
 copied into the repository.

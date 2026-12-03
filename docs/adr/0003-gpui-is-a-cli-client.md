@@ -22,6 +22,6 @@ GUI is a read-only client of `mac … --json` that never writes state.
 ## Consequences
 
 No code or configuration depends on GPUI. This file keeps its title and
-status so old links resolve, and the original text is in git history. The JSON
-contract is preserved by [#7](https://github.com/ranokay/dotfiles/issues/7)
+filename so old links resolve, and the original text is in git history. The
+JSON contract is preserved by [#7](https://github.com/ranokay/dotfiles/issues/7)
 for whichever client is built later.

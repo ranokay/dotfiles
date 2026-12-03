@@ -32,7 +32,7 @@ The packaged binary and `scripts/mac.sh` go away. Exit codes stay 0 clean,
 ## Consequences
 
 Not built yet: [#7](https://github.com/ranokay/dotfiles/issues/7) moves the
-tasks, adds the zsh function, removes the packaging and drops the repo's
-`switch` task. Today `mac` is the packaged binary, `just` is still in
-`modules/home/packages.nix`, and `mise.toml` also has a `switch` task. The zsh
+tasks, adds the zsh function, removes the packaging, drops the repo's
+`switch` task and removes `just`, which is installed today. Until then `mac`
+is the packaged binary and `mise.toml` also has a `switch` task. The zsh
 function is a shortcut, not a second implementation.
