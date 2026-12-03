@@ -58,6 +58,9 @@
       pkgs = nixpkgs.legacyPackages.${system};
       mac = self.darwinConfigurations.mac;
       vars = import ./vars;
+      # The mac user's Home Manager config. Checks read the generated outputs
+      # from it, so they assert what activation writes, not the .nix text.
+      hm = mac.config.home-manager.users.${vars.username};
 
       # The expectations doctor and clean read, built from the same Home
       # Manager text the activation writes. The fixture test consumes it so
@@ -154,6 +157,35 @@
           bash ${self}/tests/taps.sh
           touch $out
         '';
+
+        # ADR 0008's mise invariant as generated: activation on, shims off.
+        # It reads only the evaluated Home Manager outputs, never mac.system.
+        mise-activation =
+          pkgs.runCommandLocal "check-mise-activation"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+                pkgs.remarshal
+              ];
+              enableZshIntegration = if hm.programs.mise.enableZshIntegration then "true" else "false";
+              zshInit = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
+              zshEnv = pkgs.writeText "zshenv" hm.home.file."./.zshenv".text;
+              zshEnvExtra = pkgs.writeText "zsh-env-extra" hm.programs.zsh.envExtra;
+              sessionPath = pkgs.writeText "session-path" (builtins.concatStringsSep "\n" hm.home.sessionPath);
+              globalConfig = hm.xdg.configFile."mise/config.toml".source;
+            }
+            ''
+              export HOME=$TMPDIR
+              export MISE_ZSH_INTEGRATION=$enableZshIntegration
+              export MISE_ZSH_INIT=$zshInit
+              export MISE_ZSH_ENV=$zshEnv
+              export MISE_ZSH_ENV_EXTRA=$zshEnvExtra
+              export MISE_SESSION_PATH=$sessionPath
+              export MISE_GLOBAL_CONFIG=$globalConfig
+              bash ${self}/tests/mise-activation.sh
+              touch $out
+            '';
 
         # hk.pkl is not Nix; validate it with the same hk the machine runs.
         hk = pkgs.runCommandLocal "check-hk" { nativeBuildInputs = [ pkgs.hk ]; } ''

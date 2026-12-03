@@ -38,3 +38,11 @@ Zig or linter remains; `mise activate` no longer prepends its shims dir
 `mac clean --mise`. The hook linters come from this repository's flake
 devShell because mise cannot install `nixfmt`, `statix` or `deadnix`; the
 gate and the hook share one `lintTools` definition.
+
+The invariant is gate-enforced rather than remembered:
+`checks.aarch64-darwin.mise-activation` reads the evaluated Home Manager
+result and fails when `programs.mise.enableZshIntegration` is off, when the
+generated `~/.config/mise/config.toml` does not set
+`settings.activate_shims = false`, or when `~/.zshrc`, `~/.zshenv`,
+`programs.zsh.envExtra` or `home.sessionPath` adds a `mise/shims` path
+([#12](https://github.com/ranokay/dotfiles/issues/12)).
