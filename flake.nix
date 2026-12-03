@@ -65,9 +65,7 @@
       # The expectations doctor and clean read, built from the same Home
       # Manager text the activation writes. The fixture test consumes it so
       # the retention policy comes from the generated file, not a test copy.
-      expected =
-        pkgs.writeText "mac-expected.json"
-          mac.config.home-manager.users.${vars.username}.home.file.".config/mac/expected.json".text;
+      expected = pkgs.writeText "mac-expected.json" hm.home.file.".config/mac/expected.json".text;
 
       # One definition for the linters: the gate runs these derivations, and
       # the flake devShell hands the same ones to hk's pre-commit hook.
@@ -159,7 +157,8 @@
         '';
 
         # ADR 0008's mise invariant as generated: activation on, shims off.
-        # It reads only the evaluated Home Manager outputs, never mac.system.
+        # It takes only the generated Home Manager files, so it never builds
+        # the system closure.
         mise-activation =
           pkgs.runCommandLocal "check-mise-activation"
             {
@@ -168,11 +167,17 @@
                 pkgs.jq
                 pkgs.remarshal
               ];
-              enableZshIntegration = if hm.programs.mise.enableZshIntegration then "true" else "false";
+              enableZshIntegration = builtins.toJSON hm.programs.mise.enableZshIntegration;
               zshInit = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
               zshEnv = pkgs.writeText "zshenv" hm.home.file."./.zshenv".text;
               zshEnvExtra = pkgs.writeText "zsh-env-extra" hm.programs.zsh.envExtra;
               sessionPath = pkgs.writeText "session-path" (builtins.concatStringsSep "\n" hm.home.sessionPath);
+              sessionVariables = pkgs.writeText "session-variables" (
+                builtins.concatStringsSep "\n" (
+                  pkgs.lib.mapAttrsToList (name: value: "${name}=${toString value}") hm.home.sessionVariables
+                )
+              );
+              sessionVariablesExtra = pkgs.writeText "session-variables-extra" hm.home.sessionVariablesExtra;
               globalConfig = hm.xdg.configFile."mise/config.toml".source;
             }
             ''
@@ -182,6 +187,8 @@
               export MISE_ZSH_ENV=$zshEnv
               export MISE_ZSH_ENV_EXTRA=$zshEnvExtra
               export MISE_SESSION_PATH=$sessionPath
+              export MISE_SESSION_VARIABLES=$sessionVariables
+              export MISE_SESSION_VARIABLES_EXTRA=$sessionVariablesExtra
               export MISE_GLOBAL_CONFIG=$globalConfig
               bash ${self}/tests/mise-activation.sh
               touch $out

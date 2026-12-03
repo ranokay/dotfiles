@@ -43,6 +43,7 @@ The invariant is gate-enforced rather than remembered:
 `checks.aarch64-darwin.mise-activation` reads the evaluated Home Manager
 result and fails when `programs.mise.enableZshIntegration` is off, when the
 generated `~/.config/mise/config.toml` does not set
-`settings.activate_shims = false`, or when `~/.zshrc`, `~/.zshenv`,
-`programs.zsh.envExtra` or `home.sessionPath` adds a `mise/shims` path
-([#12](https://github.com/ranokay/dotfiles/issues/12)).
+`settings.activate_shims = false`, or when a generated startup surface
+(`~/.zshrc`, `~/.zshenv`, `programs.zsh.envExtra`, `home.sessionPath`,
+`home.sessionVariables`, `home.sessionVariablesExtra`) adds a `mise/shims`
+path ([#12](https://github.com/ranokay/dotfiles/issues/12)).

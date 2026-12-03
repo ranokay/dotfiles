@@ -10,6 +10,8 @@ set -euo pipefail
 : "${MISE_ZSH_ENV:?}"
 : "${MISE_ZSH_ENV_EXTRA:?}"
 : "${MISE_SESSION_PATH:?}"
+: "${MISE_SESSION_VARIABLES:?}"
+: "${MISE_SESSION_VARIABLES_EXTRA:?}"
 : "${MISE_GLOBAL_CONFIG:?}"
 
 fail() {
@@ -37,5 +39,7 @@ no_shims "the generated .zshrc" "$MISE_ZSH_INIT"
 no_shims "the generated .zshenv" "$MISE_ZSH_ENV"
 no_shims "programs.zsh.envExtra" "$MISE_ZSH_ENV_EXTRA"
 no_shims "home.sessionPath" "$MISE_SESSION_PATH"
+no_shims "home.sessionVariables" "$MISE_SESSION_VARIABLES"
+no_shims "home.sessionVariablesExtra" "$MISE_SESSION_VARIABLES_EXTRA"
 
 printf 'ok mise activation\n'
