@@ -47,6 +47,9 @@ appended after the Nix profile on PATH, and `mac doctor` reports loose binaries.
 - Ardia CLI, Cua and CuaDriver.
 - Warp TUI, Serena, Lume, Threadbear's runner launcher and droppykit.
 - `N_m3u8DL-RE`, Poetry and the Bun-global Codacy/OCR/Oxc tools.
+- Kiri (Docker runtime). It has no cask and writes a PATH line to
+  `~/.bash_profile` on install, which `mac doctor` reports until the file is
+  moved aside; Home Manager already adds `~/.kiri/bin`.
 
 ## Accounts
 
