@@ -7,14 +7,44 @@ Status: Accepted
 Three things changed `flake.lock`: a nightly launchd job that has never
 succeeded, `mac update`, and a Renovate PR that also manages the flake.
 Nothing checked how much an update would compile locally before it landed.
+GitHub also does not start workflows for a pull request opened with the
+default `GITHUB_TOKEN`, so an updater that used it would open PRs that never
+run `check`.
 
 ## Decision
 
-`flake.lock` changes only through scheduled CI PRs: `llm-agents` daily, every
-other input weekly in one PR. Each PR runs the existing `check` workflow, so
-the full darwin closure builds on GitHub's macOS runner before merge. Renovate
-is scoped to GitHub Actions only, pinned by digest. Nothing updates or
-activates unattended on the Mac. `mac update` remains the manual
+`flake.lock` changes only through two scheduled workflows.
+`.github/workflows/update-llm-agents.yml` runs daily and moves only the
+`llm-agents` input together with the pinned mise release
+([ADR 0016](0016-pinned-release-binaries.md)).
+`.github/workflows/update-flake-inputs.yml` runs weekly and moves every other
+root input in one PR; the input list is read from `flake.lock`, so a new input
+is covered without editing the workflow. Both use
+`peter-evans/create-pull-request`, pinned by commit, request only
+`contents: write` and `pull-requests: write`, and have `workflow_dispatch`.
+Each PR runs `check`, so the full darwin closure builds on GitHub's macOS
+runner before merge ([#6](https://github.com/ranokay/dotfiles/issues/6)).
+
+The update PRs are authored by the `GH_TOKEN_FOR_UPDATES` fine-grained personal
+access token, scoped to this repository with Contents and Pull requests write.
+That is the token choice: a `GITHUB_TOKEN`-authored PR does not start `check`,
+and closing and reopening it is a manual step a scheduled job cannot do. A
+GitHub App token would also work, but needs an App, an installation and two
+secrets; one fine-grained PAT is smaller. The workflows fail with an error
+naming the secret when it is missing or rejected, and never fall back to
+`GITHUB_TOKEN`. A fine-grained PAT expires, so it is rotated before its expiry
+date: create a new token and run
+`gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles`, then delete the old
+one ([docs/runbook.md](../runbook.md)).
+
+The default-branch ruleset requires the `check` status, so an update PR cannot
+merge before the closure build passes. Update PRs are merged by hand; the
+workflows do not enable auto-merge.
+
+Renovate is scoped to GitHub Actions only (`enabledManagers:
+["github-actions"]`, `nix` disabled) and pins actions by digest;
+`ranokay/factory` release tags stay tags (Factory ADR 0010). Nothing updates
+or activates unattended on the Mac. `mac update` remains the manual
 update-and-build path and never commits or pushes.
 
 ## Alternatives considered
@@ -27,11 +57,18 @@ update-and-build path and never commits or pushes.
 - **Manual updates as the only path.** Easy to skip, with no closure build
   before merge.
 - **Dependabot instead.** Same missing build budget.
+- **A `GITHUB_TOKEN` updater and closing and reopening each PR.** The action's
+  own documented workaround; it turns a scheduled job back into a manual one.
+- **A GitHub App token.** More setup than one fine-grained PAT for the same
+  result; it stays the option if the PAT becomes a burden.
 
 ## Consequences
 
-Not built yet: [#6](https://github.com/ranokay/dotfiles/issues/6) adds the two update workflows, scopes Renovate and adds the
-local build budget check. [#5](https://github.com/ranokay/dotfiles/issues/5) removed the nightly launchd
+Built ([#6](https://github.com/ranokay/dotfiles/issues/6)): the two workflows,
+the `GH_TOKEN_FOR_UPDATES` requirement, and the Actions-only Renovate config.
+The default-branch ruleset that requires `check` is applied by ranokay after
+the PR merges, because repository settings need `repo-settings.py --apply` or
+`gh api`; update PRs are merged by hand. [`mac update`](../../mise-tasks/mac/update)
+still runs `nix flake update` and activation only; it never commits or pushes.
+[#5](https://github.com/ranokay/dotfiles/issues/5) removed the nightly launchd
 `agents-update` job, so nothing on the Mac updates or activates unattended.
-[#6](https://github.com/ranokay/dotfiles/issues/6) also aligns the local
-Determinate Nix release with the version CI uses.

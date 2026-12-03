@@ -110,6 +110,27 @@ declare tools; run `exec zsh` in any shell that predates the purge.
    empty: nix-darwin installs those apps through `mas` from the nixpkgs path
    it adds for activation, so no Homebrew formula is involved.
 
+### Repository secrets
+
+Two repository secrets live in GitHub, never in this repo:
+
+- `OPENCODE_ZEN_API_KEY` for AI Review.
+- `GH_TOKEN_FOR_UPDATES`, the fine-grained personal access token the two
+  update workflows use. It is scoped to `ranokay/dotfiles` with Contents and
+  Pull requests write. A `GITHUB_TOKEN`-authored PR would not run `check`, so
+  the workflows refuse to run without it and never fall back.
+
+Fine-grained PATs expire (90 days or one year). Rotate before the expiry date:
+create the new token at
+<https://github.com/settings/personal-access-tokens/new>, then
+
+```sh
+gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles
+```
+
+and delete the old token after the next update PR opens. An expired or
+revoked token makes both workflows fail with an error naming the secret.
+
 ## 5. Manual checklist
 
 Work through `docs/manual.md`. The short version: TCC permissions, Login Items
@@ -129,6 +150,10 @@ ls -la /opt/homebrew/Library/Taps                     # store links, not git che
 print -l $path | head -3                              # Nix first, no mise shims
 (cd ~/Developer/factory && print -l $path | head -3)  # project tools first
 ```
+
+`mac doctor` also warns when the local Determinate Nix is older than the
+release `.github/workflows/check.yml` installs; upgrade it with
+`sudo determinate-nixd upgrade`.
 
 Reboot, then:
 

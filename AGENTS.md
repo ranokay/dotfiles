@@ -14,6 +14,9 @@ built yet links the issue that lands it.
 - `mac apply` — build and activate (sudo, Touch ID). Never run this from CI.
 - `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
   release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
+- `.github/workflows/update-*.yml` — the only path that moves `flake.lock`
+  ([ADR 0005](docs/adr/0005-updates.md)); the daily workflow also runs
+  `scripts/bump-mise.sh`, and `mac update` stays manual.
 
 `mac` is a zsh function that forwards `mac <sub> …` to
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in
@@ -39,7 +42,8 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
 | `modules/home/` | Shell, git, per-user defaults, the `mac` tasks and expectations |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
-| `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
+| `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
+| `scripts/` | `bump-mise.sh`, `build-budget.sh` with its allowlist; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
 | `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |

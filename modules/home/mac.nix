@@ -188,9 +188,30 @@ let
   manualLaunchd = import ./launchd-exceptions.nix;
   manualBinarySet = import ./manual-binaries.nix;
 
+  # `mac doctor` compares the running Determinate Nix with the release CI
+  # installs. Parse check.yml's pinned action comment instead of copying the
+  # version here: a workflow bump moves the expectation with it.
+  determinateVersion =
+    let
+      pattern = ".*DeterminateSystems/determinate-nix-action@[0-9a-f]{40} # v([0-9]+\\.[0-9]+\\.[0-9]+).*";
+      matches = builtins.filter (match: match != null) (
+        map (line: builtins.match pattern line) (
+          lib.splitString "\n" (builtins.readFile ../../.github/workflows/check.yml)
+        )
+      );
+    in
+    if matches == [ ] then
+      throw "mac: check.yml has no pinned determinate-nix-action with a # vX.Y.Z comment"
+    else
+      builtins.head (builtins.head matches);
+
   expected = {
     version = 1;
     inherit defaults;
+    nix = {
+      # The version check.yml installs; see determinateVersion above.
+      inherit determinateVersion;
+    };
     # nix-homebrew exposes each cask as an attrset with its name.
     casks = map (cask: if builtins.isAttrs cask then cask.name else cask) osConfig.homebrew.casks;
     firewall = {
