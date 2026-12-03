@@ -47,6 +47,20 @@ docs_file() {
   printf '%s' "$file"
 }
 
+# nix-homebrew replaces the whole Homebrew Taps directory with read-only
+# store links when mutableTaps is false, and its activation refuses to touch
+# a real directory. Moving a pre-pin installation aside is a human step: a
+# forgotten runbook line must not fail activation halfway. MAC_HOMEBREW_TAPS
+# exists so the guard can be exercised against a scratch path.
+need_pinned_taps() {
+  local taps=${MAC_HOMEBREW_TAPS:-/opt/homebrew/Library/Taps}
+  if [ -d "$taps" ] && [ ! -L "$taps" ]; then
+    warning "Homebrew taps at $taps are mutable checkouts, not the pinned store links."
+    warning "nix-homebrew refuses to activate over them; move them aside first, then run again:"
+    die "mv $taps $taps.pre-nix"
+  fi
+}
+
 # nix-darwin activation must run as root. Touch ID comes from
 # /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
 rebuild() {

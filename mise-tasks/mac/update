@@ -7,6 +7,8 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 need_repo
+# Before the lock moves and before apply builds anything.
+need_pinned_taps
 (cd "$DOTFILES" && nix flake update)
 "$TASK_DIR/apply"
 say "flake.lock updated in the working tree; review and commit it explicitly"

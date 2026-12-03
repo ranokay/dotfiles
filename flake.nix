@@ -18,6 +18,25 @@
 
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
 
+    # The taps are the cask catalog, so their revisions are part of the pin:
+    # a cask version moves only when an update PR bumps these inputs
+    # ([ADR 0007](docs/adr/0007-homebrew.md)). CompressO is the one declared
+    # cask outside homebrew-cask.
+    homebrew-core = {
+      url = "github:homebrew/homebrew-core";
+      flake = false;
+    };
+
+    homebrew-cask = {
+      url = "github:homebrew/homebrew-cask";
+      flake = false;
+    };
+
+    compresso-tap = {
+      url = "github:codeforreal1/homebrew-tap";
+      flake = false;
+    };
+
     nix-plist-manager = {
       url = "github:SushyDev/nix-plist-manager";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -71,6 +90,9 @@
       packages.${system} = {
         inherit (nix-darwin.packages.${system}) darwin-rebuild;
         mise = pkgs.callPackage ./packages/mise.nix { };
+        # The same declarations Home Manager writes as expected.json, so
+        # `mac diff` lists casks from one source instead of a second copy.
+        inherit expected;
         default = self.packages.${system}.darwin-rebuild;
       };
 

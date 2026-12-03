@@ -27,15 +27,19 @@ document; stderr says what failed.
 ## diff
 
 ```json
-{ "drift": false }
+{ "drift": false, "casks_to_remove": [] }
 ```
 
 ```json
-{ "drift": true, "next": "store path", "current": "store path" }
+{ "drift": true, "next": "store path", "current": "store path", "casks_to_remove": ["font-geist"] }
 ```
 
 `drift` is true when the built system differs from `/run/current-system`; the
-task then exits 1.
+task then exits 1. `casks_to_remove` lists installed casks that the flake's
+`homebrew.casks` does not declare, read from the generated expectations — the
+set `onActivation.cleanup = "zap"` would remove. It is reporting only: it does
+not affect `drift` or the exit code, and it is `null` when
+`/opt/homebrew/bin/brew` is missing.
 
 ## doctor
 

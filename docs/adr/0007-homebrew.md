@@ -4,36 +4,58 @@ Status: Accepted
 
 ## Context
 
-nix-homebrew pins brew itself, but `taps` is empty and taps stay mutable, so
-cask versions depend on whatever tap state is on disk. `cleanup = "none"`
-lets undeclared casks and their data accumulate. Fonts come from casks even
-though nixpkgs has them, and App Store apps are only on the manual checklist.
+nix-homebrew pins brew itself, but `taps` was empty and taps stayed mutable,
+so cask versions depended on whatever tap state was on disk.
+`cleanup = "none"` let undeclared casks and their data accumulate. Fonts came
+from casks even though nixpkgs has them, and App Store apps were only on the
+manual checklist. A machine that already has Homebrew keeps its taps as
+mutable checkouts, which nix-homebrew refuses to replace with read-only links.
 
 ## Decision
 
-Homebrew installs casks only, never formulae. `homebrew-core` and
-`homebrew-cask`, plus any tap a declared cask needs, are non-flake inputs
-passed to `nix-homebrew.taps` with `mutableTaps = false`, so cask versions
-move only when the weekly update PR bumps those inputs. `onActivation.cleanup`
-becomes `"zap"` after [#1](https://github.com/ranokay/dotfiles/issues/1)'s
-inventory is approved; until then cleanup stays `"none"`, behind a `vars/`
-boolean added by [#8](https://github.com/ranokay/dotfiles/issues/8).
-`mac diff` compares the declared casks with `brew list --cask` and lists any
-that activation would remove or zap. Fonts come from nix-darwin
-`fonts.packages`. `masApps` is declared only if nix-darwin can use a nixpkgs
-`mas` without adding a Homebrew formula; otherwise App Store apps stay manual.
+Homebrew installs casks only, never formulae. `homebrew-core`,
+`homebrew-cask` and `codeforreal1/homebrew-tap` (CompressO's cask) are
+non-flake inputs, so their revisions are locked exactly like nixpkgs. They are
+passed to `nix-homebrew.taps` with `mutableTaps = false`, and `homebrew.taps`
+equals `builtins.attrNames nix-homebrew.taps`, the alignment nix-homebrew's
+README documents. A third-party tap needs explicit trust, so the CompressO
+cask is declared in `nix-homebrew.trust.casks`. Cask versions then move only
+when the weekly update PR bumps those inputs ([ADR 0005](0005-updates.md)).
+
+`onActivation.cleanup` is `"zap"` only when `vars.homebrewZap` is true, and
+that boolean stays false until the inventory in
+[#1](https://github.com/ranokay/dotfiles/issues/1) is approved. `mac diff`
+lists the installed casks the declaration does not contain, which is the set
+a zap would remove; `mac doctor` only reports declared-but-missing casks and
+formula leaves, so the two never repeat each other. Fonts come from
+nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
+is declared (empty until [#1](https://github.com/ranokay/dotfiles/issues/1)
+brings the app list) because nix-darwin puts a nixpkgs `mas` on the activation
+PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
 
 ## Alternatives considered
 
 - **Homebrew formulae.** Rule 2 forbids them and they shadow nixpkgs.
 - **Unpinned taps.** Cask versions depend on disk state, not `flake.lock`.
-- **`cleanup = "none"`.** Drift accumulates, including app data.
-- **Fonts from casks.** Duplicate owners when nixpkgs has the fonts.
-- **`mas` from Homebrew.** That is a formula, which rule 2 forbids.
+- **`cleanup = "none"` forever.** Drift accumulates, including app data.
+- **Zap now.** It would remove casks before [#1](https://github.com/ranokay/dotfiles/issues/1)'s
+  inventory is approved.
+- **Fonts from casks.** Two owners for one family: the cask copies stay in
+  `~/Library/Fonts` next to the `/Library/Fonts/Nix Fonts` links.
+- **`mas` from Homebrew.** That would be a formula, which rule 2 forbids;
+  nix-darwin avoids it by using the nixpkgs `mas` during activation.
 
 ## Consequences
 
-Partly built: casks only, no brew on PATH, and nix-homebrew pinned. Not built:
-tap pinning, zap cleanup, Nix fonts, the `masApps` result and cask-removal
-reporting — all [#8](https://github.com/ranokay/dotfiles/issues/8), after the inventory in [#1](https://github.com/ranokay/dotfiles/issues/1). Today cleanup is `"none"` and
-the four font casks are still declared.
+Built by [#8](https://github.com/ranokay/dotfiles/issues/8): `flake.lock`
+pins the three taps, and nix-homebrew links their store copies as
+`$HOMEBREW_LIBRARY/Taps`, so `brew update` and `brew tap` cannot move the
+catalog. The four font casks are gone from `homebrew.casks`; `fonts.packages`
+provides the same families. `mac diff` prints `casks to remove` from the
+generated expectations versus `brew list --cask`, and `mac doctor` no longer
+repeats that list. `mac apply` and `mac update` preflight the Taps directory
+and print the move command instead of failing activation halfway; the same
+step is in [docs/runbook.md](../runbook.md), together with the one-time
+removal of the font casks that `cleanup = "none"` leaves installed. Not built:
+the `zap` cleanup, which waits for [#1](https://github.com/ranokay/dotfiles/issues/1)'s
+inventory.

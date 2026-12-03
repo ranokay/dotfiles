@@ -16,9 +16,10 @@ TUI tools, the `llm-agents` input for agent CLIs, a pinned upstream release
 binary in `packages/` for a CLI nixpkgs cannot keep current
 ([ADR 0016](0016-pinned-release-binaries.md)), a Homebrew cask for GUI apps
 with no Nix package, and a human for App Store apps, licences and TCC grants.
-Homebrew runs casks only, and `brew` is absent from PATH so it cannot shadow a
-Nix package. No installer edits a shell rc file; PATH comes from Home Manager
-only. Exceptions live in `docs/manual.md`.
+System fonts come from nixpkgs through nix-darwin `fonts.packages`, never from
+a cask. Homebrew runs casks only, and `brew` is absent from PATH so it cannot
+shadow a Nix package. No installer edits a shell rc file; PATH comes from
+Home Manager only. Exceptions live in `docs/manual.md`.
 
 ## Alternatives considered
 

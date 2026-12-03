@@ -156,7 +156,7 @@ check_bundles() {
 }
 
 check_brew() {
-  local brew=/opt/homebrew/bin/brew declared installed formulae formula_count missing extra
+  local brew=/opt/homebrew/bin/brew declared installed formulae formula_count missing
   if [ ! -x "$brew" ]; then
     warn brew "brew missing at $brew"
     return
@@ -168,11 +168,13 @@ check_brew() {
   formulae=$("$brew" leaves 2>/dev/null | sort -u)
   formula_count=$(printf '%s\n' "$formulae" | sed '/^$/d' | wc -l | tr -d ' ')
   missing=$(comm -13 "$installed" "$declared" | sed '/^$/d')
-  extra=$(comm -23 "$installed" "$declared" | sed '/^$/d')
-  if [ -n "$formulae" ] || [ -n "$missing" ] || [ -n "$extra" ]; then
-    warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}; undeclared casks: ${extra:-none}"
+  # Undeclared casks are `mac diff`'s report: that is the next activation's
+  # removal set, not the running state. Doctor only asks whether every
+  # declared cask is present.
+  if [ -n "$formulae" ] || [ -n "$missing" ]; then
+    warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}"
   else
-    ok brew "installed casks match the flake and no formulae remain"
+    ok brew "every declared cask is installed and no formulae remain"
   fi
 }
 
