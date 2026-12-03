@@ -8,7 +8,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 allowlist="$root/scripts/build-budget.allow"
-target=${1:-"$root#darwinConfigurations.mac.system"}
+target="$root#darwinConfigurations.mac.system"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

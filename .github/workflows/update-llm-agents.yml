@@ -25,18 +25,9 @@ jobs:
           persist-credentials: false
       # A GITHUB_TOKEN-authored PR would never start check. Fail loudly before
       # spending a runner on an update nobody can merge.
-      - name: Require the update token
-        env:
-          GH_TOKEN_FOR_UPDATES: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
-        run: |
-          if [ -z "$GH_TOKEN_FOR_UPDATES" ]; then
-            echo "::error::GH_TOKEN_FOR_UPDATES is unset. A GITHUB_TOKEN-authored PR would not run check; set the fine-grained PAT with: gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles"
-            exit 1
-          fi
-          if ! GH_TOKEN="$GH_TOKEN_FOR_UPDATES" gh api "repos/$GITHUB_REPOSITORY" --silent; then
-            echo "::error::GH_TOKEN_FOR_UPDATES was rejected (expired or revoked). Rotate the fine-grained PAT and run: gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles"
-            exit 1
-          fi
+      - uses: ./.github/actions/update-token # zizmor: ignore[self-repository] -- Codacy does not understand the self-repository form
+        with:
+          token: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
         with:
           extra-conf: |

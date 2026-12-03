@@ -68,7 +68,8 @@
       expected = pkgs.writeText "mac-expected.json" hm.home.file.".config/mac/expected.json".text;
 
       # One definition for the linters: the gate runs these derivations, and
-      # the flake devShell hands the same ones to hk's pre-commit hook.
+      # the flake devShell supplies the same binaries to hk's steps (which use
+      # a subset). A tool lives here, never as a global install (ADR 0008).
       lintTools = with pkgs; {
         inherit
           actionlint
@@ -232,9 +233,9 @@
           pkgs.runCommandLocal "check-workflows"
             {
               nativeBuildInputs = [
-                pkgs.actionlint
-                pkgs.pinact
-                pkgs.zizmor
+                lintTools.actionlint
+                lintTools.pinact
+                lintTools.zizmor
               ];
             }
             ''

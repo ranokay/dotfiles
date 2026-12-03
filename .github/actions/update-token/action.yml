@@ -1,0 +1,22 @@
+name: Update token
+description: Fail unless GH_TOKEN_FOR_UPDATES is set and accepted; a GITHUB_TOKEN PR would never run check.
+inputs:
+  token:
+    description: The fine-grained personal access token stored as GH_TOKEN_FOR_UPDATES.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check GH_TOKEN_FOR_UPDATES
+      shell: bash
+      env:
+        UPDATE_TOKEN: ${{ inputs.token }}
+      run: |
+        if [ -z "$UPDATE_TOKEN" ]; then
+          echo "::error::GH_TOKEN_FOR_UPDATES is unset. A GITHUB_TOKEN-authored PR would not run check; set the fine-grained PAT with: gh secret set GH_TOKEN_FOR_UPDATES -R $GITHUB_REPOSITORY"
+          exit 1
+        fi
+        if ! GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$GITHUB_REPOSITORY" --silent; then
+          echo "::error::GH_TOKEN_FOR_UPDATES was rejected (expired or revoked). Rotate the fine-grained PAT and run: gh secret set GH_TOKEN_FOR_UPDATES -R $GITHUB_REPOSITORY"
+          exit 1
+        fi

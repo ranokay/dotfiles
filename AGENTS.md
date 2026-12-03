@@ -34,7 +34,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 
 | Path | Owns |
 | --- | --- |
-| `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the hk check |
+| `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the flake checks |
 | `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap` |
 | `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
@@ -45,7 +45,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
 | `scripts/` | `bump-mise.sh`, `build-budget.sh` with its allowlist; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
-| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation, build budget) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules

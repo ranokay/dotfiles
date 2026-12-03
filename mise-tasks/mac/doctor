@@ -324,7 +324,7 @@ check_nix() {
     }'; then
     warn nix "Determinate Nix $version is older than CI's $want; run: sudo determinate-nixd upgrade"
   else
-    ok nix "store reachable, daemon up, flake pinned, Determinate Nix $version matches CI"
+    ok nix "store reachable, daemon up, flake pinned, Determinate Nix $version is not older than CI's $want"
   fi
 }
 
