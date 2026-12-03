@@ -35,8 +35,8 @@ from a local activation job.
 Built: the `llm-agents` input without `follows`, the native modules in
 `modules/home/agents/`, `mutableSettings` for Claude Code and Codex,
 `programs.mcp`, and OpenCode left unmanaged until its settings are declared.
-Not built: the nightly launchd `agents-update` sync still exists and is
-removed by [#5](https://github.com/ranokay/dotfiles/issues/5); daily CI update
+The nightly launchd `agents-update` sync was removed by
+[#5](https://github.com/ranokay/dotfiles/issues/5). Not built: daily CI update
 PRs are [#6](https://github.com/ranokay/dotfiles/issues/6); Factory hooks and
 plugins are tracked in
 [ranokay/factory#322](https://github.com/ranokay/factory/issues/322).

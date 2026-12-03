@@ -1,4 +1,8 @@
-{ inputs, ... }:
+{
+  inputs,
+  vars,
+  ...
+}:
 {
   imports = [
     inputs.determinate.darwinModules.default
@@ -14,28 +18,41 @@
   };
 
   networking = {
-    hostName = "mac";
-    computerName = "mac";
-    localHostName = "mac";
+    hostName = vars.hostname;
+    computerName = vars.hostname;
+    localHostName = vars.hostname;
   };
 
-  system.primaryUser = "ranokay";
+  # Package docs are the bulk of a cold activation build and nobody reads
+  # them locally; package man pages stay. [ADR 0011](../../docs/adr/0011-build-time.md)
+  documentation.enable = false;
+
+  # The uninstaller embeds a fresh nix-darwin system, which rebuilds the whole
+  # manual even with `documentation.enable` off. A wipe and restore is the
+  # documented removal path, so the embedded build is not worth its closure.
+  system = {
+    primaryUser = vars.username;
+    stateVersion = 6;
+    tools.darwin-uninstaller.enable = false;
+  };
 
   # Keeps Touch ID for sudo; /etc/pam.d/sudo_local already enables it.
   security.pam.services.sudo_local.touchIdAuth = true;
-  system.stateVersion = 6;
 
-  users.users.ranokay = {
-    name = "ranokay";
-    home = "/Users/ranokay";
+  users.users.${vars.username} = {
+    name = vars.username;
+    description = vars.fullName;
+    home = vars.homeDirectory;
   };
 
   home-manager = {
     useGlobalPkgs = true;
     useUserPackages = true;
     backupFileExtension = "before-nix-darwin";
-    extraSpecialArgs = { inherit inputs; };
+    extraSpecialArgs = {
+      inherit inputs vars;
+    };
     sharedModules = [ inputs.nix-plist-manager.homeManagerModules.default ];
-    users.ranokay = import ../../modules/home;
+    users.${vars.username} = import ../../modules/home;
   };
 }

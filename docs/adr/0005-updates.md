@@ -31,6 +31,7 @@ update-and-build path and never commits or pushes.
 ## Consequences
 
 Not built yet: [#6](https://github.com/ranokay/dotfiles/issues/6) adds the two update workflows, scopes Renovate and adds the
-local build budget check. Today the nightly launchd `agents-update` job still
-tries to bump `llm-agents` locally, and [#5](https://github.com/ranokay/dotfiles/issues/5) removes it. [#6](https://github.com/ranokay/dotfiles/issues/6) also aligns the local
+local build budget check. [#5](https://github.com/ranokay/dotfiles/issues/5) removed the nightly launchd
+`agents-update` job, so nothing on the Mac updates or activates unattended.
+[#6](https://github.com/ranokay/dotfiles/issues/6) also aligns the local
 Determinate Nix release with the version CI uses.

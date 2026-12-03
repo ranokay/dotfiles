@@ -30,8 +30,11 @@ same treatment if nixpkgs falls behind. PATH is Nix first, then only
 
 ## Consequences
 
-Not built yet: [#5](https://github.com/ranokay/dotfiles/issues/5) adds the
-runtimes, removes the shims and the orphaned installs, trims PATH and drops
-the leftover aliases. Today `packages.nix` has `uv` and some linters but no
-node, bun, go or rustup, and `shell.nix` appends six directories, four beyond
-the allowed two.
+Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): `nodejs` (LTS),
+`bun`, `go`, `uv` and `rustup` come from nixpkgs; no global Python, Ruby, Java,
+Zig or linter remains; `mise activate` no longer prepends its shims dir
+(`activate_shims = false`); PATH appends only `~/.local/bin` and
+`~/.kiri/bin`; and the orphaned installs and shims are purged with
+`mac clean --mise`. The hook linters come from this repository's flake
+devShell because mise cannot install `nixfmt`, `statix` or `deadnix`; the
+gate and the hook share one `lintTools` definition.

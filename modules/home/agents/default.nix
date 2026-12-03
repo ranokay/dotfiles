@@ -1,6 +1,6 @@
-# Three agent CLIs, one source: the `llm-agents` flake input, which is rebuilt
-# daily. `mac agents sync` bumps only that input. nixpkgs never provides them,
-# so a stale nixpkgs cannot pin an agent.
+# Three agent CLIs, one source: the `llm-agents` flake input. nixpkgs never
+# provides them, so a stale nixpkgs cannot pin an agent; the CI update PRs
+# described in ADR 0005 will bump it, not a local job.
 { ... }:
 {
   imports = [

@@ -2,7 +2,7 @@
 # nix-darwin declares every cask, and no formula is ever installed by hand.
 # Brew's bin directory is deliberately absent from PATH so that `brew install`
 # cannot shadow a Nix package.
-{ ... }:
+{ vars, ... }:
 {
   nix-homebrew = {
     enable = true;
@@ -11,7 +11,7 @@
     enableBashIntegration = false;
     enableZshIntegration = false;
     enableFishIntegration = false;
-    user = "ranokay";
+    user = vars.username;
   };
 
   homebrew = {

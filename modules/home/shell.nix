@@ -7,7 +7,7 @@ let
 in
 {
   home.sessionVariablesExtra = ''
-    export PATH="$PATH:${home}/.local/bin:${home}/.bun/bin:${home}/.local/share/sonarqube-cli/bin:${home}/.kiri/bin:${home}/.codeium/windsurf/bin:${home}/Library/Application Support/JetBrains/Toolbox/scripts"
+    export PATH="$PATH:${home}/.local/bin:${home}/.kiri/bin"
   '';
 
   programs = {
@@ -42,7 +42,6 @@ in
         ports = "lsof -nP -iTCP -sTCP:LISTEN";
         zaliases = "\${EDITOR:-nano} ~/dotfiles/modules/home/shell.nix";
         reload-aliases = "source ~/.zshrc";
-        reload-source = "source ~/.zshrc";
 
         g = "git";
         gst = "git status";
@@ -89,13 +88,7 @@ in
         mr = "mise run";
         ml = "mise list";
 
-        bup = "/opt/homebrew/bin/brew update";
-        bout = "/opt/homebrew/bin/brew outdated";
-        bug = "/opt/homebrew/bin/brew upgrade";
-
         oc = "opencode";
-        coc = "caveman opencode";
-        ccode = "code .";
       };
 
       initContent = ''

@@ -4,7 +4,8 @@
 # Exit codes: 0 clean, 1 drift, 2 error.
 set -euo pipefail
 
-# launchd starts this with a bare PATH; the Nix client lives here.
+# A terminal or Home Manager's activation may start this without Nix on PATH;
+# the Nix client lives here.
 export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 
 DOTFILES="${MAC_DOTFILES:-$HOME/dotfiles}"
@@ -25,12 +26,13 @@ mac — deterministic macOS management
 
   mac status [--json]   current generation, lock age, agent versions, disk
   mac diff   [--json]   build the flake and diff it against the running system
-  mac apply             build and activate (darwin-rebuild switch)
+  mac apply             build and activate (sudo, Touch ID)
   mac update            nix flake update, then apply
-  mac rollback          activate the previous system generation
+  mac rollback          activate the previous system generation (sudo)
   mac doctor [--json]   ten health checks; 0 clean, 1 findings, 2 error
-  mac clean [--agents]  clean Homebrew or agent caches; Determinate owns store GC
-  mac agents sync       bump only the llm-agents input, smoke test, apply
+  mac clean [--agents|--mise|--backups] [--dry-run]
+                        clean Homebrew or agent caches; purge pre-Nix mise
+                        state; remove Home Manager backups
   mac manual            the checklist only a human can complete
   mac restore           the from-scratch runbook
 EOF
@@ -39,10 +41,14 @@ EOF
 need_repo() { [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"; }
 
 rebuild() {
+  # nix-darwin activation must run as root. Touch ID comes from
+  # /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
   if [ -x /run/current-system/sw/bin/darwin-rebuild ]; then
-    /run/current-system/sw/bin/darwin-rebuild "$@"
+    sudo /run/current-system/sw/bin/darwin-rebuild "$@"
   else
-    nix run "$DOTFILES#darwin-rebuild" -- "$@"
+    local nix_bin
+    nix_bin=$(command -v nix) || die "no nix on PATH"
+    sudo "$nix_bin" run "$DOTFILES#darwin-rebuild" -- "$@"
   fi
 }
 
@@ -165,7 +171,14 @@ cmd_apply() {
   need_repo
   build_system >/dev/null
   rebuild switch --flake "$DOTFILES#mac"
-  cmd_doctor
+  # Doctor findings (1) are information; an error (2) is still an error.
+  local status=0
+  mac-doctor || status=$?
+  case "$status" in
+    0) ;;
+    1) warn "mac doctor reported findings" ;;
+    *) die "mac doctor failed with exit $status" ;;
+  esac
 }
 
 cmd_update() {
@@ -191,82 +204,109 @@ cmd_doctor() {
   fi
 }
 
-cmd_clean() {
-  local mode=${1:-} dir
-  if [ "$mode" = "--agents" ]; then
-    for dir in "$HOME/.cache/claude" "$HOME/.cache/codex" "$HOME/.cache/opencode" "$HOME/Library/Caches/claude" "$HOME/Library/Caches/codex" "$HOME/Library/Caches/opencode"; do
-      [ -d "$dir" ] && rm -rf "$dir"
-    done
-    say "agent caches removed; auth, sessions and project history were left untouched"
-    return
+size_kib() { du -sk "$1" 2>/dev/null | awk '{ print $1 }'; }
+
+remove_path() {
+  local path=$1 dry=${2:-} note=${3:-}
+  if [ "$dry" = "--dry-run" ]; then
+    say "would remove $path${note:+ ($note)}"
+  else
+    say "removing $path${note:+ ($note)}"
+    rm -rf "$path"
   fi
-  [ -z "$mode" ] || die "usage: mac clean [--agents]"
-  if [ -x /opt/homebrew/bin/brew ]; then
-    say "cleaning Homebrew caches"
-    /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warn "brew cleanup failed"
-  fi
-  say "Nix store garbage collection remains owned by Determinate"
-  say "free space now: $(free_gib) GiB"
 }
 
-factory_busy() {
-  # A Factory Run rewrites targets.json for the issue it is working on.
-  # Anything touched in the last two hours counts as in flight.
-  [ -d "$HOME/.cache/factory/runs" ] || return 1
-  [ -n "$(find "$HOME/.cache/factory/runs" -name targets.json -mmin -120 -print -quit 2>/dev/null)" ]
-}
-
-smoke() {
-  local bindir=$1 bin
-  for bin in claude codex opencode; do
-    [ -x "$bindir/$bin" ] || return 1
-    "$bindir/$bin" --version >/dev/null 2>&1 || return 1
+clean_agents() {
+  local dry=${1:-} dir
+  for dir in "$HOME/.cache/claude" "$HOME/.cache/codex" "$HOME/.cache/opencode" "$HOME/Library/Caches/claude" "$HOME/Library/Caches/codex" "$HOME/Library/Caches/opencode"; do
+    [ -d "$dir" ] || continue
+    remove_path "$dir" "$dry"
   done
+  if [ "$dry" = "--dry-run" ]; then
+    say "dry run: no agent cache removed"
+  else
+    say "agent caches removed; auth, sessions and project history were left untouched"
+  fi
 }
 
-cmd_agents_sync() {
-  local auto=${1:-}
-  need_repo
-  cd "$DOTFILES"
-
-  if pgrep -f 'darwin-rebuild|nix-collect-garbage' >/dev/null 2>&1; then
-    say "another rebuild is running, skipping"
-    return 0
+clean_mise() {
+  local dry=${1:-} data=${MISE_DATA_DIR:-$HOME/.local/share/mise} dir size total=0
+  case "$data" in
+    / | "$HOME")
+      die "refusing to clean mise data at $data"
+      ;;
+  esac
+  [ -d "$data" ] || {
+    say "no mise data at $data"
+    return
+  }
+  if [ "${MISE_ACTIVATE_SHIMS:-}" = "true" ] || [ "${MISE_ACTIVATE_SHIMS:-}" = "1" ]; then
+    warn "MISE_ACTIVATE_SHIMS is set in this shell; unset it or the next shell re-adds the shims"
   fi
-  if [ "$auto" = "--auto" ] && factory_busy; then
-    say "a Factory Run is in flight, skipping"
-    return 0
+  case ":$PATH:" in
+    *"/mise/shims:"*) warn "this shell still has the mise shims dir on PATH; run 'exec zsh' when done" ;;
+  esac
+  for dir in "$data/installs" "$data/shims"; do
+    [ -e "$dir" ] || continue
+    size=$(size_kib "$dir")
+    total=$((total + ${size:-0}))
+    remove_path "$dir" "$dry" "$((size / 1024)) MiB"
+  done
+  if [ "$dry" = "--dry-run" ]; then
+    say "dry run: would free $((total / 1024)) MiB"
+  else
+    say "freed $((total / 1024)) MiB; mise recreates installs only for projects that declare tools"
   fi
-  [ -z "$(git status --porcelain)" ] || die "working tree must be clean before syncing agents"
+}
 
-  say "bumping llm-agents"
-  nix flake update llm-agents
+clean_backups() {
+  local dry=${1:-} file found=0
+  # Only the two places Home Manager has ever written a backup: $HOME itself
+  # and ~/.config. Walking all of $HOME would crawl ~/Library.
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    found=1
+    remove_path "$file" "$dry"
+  done < <(
+    find "$HOME" -maxdepth 1 -name '*.before-nix-darwin' -type f -print 2>/dev/null
+    find "$HOME/.config" -name '*.before-nix-darwin' -type f -print 2>/dev/null
+  )
+  [ "$found" -eq 1 ] || say "no *.before-nix-darwin files found"
+}
 
-  say "building"
-  local next
-  if ! next=$(build_system); then
-    git checkout -- flake.lock
-    die "build failed, flake.lock restored"
-  fi
-
-  local home_path
-  if ! home_path=$(nix eval --raw "$DOTFILES#darwinConfigurations.mac.config.home-manager.users.ranokay.home.path"); then
-    git checkout -- flake.lock
-    die "could not evaluate the Home Manager profile, flake.lock restored"
-  fi
-  if ! smoke "$home_path/bin"; then
-    git checkout -- flake.lock
-    die "agent smoke test failed, flake.lock restored"
-  fi
-
-  say "activating"
-  if ! rebuild switch --flake "$DOTFILES#mac"; then
-    git checkout -- flake.lock
-    die "activation failed, flake.lock restored"
-  fi
-
-  say "agents synced: $(agent_version claude) · $(agent_version codex) · $(agent_version opencode)"
-  say "flake.lock updated in the working tree; review and commit it explicitly"
+cmd_clean() {
+  local mode="" dry="" arg
+  for arg in "$@"; do
+    case "$arg" in
+      --dry-run) dry=--dry-run ;;
+      --agents | --mise | --backups)
+        [ -z "$mode" ] || {
+          usage
+          die "one clean mode at a time"
+        }
+        mode=$arg
+        ;;
+      *)
+        usage
+        die "unknown clean argument: $arg"
+        ;;
+    esac
+  done
+  case "$mode" in
+    --agents) clean_agents "$dry" ;;
+    --mise) clean_mise "$dry" ;;
+    --backups) clean_backups "$dry" ;;
+    "")
+      if [ "$dry" = "--dry-run" ]; then
+        say "dry run: would clean Homebrew caches"
+      elif [ -x /opt/homebrew/bin/brew ]; then
+        say "cleaning Homebrew caches"
+        /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warn "brew cleanup failed"
+      fi
+      say "Nix store garbage collection remains owned by Determinate"
+      say "free space now: $(free_gib) GiB"
+      ;;
+  esac
 }
 
 cmd_docs() {
@@ -300,13 +340,7 @@ case "${1:-}" in
   update) cmd_update ;;
   rollback) cmd_rollback ;;
   doctor) shift; cmd_doctor "${1:-}" ;;
-  clean) shift; cmd_clean "${1:-}" ;;
-  agents)
-    shift
-    [ "${1:-}" = "sync" ] || die "usage: mac agents sync [--auto]"
-    shift
-    cmd_agents_sync "${1:-}"
-    ;;
+  clean) shift; cmd_clean "$@" ;;
   manual) cmd_docs manual.md ;;
   restore) cmd_restore ;;
   "" | -h | --help | help) usage ;;

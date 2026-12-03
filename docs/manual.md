@@ -41,12 +41,15 @@ accounts) or because it needs a human decision (licences, sign-ins).
 
 ## Manual tool exceptions
 
-These remain outside Nix until a deterministic Darwin package exists. They are
-appended after the Nix profile on PATH, and `mac doctor` reports loose binaries.
+These remain outside Nix until a deterministic Darwin package exists. Only
+`~/.local/bin` and `~/.kiri/bin` are appended after the Nix profile, so a tool
+installed elsewhere needs an explicit path; `mac doctor` reports loose
+binaries.
 
 - Ardia CLI, Cua and CuaDriver.
 - Warp TUI, Serena, Lume, Threadbear's runner launcher and droppykit.
-- `N_m3u8DL-RE`, Poetry and the Bun-global Codacy/OCR/Oxc tools.
+- `N_m3u8DL-RE` and Poetry in `~/.local/bin`; the Bun-global Codacy/OCR/Oxc
+  tools are no longer on PATH.
 - Kiri (Docker runtime). It has no cask and writes a PATH line to
   `~/.bash_profile` on install, which `mac doctor` reports until the file is
   moved aside; Home Manager already adds `~/.kiri/bin`.

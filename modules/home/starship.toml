@@ -2,7 +2,7 @@
 
 add_newline = false
 command_timeout = 10000
-format = "$directory$git_branch$python$conda$package$character"
+format = "$directory$git_branch$python$package$character"
 
 [directory]
 truncate_to_repo = true
@@ -35,11 +35,6 @@ detect_extensions = []
 detect_files = []
 detect_folders = []
 detect_env_vars = ['VIRTUAL_ENV']
-
-[conda]
-format = ' [\($environment\)]($style)'
-style = 'bold green'
-ignore_base = false
 
 [package]
 format = " is [$symbol$version]($style)"
