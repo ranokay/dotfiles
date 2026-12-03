@@ -14,8 +14,7 @@ The only activation path is an interactive `sudo darwin-rebuild switch` through
 `mac apply` and `mac rollback`, authenticated by Touch ID. No launchd or other
 background job activates the system. `mac apply` and `mac update` exit 0 after
 a successful activation and 2 on failure; doctor findings are printed but do
-not change that exit code. `mac doctor` itself keeps 0 clean, 1 findings, 2
-error.
+not change that exit code. `mac doctor` itself keeps 0 clean and 1 findings.
 
 ## Alternatives considered
 

@@ -17,7 +17,7 @@ passed to `nix-homebrew.taps` with `mutableTaps = false`, so cask versions
 move only when the weekly update PR bumps those inputs. `onActivation.cleanup`
 becomes `"zap"` after [#1](https://github.com/ranokay/dotfiles/issues/1)'s
 inventory is approved; until then cleanup stays `"none"`, behind a `vars/`
-boolean added by [#5](https://github.com/ranokay/dotfiles/issues/5).
+boolean added by [#8](https://github.com/ranokay/dotfiles/issues/8).
 `mac diff` compares the declared casks with `brew list --cask` and lists any
 that activation would remove or zap. Fonts come from nix-darwin
 `fonts.packages`. `masApps` is declared only if nix-darwin can use a nixpkgs
