@@ -60,8 +60,11 @@ for cask in font-geist font-geist-mono font-jetbrains-mono font-jetbrains-mono-n
   /opt/homebrew/bin/brew list --cask "$cask" >/dev/null 2>&1 &&
     /opt/homebrew/bin/brew uninstall --cask "$cask"
 done
-/opt/homebrew/bin/fc-list | rg -i 'geist|jetbrains'
+system_profiler SPFontsDataType | rg -i 'family: (geist|jetbrains)'
 ```
+
+`system_profiler` reads the same font registry as Font Book without a
+Homebrew formula, so the check works on a machine that has no formulae.
 
 This is a one-time migration, not a task: after it runs the block is a no-op
 and `mac diff` reports `casks to remove: none`.

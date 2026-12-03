@@ -26,8 +26,9 @@ when the weekly update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 that boolean stays false until the inventory in
 [#1](https://github.com/ranokay/dotfiles/issues/1) is approved. `mac diff`
 lists the installed casks the declaration does not contain, which is the set
-a zap would remove; `mac doctor` only reports declared-but-missing casks and
-formula leaves, so the two never repeat each other. Fonts come from
+a zap would remove; `mac doctor` reports declared-but-missing casks, formula
+leaves and a mutable Taps directory, so the two never repeat each other. Fonts
+come from
 nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
 is declared (empty until [#1](https://github.com/ranokay/dotfiles/issues/1)
 brings the app list) because nix-darwin puts a nixpkgs `mas` on the activation
@@ -55,7 +56,8 @@ provides the same families. `mac diff` prints `casks to remove` from the
 generated expectations versus `brew list --cask`, and `mac doctor` no longer
 repeats that list. `mac apply` and `mac update` preflight the Taps directory
 and print the move command instead of failing activation halfway; the same
-step is in [docs/runbook.md](../runbook.md), together with the one-time
-removal of the font casks that `cleanup = "none"` leaves installed. Not built:
-the `zap` cleanup, which waits for [#1](https://github.com/ranokay/dotfiles/issues/1)'s
-inventory.
+step is in [docs/runbook.md](../runbook.md), and `mac doctor` reports a
+mutable Taps directory. `tests/taps.sh` pins the preflight's two outcomes.
+The runbook also carries the one-time removal of the font casks that
+`cleanup = "none"` leaves installed. Not built: the `zap` cleanup, which waits
+for [#1](https://github.com/ranokay/dotfiles/issues/1)'s inventory.

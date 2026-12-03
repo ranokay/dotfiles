@@ -149,6 +149,12 @@
               touch $out
             '';
 
+        taps = pkgs.runCommandLocal "check-taps" { nativeBuildInputs = [ pkgs.bash ]; } ''
+          export HOME=$TMPDIR
+          bash ${self}/tests/taps.sh
+          touch $out
+        '';
+
         # hk.pkl is not Nix; validate it with the same hk the machine runs.
         hk = pkgs.runCommandLocal "check-hk" { nativeBuildInputs = [ pkgs.hk ]; } ''
           cd ${self}

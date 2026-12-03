@@ -22,12 +22,13 @@ accounts) or because it needs a human decision (licences, sign-ins).
 
 ## Applications
 
-- [ ] App Store apps installed and signed in.
+- [ ] App Store signed in before activation if `homebrew.masApps` is not
+      empty; the app list lands with
+      [#1](https://github.com/ranokay/dotfiles/issues/1) (see `docs/runbook.md`).
 - [ ] Licences activated (1Password, any paid editor).
 - [ ] VS Code signed in so Settings Sync restores extensions.
 - [ ] T3 Code Nightly signed in; it remains a manual exception because the
       current cask installs Alpha.
-- [ ] CompressO retained manually until its third-party cask is repaired.
 - [ ] 1Password CLI integration enabled (`op signin` works).
 
 ## Agents

@@ -32,7 +32,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | Path | Owns |
 | --- | --- |
 | `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the hk check |
-| `vars/` | Machine identity: username, full name, email, home directory, hostname |
+| `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap` |
 | `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
@@ -41,7 +41,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
-| `tests/` | Fixture checks the flake gate runs (generation retention) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules
