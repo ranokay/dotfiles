@@ -18,9 +18,11 @@ Homebrew installs casks only, never formulae. `homebrew-core`,
 non-flake inputs, so their revisions are locked exactly like nixpkgs. They are
 passed to `nix-homebrew.taps` with `mutableTaps = false`, and `homebrew.taps`
 equals `builtins.attrNames nix-homebrew.taps`, the alignment nix-homebrew's
-README documents. A third-party tap needs explicit trust, so the CompressO
-cask is declared in `nix-homebrew.trust.casks`. Cask versions then move only
-when the weekly update PR bumps those inputs ([ADR 0005](0005-updates.md)).
+README asks for: "Setting `homebrew.taps` to equal `nix-homebrew.taps`
+attribute names reduces configuration mismatches." A third-party tap needs
+explicit trust, so the CompressO cask is declared in
+`nix-homebrew.trust.casks`. Cask versions then move only when the weekly
+update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 
 `onActivation.cleanup` is `"zap"` only when `vars.homebrewZap` is true, and
 that boolean stays false until the inventory in
@@ -51,8 +53,12 @@ PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
 Built by [#8](https://github.com/ranokay/dotfiles/issues/8): `flake.lock`
 pins the three taps, and nix-homebrew links their store copies as
 `$HOMEBREW_LIBRARY/Taps`, so `brew update` and `brew tap` cannot move the
-catalog. The four font casks are gone from `homebrew.casks`; `fonts.packages`
-provides the same families. `mac diff` prints `casks to remove` from the
+catalog. The other five taps the old machine carried are dropped; the one
+installed artefact from them, `periphery-pro/tap/periphery-cli`, keeps
+running from the Cellar but cannot be upgraded until the formula inventory in
+[#1](https://github.com/ranokay/dotfiles/issues/1) removes it. The four font
+casks are gone from `homebrew.casks`; `fonts.packages` provides the same
+families. `mac diff` prints `casks to remove` from the
 generated expectations versus `brew list --cask`, and `mac doctor` no longer
 repeats that list. `mac apply` and `mac update` preflight the Taps directory
 and print the move command instead of failing activation halfway; the same

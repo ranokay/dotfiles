@@ -20,7 +20,7 @@ current=$(readlink /run/current-system 2>/dev/null || true)
 # this list and doctor's cannot drift apart. The installed list is what a
 # `cleanup = "zap"` activation would remove; with the default "none" it is
 # reporting only and does not change the exit code ([ADR 0007](../../docs/adr/0007-homebrew.md)).
-casks=none
+casks="unknown (no $BREW)"
 casks_json=null
 if [ -x "$BREW" ]; then
   declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")

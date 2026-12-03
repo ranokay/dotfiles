@@ -17,14 +17,15 @@ binary in `packages/` for a CLI nixpkgs cannot keep current
 ([ADR 0016](0016-pinned-release-binaries.md)), a Homebrew cask for GUI apps
 with no Nix package, and a human for App Store apps, licences and TCC grants.
 System fonts come from nixpkgs through nix-darwin `fonts.packages`, never from
-a cask. Homebrew runs casks only, and `brew` is absent from PATH so it cannot
-shadow a Nix package. No installer edits a shell rc file; PATH comes from
-Home Manager only. Exceptions live in `docs/manual.md`.
+a cask. Homebrew runs casks only; the pinned launcher is on PATH, but
+Homebrew's own bin directory is not, so an installed formula cannot shadow a
+Nix package. No installer edits a shell rc file; PATH comes from Home Manager
+only. Exceptions live in `docs/manual.md`.
 
 ## Alternatives considered
 
-- **Homebrew formulae for CLI tools.** Duplicates nixpkgs and lets
-  `brew install` shadow a Nix binary; the cutover removes the old formulae.
+- **Homebrew formulae for CLI tools.** Duplicates nixpkgs and hides ownership
+  behind a second updater; the cutover removes the old formulae.
 - **`brew bundle dump` to import the old state.** Imports the mess this
   decision removes.
 - **Installers that append to `~/.zshrc` or `~/.zshenv`.** A second PATH

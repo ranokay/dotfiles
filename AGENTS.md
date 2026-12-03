@@ -49,8 +49,9 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 1. **One owner per artifact.** A tool comes from exactly one of: nixpkgs, the
    `llm-agents` input, a pinned upstream release binary in `packages/`, a
    Homebrew cask, or a human. Never two.
-2. **No Homebrew formulae.** Homebrew runs casks only. `brew` is not on PATH,
-   so `brew install` cannot shadow a Nix package. Taps are pinned in
+2. **No Homebrew formulae.** Homebrew runs casks only. The pinned `brew`
+   launcher is on PATH, but Homebrew's own bin directory is not, so an
+   installed formula cannot shadow a Nix package. Taps are pinned in
    `flake.lock` and read-only, so `brew tap` is not how a tap is added.
 3. **No PATH edits outside Home Manager.** `~/.zshenv` and `~/.zshrc` are
    Home Manager files. An installer that wants to edit them is a bug; report it.

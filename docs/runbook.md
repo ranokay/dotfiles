@@ -45,8 +45,11 @@ with this command before building anything; run it once, then activate:
 mv /opt/homebrew/Library/Taps /opt/homebrew/Library/Taps.pre-nix
 ```
 
-The old checkouts stay at `Taps.pre-nix` so they can be restored; nothing
-reads them after the switch.
+The old checkouts stay at `Taps.pre-nix` so they can be restored. One
+installed formula, `periphery-pro/tap/periphery-cli`, comes from a tap the
+flake does not pin: it runs from the Cellar but cannot be upgraded or
+reinstalled until that checkout is back, or until the formula inventory in
+[#1](https://github.com/ranokay/dotfiles/issues/1) removes it.
 
 ### Remove the font casks
 
