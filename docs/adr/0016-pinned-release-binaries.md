@@ -6,7 +6,7 @@ Status: Accepted
 
 mise releases almost daily: 30 releases between 2026-10-18 and 2026-12-02.
 nixpkgs-unstable lags by weeks — the pinned nixpkgs carries 2026.10.17 and the
-newest unstable still misses 2026.11.6 — while `ranokay/factory` requires
+newest unstable only carries 2026.11.6 — while `ranokay/factory` requires
 `min_version = "2026.11.10"`. Every mise command in a Factory repository failed
 its version check, including the Factory Run gate and, until the stale shims
 were deleted, the secret-guard prompt hook
@@ -32,8 +32,8 @@ scripts/bump-mise.sh
 It reads the latest release tag, downloads the asset, checks its SHA-256
 against the release's `SHASUMS256.txt` and rebuilds the package before
 printing the new version. The daily update PR
-([#6](https://github.com/ranokay/dotfiles/issues/6)) runs the same script next
-to the `llm-agents` bump; nothing updates on the Mac itself
+([#6](https://github.com/ranokay/dotfiles/issues/6)) will run the same script
+next to the `llm-agents` bump; nothing updates on the Mac itself
 ([ADR 0005](0005-updates.md)).
 
 ## Alternatives considered
@@ -48,7 +48,8 @@ to the `llm-agents` bump; nothing updates on the Mac itself
 
 ## Consequences
 
-Built: `packages/mise.nix`, the `mise` flake package,
+Built ([#10](https://github.com/ranokay/dotfiles/issues/10)):
+`packages/mise.nix`, the `mise` flake package,
 `programs.mise.package` in `modules/home/packages.nix`, and
 `scripts/bump-mise.sh`. The binary is pinned by hash like any other source, so
 a failed update is a revert; `mise self-update` cannot write into the read-only
@@ -56,8 +57,7 @@ store. `nix-update` cannot drive this flake under Determinate Nix's lazy trees
 (it evaluates an unrealized source path) and its default feed picks workspace
 tags such as `vfox-…`, hence the small script.
 
-Not built yet: [#6](https://github.com/ranokay/dotfiles/issues/6) makes the
-daily CI bump run the command; until then the bump is manual. `hk` is the next
-candidate if nixpkgs falls behind a version the Factory requires; it stays in
-nixpkgs for now. mise's own binary is the only artifact using this owner
-([#10](https://github.com/ranokay/dotfiles/issues/10)).
+Not built yet: [#6](https://github.com/ranokay/dotfiles/issues/6) will add the
+daily CI bump that runs the script; until then the bump is manual. `hk` is the
+next candidate if nixpkgs falls behind a version the Factory requires; it stays
+in nixpkgs for now. mise's own binary is the only artifact using this owner.

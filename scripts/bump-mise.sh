@@ -28,7 +28,12 @@ if [[ "$old" == "$version" ]]; then
 fi
 
 tmp=$(mktemp -d)
+cp "$file" "$tmp/mise.nix"
+restore=
 trap 'rm -rf "$tmp"' EXIT
+# Any unexpected failure, including a failed build, is an error (2), and a
+# half-written pin is rolled back to the previous version and hash.
+trap 'if [[ -n "$restore" ]]; then cp "$tmp/mise.nix" "$file"; fi; exit 2' ERR
 asset="mise-v${version}-${asset_suffix}"
 base="https://github.com/$repo/releases/download/v${version}"
 curl -fsSL -o "$tmp/$asset" "$base/$asset"
@@ -44,9 +49,11 @@ if [[ -z "$expected" || "$actual" != "$expected" ]]; then
 fi
 hash=$(nix hash file --type sha256 --sri "$tmp/$asset")
 
-sed -i '' -E "s|^  version = \".*\";$|  version = \"$version\";|" "$file"
-sed -i '' -E "s|^    hash = \"sha256-.*\";$|    hash = \"$hash\";|" "$file"
+restore=1
+sed -i '' -E "s|^([[:space:]]*version = )\"[^\"]*\";$|\1\"$version\";|" "$file"
+sed -i '' -E "s|^([[:space:]]*hash = )\"sha256-[^\"]*\";$|\1\"$hash\";|" "$file"
 
 out=$(nix build --no-link --print-out-paths "$root#mise")
+restore=
 printf 'bump-mise: %s -> %s\n' "$old" "$version"
 "$out/bin/mise" --version
