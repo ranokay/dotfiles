@@ -49,7 +49,7 @@ mac clean --mise --dry-run   # list what would go
 mac clean --mise             # delete installs and shims
 mac clean --backups          # Home Manager's *.before-nix-darwin files
 launchctl kickstart -k gui/$(id -u)/dev.factory.secrets; echo $?
-launchctl getenv CONTEXT7_API_KEY | wc -c   # non-zero
+test -n "$(launchctl getenv CONTEXT7_API_KEY)" && echo 'key present'
 ```
 
 `mac clean --mise` reports the freed size and leaves the rest of
