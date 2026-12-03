@@ -47,6 +47,31 @@ docs_file() {
   printf '%s' "$file"
 }
 
+# nix-homebrew replaces the whole Homebrew Taps directory with read-only
+# store links when mutableTaps is false, and its activation refuses to touch
+# a real directory. Moving a pre-pin installation aside is a human step: a
+# forgotten runbook line must not fail activation halfway. MAC_HOMEBREW_TAPS
+# exists so the guard can be exercised against a scratch path.
+taps_state() {
+  local taps=$1
+  if [ -L "$taps" ]; then
+    printf 'linked'
+  elif [ -d "$taps" ]; then
+    printf 'mutable'
+  else
+    printf 'absent'
+  fi
+}
+
+need_pinned_taps() {
+  local taps=${MAC_HOMEBREW_TAPS:-/opt/homebrew/Library/Taps}
+  if [ "$(taps_state "$taps")" = mutable ]; then
+    warning "Homebrew taps at $taps are mutable checkouts, not the pinned store links."
+    warning "nix-homebrew refuses to activate over them; move them aside first, then run again:"
+    die "mv $taps $taps.pre-nix"
+  fi
+}
+
 # nix-darwin activation must run as root. Touch ID comes from
 # /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
 rebuild() {
@@ -75,6 +100,14 @@ need_expected() {
 }
 
 expected() { jq -r "$1" "$EXPECTED"; }
+
+# Homebrew's launcher is on PATH but its bin directory is not (rule 2), and
+# nix-homebrew fixes the prefix, so tasks reach brew by absolute path. Both
+# the declared and installed cask lists come from here: one source for diff
+# and doctor.
+export BREW=/opt/homebrew/bin/brew
+declared_casks() { jq -r '.casks[]' "$1" | sort -u; }
+installed_casks() { "$BREW" list --cask | sort -u; }
 
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
 nix_size() { du -sh /nix/store 2>/dev/null | awk '{ print $1 }'; }

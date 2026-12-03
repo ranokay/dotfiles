@@ -7,6 +7,7 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 need_repo
+need_pinned_taps
 
 nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system" >/dev/null
 rebuild switch --flake "$DOTFILES#mac"

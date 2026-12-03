@@ -1,5 +1,6 @@
 {
   inputs,
+  pkgs,
   vars,
   ...
 }:
@@ -38,6 +39,16 @@
 
   # Keeps Touch ID for sudo; /etc/pam.d/sudo_local already enables it.
   security.pam.services.sudo_local.touchIdAuth = true;
+
+  # nix-darwin links these into /Library/Fonts/Nix Fonts and removes them on
+  # the next activation when dropped. The family names are the ones the four
+  # former font casks provided: Geist, Geist Mono, JetBrains Mono and
+  # JetBrainsMono Nerd Font Mono ([ADR 0007](../../docs/adr/0007-homebrew.md)).
+  fonts.packages = [
+    pkgs.geist-font
+    pkgs.jetbrains-mono
+    pkgs.nerd-fonts.jetbrains-mono
+  ];
 
   users.users.${vars.username} = {
     name = vars.username;

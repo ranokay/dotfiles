@@ -156,24 +156,44 @@ check_bundles() {
 }
 
 check_brew() {
-  local brew=/opt/homebrew/bin/brew declared installed formulae formula_count missing extra
-  if [ ! -x "$brew" ]; then
-    warn brew "brew missing at $brew"
+  local declared installed formulae formula_count missing
+  if [ ! -x "$BREW" ]; then
+    warn brew "brew missing at $BREW"
     return
   fi
   declared="$work/declared-casks"
   installed="$work/installed-casks"
-  jq -r '.casks[]' "$EXPECTED" | sort -u >"$declared"
-  "$brew" list --cask 2>/dev/null | sort -u >"$installed"
-  formulae=$("$brew" leaves 2>/dev/null | sort -u)
+  declared_casks "$EXPECTED" >"$declared"
+  installed_casks >"$installed"
+  formulae=$("$BREW" leaves 2>/dev/null | sort -u)
   formula_count=$(printf '%s\n' "$formulae" | sed '/^$/d' | wc -l | tr -d ' ')
   missing=$(comm -13 "$installed" "$declared" | sed '/^$/d')
-  extra=$(comm -23 "$installed" "$declared" | sed '/^$/d')
-  if [ -n "$formulae" ] || [ -n "$missing" ] || [ -n "$extra" ]; then
-    warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}; undeclared casks: ${extra:-none}"
+  # Undeclared casks are `mac diff`'s report: that is the next activation's
+  # removal set, not the running state. Doctor only asks whether every
+  # declared cask is present.
+  if [ -n "$formulae" ] || [ -n "$missing" ]; then
+    warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}"
   else
-    ok brew "installed casks match the flake and no formulae remain"
+    ok brew "every declared cask is installed and no formulae remain"
   fi
+}
+
+# nix-homebrew replaces the whole Taps directory with a store link and
+# refuses to activate over a real directory. Doctor reports the same
+# condition the apply preflight refuses, so it is visible before a switch.
+check_taps() {
+  local taps=/opt/homebrew/Library/Taps
+  case "$(taps_state "$taps")" in
+    linked)
+      ok taps "taps link to $(readlink "$taps")"
+      ;;
+    mutable)
+      warn taps "mutable checkouts at $taps; mac apply refuses until they move to $taps.pre-nix"
+      ;;
+    *)
+      unknown taps "no Homebrew taps at $taps yet"
+      ;;
+  esac
 }
 
 check_rc() {
@@ -452,6 +472,7 @@ check_path
 check_pathdirs
 check_bundles
 check_brew
+check_taps
 check_rc
 check_defaults
 check_firewall

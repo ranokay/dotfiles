@@ -33,6 +33,48 @@ The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
 and every package and cask declared by the flake. App Store apps, licences and
 manual exceptions remain on the checklist.
 
+### Existing Homebrew taps
+
+A machine that already has Homebrew keeps its taps as mutable git checkouts.
+The flake pins them instead and nix-homebrew replaces the whole
+`/opt/homebrew/Library/Taps` directory with read-only store links, so it
+refuses to activate over a real directory. `mac apply` and `mac update` stop
+with this command before building anything; run it once, then activate:
+
+```sh
+mv /opt/homebrew/Library/Taps /opt/homebrew/Library/Taps.pre-nix
+```
+
+The old checkouts stay at `Taps.pre-nix` so they can be restored by hand if
+needed. One installed formula, `periphery-pro/tap/periphery-cli`, comes from
+a tap the flake does not pin: it keeps running from the Cellar, but it cannot
+be upgraded or reinstalled until that tap is pinned as a fourth input (the
+same pattern as CompressO) or the formula inventory in
+[#1](https://github.com/ranokay/dotfiles/issues/1) removes it. Restoring the
+old directory in place is not a path: a real `Taps` directory blocks the next
+activation.
+
+### Remove the font casks
+
+The four font casks the flake used to declare stay installed because cleanup
+is `"none"`, and their files in `~/Library/Fonts` duplicate the families from
+`/Library/Fonts/Nix Fonts`. After the first switch that includes
+`fonts.packages`, remove them once:
+
+```sh
+for cask in font-geist font-geist-mono font-jetbrains-mono font-jetbrains-mono-nerd-font; do
+  /opt/homebrew/bin/brew list --cask "$cask" >/dev/null 2>&1 &&
+    /opt/homebrew/bin/brew uninstall --cask "$cask"
+done
+system_profiler SPFontsDataType | rg -i 'family: (geist|jetbrains)'
+```
+
+`system_profiler` reads the same font registry as Font Book without a
+Homebrew formula, so the check works on a machine that has no formulae.
+
+This is a one-time migration, not a task: after it runs the block is a no-op
+and `mac diff` reports `casks to remove: none`.
+
 ### Removing pre-Nix mise state
 
 A machine that predates this configuration still has global mise installs and
@@ -64,6 +106,9 @@ declare tools; run `exec zsh` in any shell that predates the purge.
 3. `gh auth login` — HTTPS, so agents and unattended pushes work.
 4. Let Factory bootstrap store its service-account token in Keychain. Do not
    create a token file or export the token into the global environment.
+5. Sign in to the App Store before `mac apply` when `homebrew.masApps` is not
+   empty: nix-darwin installs those apps through `mas` from the nixpkgs path
+   it adds for activation, so no Homebrew formula is involved.
 
 ## 5. Manual checklist
 
@@ -79,7 +124,8 @@ the next boot.
 
 ```zsh
 mac doctor      # expect warnings for anything still manual
-mac diff        # expect no drift
+mac diff        # expect no drift and "casks to remove: none"
+ls -la /opt/homebrew/Library/Taps                     # store links, not git checkouts
 print -l $path | head -3                              # Nix first, no mise shims
 (cd ~/Developer/factory && print -l $path | head -3)  # project tools first
 ```

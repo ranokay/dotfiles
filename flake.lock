@@ -68,6 +68,22 @@
         "type": "github"
       }
     },
+    "compresso-tap": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795707281,
+        "narHash": "sha256-bVanJzOpUxwf+vEuOxIYX3UrVHJc3v5dRB9KAoAHuYc=",
+        "owner": "codeforreal1",
+        "repo": "homebrew-tap",
+        "rev": "2427e636b1e3c05df319cb2bfeab96185e1aa425",
+        "type": "github"
+      },
+      "original": {
+        "owner": "codeforreal1",
+        "repo": "homebrew-tap",
+        "type": "github"
+      }
+    },
     "determinate": {
       "inputs": {
         "determinate-nixd-aarch64-darwin": "determinate-nixd-aarch64-darwin",
@@ -225,6 +241,38 @@
         "owner": "nix-community",
         "ref": "master",
         "repo": "home-manager",
+        "type": "github"
+      }
+    },
+    "homebrew-cask": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796300866,
+        "narHash": "sha256-5r5bnTfzDvMRva+Ykf544EhlKENe17d7B42J+dQyudY=",
+        "owner": "homebrew",
+        "repo": "homebrew-cask",
+        "rev": "163cbd6496c85864dfa60696891d703bf217308c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "homebrew",
+        "repo": "homebrew-cask",
+        "type": "github"
+      }
+    },
+    "homebrew-core": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796303144,
+        "narHash": "sha256-Ut6YmE42vWHIK6A3rnMM2HMtLop3Ban+cpPYyiOJb54=",
+        "owner": "homebrew",
+        "repo": "homebrew-core",
+        "rev": "63cdb64a2581e7ba3d7b69280699a60b5ffa1800",
+        "type": "github"
+      },
+      "original": {
+        "owner": "homebrew",
+        "repo": "homebrew-core",
         "type": "github"
       }
     },
@@ -425,8 +473,11 @@
     },
     "root": {
       "inputs": {
+        "compresso-tap": "compresso-tap",
         "determinate": "determinate",
         "home-manager": "home-manager",
+        "homebrew-cask": "homebrew-cask",
+        "homebrew-core": "homebrew-core",
         "llm-agents": "llm-agents",
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",

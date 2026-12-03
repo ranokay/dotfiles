@@ -10,24 +10,47 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 json=${usage_json:-false}
 need_repo
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
 next=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
 current=$(readlink /run/current-system 2>/dev/null || true)
 
+# The declared casks are the ones Home Manager writes to expected.json, so
+# this list and doctor's cannot drift apart. The installed list is what a
+# `cleanup = "zap"` activation would remove; with the default "none" it is
+# reporting only and does not change the exit code ([ADR 0007](../../docs/adr/0007-homebrew.md)).
+casks="unknown (no $BREW)"
+casks_json=null
+if [ -x "$BREW" ]; then
+  declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")
+  # Files, not process substitution: a failing brew must stop the task (2)
+  # instead of leaving an empty list that reads as "none".
+  declared_casks "$declared" >"$work/declared-casks"
+  installed_casks >"$work/installed-casks"
+  removals=$(comm -23 "$work/installed-casks" "$work/declared-casks" | sed '/^$/d')
+  casks=$(printf '%s\n' "$removals" | sed '/^$/d' | paste -sd ' ' -)
+  casks=${casks:-none}
+  casks_json=$(printf '%s' "$removals" | jq -R 'select(length > 0)' | jq -s .)
+fi
+
 if [ "$next" = "$current" ]; then
   if [ "$json" = true ]; then
-    jq -n '{ drift: false }'
+    jq -n --argjson casks "$casks_json" '{ drift: false, casks_to_remove: $casks }'
   else
     say "no drift"
+    say "casks to remove: $casks"
   fi
   exit 0
 fi
 
 if [ "$json" = true ]; then
-  jq -n --arg next "$next" --arg current "$current" \
-    '{ drift: true, next: $next, current: $current }'
+  jq -n --arg next "$next" --arg current "$current" --argjson casks "$casks_json" \
+    '{ drift: true, next: $next, current: $current, casks_to_remove: $casks }'
   exit 1
 fi
 
 say "drift: $next"
+say "casks to remove: $casks"
 nix store diff-closures /run/current-system "$next" 2>/dev/null | head -n 80
 exit 1

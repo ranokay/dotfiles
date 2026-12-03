@@ -32,7 +32,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | Path | Owns |
 | --- | --- |
 | `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the hk check |
-| `vars/` | Machine identity: username, full name, email, home directory, hostname |
+| `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap` |
 | `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
@@ -41,7 +41,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
-| `tests/` | Fixture checks the flake gate runs (generation retention) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules
@@ -49,8 +49,10 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 1. **One owner per artifact.** A tool comes from exactly one of: nixpkgs, the
    `llm-agents` input, a pinned upstream release binary in `packages/`, a
    Homebrew cask, or a human. Never two.
-2. **No Homebrew formulae.** Homebrew runs casks only. `brew` is not on PATH,
-   so `brew install` cannot shadow a Nix package.
+2. **No Homebrew formulae.** Homebrew runs casks only. The pinned `brew`
+   launcher is on PATH, but Homebrew's own bin directory is not, so an
+   installed formula cannot shadow a Nix package. Taps are pinned in
+   `flake.lock` and read-only, so `brew tap` is not how a tap is added.
 3. **No PATH edits outside Home Manager.** `~/.zshenv` and `~/.zshrc` are
    Home Manager files. An installer that wants to edit them is a bug; report it.
 4. **No key in two places.** A preference lives in exactly one of
@@ -71,9 +73,10 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | --- | --- |
 | CLI or TUI tool | Add to `modules/home/` packages, from nixpkgs |
 | Fast-moving CLI nixpkgs lags | Pinned upstream release binary in `packages/`, see ADR 0016 |
-| GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix` |
+| GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix`. A cask outside homebrew-cask also needs its tap pinned in the flake, declared in `nix-homebrew.taps` and trusted in `nix-homebrew.trust` |
 | GUI app without a cask | Pinned derivation, max five; otherwise `docs/manual.md` |
-| App Store app | `docs/manual.md` only |
+| Font | Add to `fonts.packages` in `hosts/mac/default.nix`, from nixpkgs; never a cask |
+| App Store app | Add to `homebrew.masApps` after signing in to the App Store ([docs/runbook.md](docs/runbook.md)); no Homebrew formula is involved |
 | Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` |
 | Linter or formatter for hooks | The flake's `lintTools`/devShell, never a global package ([ADR 0008](docs/adr/0008-runtimes-and-path.md)) |
 | Preference | Decide the file by rule 4, then add it |
