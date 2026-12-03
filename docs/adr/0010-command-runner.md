@@ -32,7 +32,10 @@ The packaged binary and `scripts/mac.sh` go away. Exit codes stay 0 clean,
 ## Consequences
 
 Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): the repository's
-`switch` task is gone, so `mac apply` is the only activation path. Not built:
-[#7](https://github.com/ranokay/dotfiles/issues/7) still moves the subcommands
-to `mise-tasks/mac/`, adds the zsh function and removes the packaged binary.
-The zsh function is a shortcut, not a second implementation.
+`switch` task is gone, so `mac apply` is the only activation path. Built
+([#7](https://github.com/ranokay/dotfiles/issues/7)): the subcommands are mise
+file tasks in `mise-tasks/mac/`, Home Manager links them to
+`~/.config/mise/tasks/mac/`, a zsh function forwards to them, and the packaged
+binary and `scripts/mac.sh` are gone. `status`, `diff` and `doctor` keep their
+JSON shapes ([docs/json.md](../json.md)). The zsh function is a shortcut, not a
+second implementation.

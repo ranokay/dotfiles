@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Print the checklist only a human can complete"
+#MISE quiet=true
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+file="$DOTFILES/docs/manual.md"
+[ -f "$file" ] || die "missing $file"
+cat "$file"

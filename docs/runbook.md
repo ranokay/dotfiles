@@ -29,7 +29,7 @@ cd ~/dotfiles
 nix run .#darwin-rebuild -- switch --flake .#mac
 ```
 
-The first switch installs Home Manager, Homebrew, the shell, the `mac` CLI,
+The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
 and every package and cask declared by the flake. App Store apps, licences and
 manual exceptions remain on the checklist.
 

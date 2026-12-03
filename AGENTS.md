@@ -15,6 +15,14 @@ built yet links the issue that lands it.
 - `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
   release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
 
+`mac` is a zsh function that forwards `mac <sub> …` to
+`mise run mac:<sub> -- …`. Every subcommand is a mise file task in
+`mise-tasks/mac/`; Home Manager links that directory to
+`~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
+repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read
+`~/.config/mac/expected.json`, which Home Manager writes from the evaluated
+configuration.
+
 Git hooks come from `hk.pkl`: pre-commit lints staged files with the flake's
 `lintTools`, pre-push runs `mise run check`. The global `hook.hk-*` entries
 are declared in `modules/home/git.nix`; `hk install` is not used.
@@ -29,9 +37,10 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
-| `modules/home/` | Shell, git, per-user defaults, the `mac` CLI |
+| `modules/home/` | Shell, git, per-user defaults, the `mac` tasks and expectations |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
-| `scripts/` | `mac`, `mac-doctor` and `bump-mise`; shellcheck-clean bash |
+| `scripts/` | `bump-mise.sh`; shellcheck-clean bash |
+| `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules
@@ -73,5 +82,5 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 
 - Nix files are `nixfmt`-formatted; bash is `shellcheck`-clean under
   `set -euo pipefail`.
-- Scripts return `0` clean, `1` drift, `2` error.
+- Tasks and scripts return `0` clean, `1` drift or findings, `2` error.
 - Every new preference gets a comment saying why, not what.

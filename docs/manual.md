@@ -54,6 +54,13 @@ binaries.
   `~/.bash_profile` on install, which `mac doctor` reports until the file is
   moved aside; Home Manager already adds `~/.kiri/bin`.
 
+## Launchd exceptions
+
+Application installers, the Factory and the tools above own the non-Apple
+launchd jobs that the flake cannot declare. Their labels and reasons are data
+in [`modules/home/launchd-exceptions.nix`](../modules/home/launchd-exceptions.nix);
+`mac doctor` reports a plist job that is in neither that file nor the flake.
+
 ## Accounts
 
 - [ ] `gh auth status` shows the right account over HTTPS.

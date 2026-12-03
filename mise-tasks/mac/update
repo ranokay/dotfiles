@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Update the flake lock, then activate"
+#MISE quiet=true
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+need_repo
+(cd "$DOTFILES" && nix flake update)
+"$TASK_DIR/apply"
+say "flake.lock updated in the working tree; review and commit it explicitly"

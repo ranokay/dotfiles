@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+#MISE description="Show the current generation, lock age, agents and disk"
+#MISE quiet=true
+#USAGE flag "--json" help="Machine-readable output"
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+json=${usage_json:-false}
+
+generation() {
+  local current link candidate
+  current=$(readlink /run/current-system 2>/dev/null) || {
+    echo unknown
+    return
+  }
+  for link in "$SYSTEM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    candidate=$(readlink "$link")
+    if [ "$candidate" = "$current" ]; then
+      candidate=${link##*/system-}
+      echo "${candidate%-link}"
+      return
+    fi
+  done
+  echo unknown
+}
+
+lock_age_days() {
+  local stamp
+  stamp=$(/usr/bin/stat -f %m "$DOTFILES/flake.lock" 2>/dev/null) || {
+    echo null
+    return
+  }
+  echo $((($(date +%s) - stamp) / 86400))
+}
+
+agent_version() {
+  local bin
+  bin=$(command -v "$1" 2>/dev/null) || {
+    echo "missing"
+    return
+  }
+  "$bin" --version 2>/dev/null | head -n 1 | sed 's/^[^0-9]*//'
+}
+
+gen=$(generation)
+age=$(lock_age_days)
+dirty=$(git -C "$DOTFILES" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+disk=$(free_gib)
+
+if [ "$json" = true ]; then
+  jq -n \
+    --arg host "$(scutil --get LocalHostName 2>/dev/null || hostname)" \
+    --arg generation "$gen" \
+    --arg system "$(readlink /run/current-system)" \
+    --arg lock_age_days "$age" \
+    --arg dirty_files "$dirty" \
+    --arg free_gib "$disk" \
+    --arg nix_store "$(nix_size)" \
+    --arg claude "$(agent_version claude)" \
+    --arg codex "$(agent_version codex)" \
+    --arg opencode "$(agent_version opencode)" \
+    '{
+      host: $host,
+      generation: $generation,
+      system: $system,
+      flake_lock_age_days: ($lock_age_days | tonumber?),
+      dirty_files: ($dirty_files | tonumber),
+      free_gib: ($free_gib | tonumber),
+      nix_store: $nix_store,
+      agents: { claude: $claude, codex: $codex, opencode: $opencode }
+    }'
+  exit 0
+fi
+
+say "host        $(scutil --get LocalHostName 2>/dev/null || hostname)"
+say "generation  $gen"
+say "system      $(readlink /run/current-system)"
+say "flake.lock  ${age} day(s) old"
+say "repo        ${dirty} uncommitted file(s)"
+say "disk        ${disk} GiB free, /nix/store $(nix_size)"
+say "agents      claude $(agent_version claude) · codex $(agent_version codex) · opencode $(agent_version opencode)"

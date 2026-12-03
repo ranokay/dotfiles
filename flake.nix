@@ -40,6 +40,13 @@
       mac = self.darwinConfigurations.mac;
       vars = import ./vars;
 
+      # The expectations doctor and clean read, built from the same Home
+      # Manager text the activation writes. The fixture test consumes it so
+      # the retention numbers are never copied into the test.
+      expected =
+        pkgs.writeText "mac-expected.json"
+          mac.config.home-manager.users.${vars.username}.home.file.".config/mac/expected.json".text;
+
       # One definition for the linters: the gate runs these derivations, and
       # the flake devShell hands the same ones to hk's pre-commit hook.
       lintTools = with pkgs; {
@@ -100,7 +107,23 @@
         shellcheck =
           pkgs.runCommandLocal "check-shellcheck" { nativeBuildInputs = [ lintTools.shellcheck ]; }
             ''
-              shellcheck ${self}/scripts/*.sh
+              shellcheck ${self}/scripts/*.sh ${self}/tests/*.sh
+              find ${self}/mise-tasks -type f -print0 | xargs -0 shellcheck
+              touch $out
+            '';
+
+        generations =
+          pkgs.runCommandLocal "check-generations"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              export MAC_EXPECTED=${expected}
+              bash ${self}/tests/generations.sh
               touch $out
             '';
 
