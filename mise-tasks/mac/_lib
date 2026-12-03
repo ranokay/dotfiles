@@ -73,6 +73,10 @@ expected() { jq -r "$1" "$EXPECTED"; }
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
 nix_size() { du -sh /nix/store 2>/dev/null | awk '{ print $1 }'; }
 
+# The OS PATH base directories; doctor reads these instead of listing them,
+# and scans /usr/local/bin separately because it is still a shadow zone.
+os_path_dirs() { sed '/^[[:space:]]*$/d' /etc/paths; }
+
 # The generation a profile is currently running. A missing answer is not a
 # reason to guess: clean refuses to prune a profile whose active generation
 # it cannot identify.
@@ -147,15 +151,20 @@ plan_generations() {
     -v active_sys="$active_sys" -v active_hm="$active_hm" '
     { profile[NR] = $1; number[NR] = $2; age[NR] = $3 }
     END {
-      for (i = 1; i <= NR; i++)
-        if (number[i] + 0 > max[profile[i]]) max[profile[i]] = number[i] + 0
+      # Rank within the profile: how many generations have a higher number.
+      # The newest ten are the ten lowest ranks, even when numbers have gaps.
+      for (i = 1; i <= NR; i++) {
+        rankOf[i] = 0
+        for (j = 1; j <= NR; j++)
+          if (profile[j] == profile[i] && number[j] + 0 > number[i] + 0) rankOf[i]++
+      }
       for (i = 1; i <= NR; i++) {
         p = profile[i]; n = number[i] + 0; a = age[i] + 0
         active = (p == "system" && active_sys != "" && n == active_sys + 0) \
           || (p == "home-manager" && active_hm != "" && n == active_hm + 0)
         if (active)
           print p, n, "keep", "active generation"
-        else if (n > max[p] - keep)
+        else if (rankOf[i] < keep)
           print p, n, "keep", "newest " keep
         else if (a <= max_age)
           print p, n, "keep", "younger than " max_age " days"

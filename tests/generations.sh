@@ -44,17 +44,32 @@ run "newest 10 kept" "$(gen_rows system 1 12 100)" 12 0 "system:1 system:2"
 run "ten old kept" "$(gen_rows system 1 10 100)" 10 0 ""
 
 # Twelve generations, only the two oldest beyond the window.
-run "two oldest beyond 30 days" \
-  "$(gen_rows system 1 2 40)$(printf '\n')$(gen_rows system 3 12 1)" \
-  12 0 "system:1 system:2"
+two_old=$(
+  gen_rows system 1 2 40
+  gen_rows system 3 12 1
+)
+run "two oldest beyond 30 days" "$two_old" 12 0 "system:1 system:2"
 
 # A young generation outside the newest ten is kept by age.
-run "young outside newest 10 kept" \
-  "$(printf 'system\t1\t40\nsystem\t2\t5\n')$(gen_rows system 3 12 40)" \
-  12 0 "system:1"
+young_outside=$(
+  printf 'system\t1\t40\n'
+  printf 'system\t2\t5\n'
+  gen_rows system 3 12 40
+)
+run "young outside newest 10 kept" "$young_outside" 12 0 "system:1"
 
 # After mac rollback the active generation can be old and outside the ten.
 run "active system generation kept" "$(gen_rows system 1 12 100)" 1 0 "system:2"
 
 # The same rules apply to the Home Manager profile.
 run "active home-manager generation kept" "$(gen_rows home-manager 1 12 100)" 0 1 "home-manager:2"
+
+# Numbers can have gaps; the newest ten are ranked, not assumed contiguous.
+gapped=$(
+  printf 'system\t1\t100\n'
+  gen_rows system 2 9 100
+  printf 'system\t11\t100\n'
+  printf 'system\t20\t100\n'
+)
+run "gapped numbers keep the newest 10" "$gapped" 20 0 "system:1"
+run "gapped active old generation kept" "$gapped" 1 0 ""

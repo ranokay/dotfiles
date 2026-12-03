@@ -186,6 +186,7 @@ let
     ++ mapAttrsToList launchdLabel config.launchd.agents;
 
   manualLaunchd = import ./launchd-exceptions.nix;
+  manualBinarySet = import ./manual-binaries.nix;
 
   expected = {
     version = 1;
@@ -223,6 +224,7 @@ let
         reason = "declared in the flake";
       }) (unique declaredLaunchd)
       ++ mapAttrsToList (label: reason: { inherit label reason; }) manualLaunchd;
+    manualBinaries = builtins.attrNames manualBinarySet;
     # Budgets from ADR 0015 and the issue: an interactive shell under 150 ms,
     # and no more than 30 generations while clean keeps the newest 10 and 30
     # days. The numbers live here, not in the shell.

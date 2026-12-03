@@ -44,7 +44,8 @@ accounts) or because it needs a human decision (licences, sign-ins).
 These remain outside Nix until a deterministic Darwin package exists. Only
 `~/.local/bin` and `~/.kiri/bin` are appended after the Nix profile, so a tool
 installed elsewhere needs an explicit path; `mac doctor` reports loose
-binaries.
+binaries. The names it tolerates are data in
+[`modules/home/manual-binaries.nix`](../modules/home/manual-binaries.nix).
 
 - Ardia CLI, Cua and CuaDriver.
 - Warp TUI, Serena, Lume, Threadbear's runner launcher and droppykit.

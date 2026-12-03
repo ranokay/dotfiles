@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # mac doctor — compares the running machine with the expectations Home
 # Manager generated from the evaluated configuration. No preference, cask or
-# budget is written here; the checks below read the machine and the JSON.
-#MISE description="Audit the machine against the generated expectations"
+# budget is written here; the checks below read the machine and the JSON.#MISE description="Audit the machine against the generated expectations"
 #MISE quiet=true
 #USAGE flag "--json" help="Machine-readable output"
 set -euo pipefail
@@ -36,19 +35,21 @@ check_expected() {
 }
 
 check_path() {
-  local dir exe name nixdir shadows=() found
+  local dir exe name nixdir shadows=() found skip
+  skip=$(mktemp)
+  # OS directories are expected to own their tools; /usr/local/bin is still a
+  # shadow zone, so it stays under the duplicate-owner check.
+  os_path_dirs | grep -vxF /usr/local/bin >"$skip" || true
   local nixdirs=(
     /run/current-system/sw/bin
     "/etc/profiles/per-user/$(id -un)/bin"
     /nix/var/nix/profiles/default/bin
     "$HOME/.nix-profile/bin"
   )
-  # Base-system directories are the OS's own; every other PATH directory is
-  # a potential second owner of a command Nix already provides.
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
+    grep -Fxq "$dir" "$skip" && continue
     case "$dir" in
-      /usr/bin | /bin | /usr/sbin | /sbin | /System/Cryptexes/App/usr/bin) continue ;;
       "$HOME/.nix-profile/bin" | /etc/profiles/* | /run/current-system/* | /nix/*) continue ;;
     esac
     [ -d "$dir" ] || continue
@@ -65,6 +66,7 @@ check_path() {
       [ "$found" = true ] && shadows+=("$name=$dir")
     done
   done < <(printf '%s' "$PATH" | tr ':' '\n')
+  rm -f "$skip"
   if [ ${#shadows[@]} -eq 0 ]; then
     ok path "no command has a second non-Nix owner"
   else
@@ -77,9 +79,9 @@ check_pathdirs() {
   allowed=$(mktemp)
   prefixes=$(mktemp)
   {
-    /bin/cat /etc/paths
+    os_path_dirs
     jq -r '.path.allowed[]' "$EXPECTED"
-  } | sed '/^[[:space:]]*$/d' | sort -u >"$allowed"
+  } | sort -u >"$allowed"
   jq -r '.path.nixPrefixes[]' "$EXPECTED" >"$prefixes"
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
@@ -295,14 +297,11 @@ check_manual() {
   fi
 }
 
-# Loose binaries under the manual exceptions in docs/manual.md. Doctor cannot
-# read prose, so the names it should tolerate live here.
+# Loose binaries under the manual exceptions in docs/manual.md. The names
+# doctor tolerates come from modules/home/manual-binaries.nix via the JSON.
 check_installers() {
-  local dir file name stale=() downloads manual=(
-    ardia cua cua-driver cua-microvm-init cua-spacesd-linux-aarch64 cua-vz
-    lume tb N_m3u8DL-RE droppykit poetry serena serena-agent serena-hooks warp
-    codacy codacy-analysis ocr oxfmt oxlint cmd cmdc command-code commandcode
-  )
+  local dir file name stale=() downloads manual
+  manual=$(jq -r '.manualBinaries[]' "$EXPECTED")
   for dir in "$HOME/.local/bin" "$HOME/.bun/bin" "$HOME/.opencode/bin"; do
     [ -d "$dir" ] || continue
     for file in "$dir"/*; do
@@ -310,7 +309,7 @@ check_installers() {
       name=${file##*/}
       if [ -x "/etc/profiles/per-user/$(id -un)/bin/$name" ] || [ -x "/run/current-system/sw/bin/$name" ]; then
         stale+=("$name")
-      elif [[ " ${manual[*]} " != *" $name "* ]]; then
+      elif ! grep -Fxq "$name" <<<"$manual"; then
         stale+=("$name")
       fi
     done
@@ -338,7 +337,9 @@ check_launchd() {
     [ -d "$dir" ] || continue
     for file in "$dir"/*.plist; do
       [ -f "$file" ] || continue
-      label=${file##*/}
+      # The job's identity is the plist's Label, which need not match the
+      # filename a Nix option produced.
+      label=$(/usr/bin/plutil -extract Label raw -o - "$file" 2>/dev/null) || label=${file##*/}
       label=${label%.plist}
       case "$label" in
         com.apple.*) continue ;;
@@ -380,10 +381,6 @@ check_spotlight() {
   local path out results=() enabled=() unknown_paths=()
   while IFS= read -r path; do
     [ -n "$path" ] || continue
-    if [ -e "$path/.metadata_never_index" ]; then
-      results+=("$path=off")
-      continue
-    fi
     out=$(sudo -n /usr/bin/mdutil -s "$path" 2>&1) || true
     case "$out" in
       *"Indexing disabled"*)

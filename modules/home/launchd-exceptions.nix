@@ -19,7 +19,7 @@
   "sh.atuin.daemon" = "Atuin background daemon; Home Manager wires the shell only";
   "com.google.keystone.agent" = "Google software update";
   "com.google.keystone.xpcservice" = "Google software update";
-  "com.logi.optionsplus" = "Logi Options+ agent";
+  "com.logi.cp-dev-mgr" = "Logi Options+ agent";
   "com.logitech.LogiRightSight.Agent" = "Logitech RightSight agent";
   "com.apphousekitchen.aldente-pro.helper" = "AlDente helper";
   "com.logi.optionsplus.updater" = "Logi Options+ updater";
