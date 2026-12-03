@@ -53,10 +53,11 @@ PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
 Built by [#8](https://github.com/ranokay/dotfiles/issues/8): `flake.lock`
 pins the three taps, and nix-homebrew links their store copies as
 `$HOMEBREW_LIBRARY/Taps`, so `brew update` and `brew tap` cannot move the
-catalog. The other five taps the old machine carried are no longer pinned;
-the one installed artefact from them, `periphery-pro/tap/periphery-cli`,
-keeps running from the Cellar and needs that checkout restored (the runbook
-has the move) to upgrade, until the formula inventory in
+catalog. The other six taps the old machine carried are no longer pinned
+(`abue-ammar/tinycast`, `aprilnea/tap`, `barutsrb/tap`, `omacom/mac`,
+`periphery-pro/tap`, `withgraphite/tap`); the one installed artefact from
+them, `periphery-pro/tap/periphery-cli`, keeps running from the Cellar but
+cannot be upgraded until that tap is pinned or the formula inventory in
 [#1](https://github.com/ranokay/dotfiles/issues/1) removes it. The four font
 casks are gone from `homebrew.casks`; `fonts.packages` provides the same
 families. `mac diff` prints `casks to remove` from the

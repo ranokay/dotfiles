@@ -24,7 +24,11 @@ casks="unknown (no $BREW)"
 casks_json=null
 if [ -x "$BREW" ]; then
   declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")
-  removals=$(comm -23 <(installed_casks) <(declared_casks "$declared") | sed '/^$/d')
+  # Files, not process substitution: a failing brew must stop the task (2)
+  # instead of leaving an empty list that reads as "none".
+  declared_casks "$declared" >"$work/declared-casks"
+  installed_casks >"$work/installed-casks"
+  removals=$(comm -23 "$work/installed-casks" "$work/declared-casks" | sed '/^$/d')
   casks=$(printf '%s\n' "$removals" | sed '/^$/d' | paste -sd ' ' -)
   casks=${casks:-none}
   casks_json=$(printf '%s' "$removals" | jq -R 'select(length > 0)' | jq -s .)

@@ -101,12 +101,13 @@ need_expected() {
 
 expected() { jq -r "$1" "$EXPECTED"; }
 
-# Homebrew is not on PATH (rule 2) and nix-homebrew fixes its prefix, so every
-# task reaches it by absolute path. Both the package list and the cask list
-# come from here, one source for diff and doctor.
+# Homebrew's launcher is on PATH but its bin directory is not (rule 2), and
+# nix-homebrew fixes the prefix, so tasks reach brew by absolute path. Both
+# the declared and installed cask lists come from here: one source for diff
+# and doctor.
 export BREW=/opt/homebrew/bin/brew
 declared_casks() { jq -r '.casks[]' "$1" | sort -u; }
-installed_casks() { "$BREW" list --cask 2>/dev/null | sort -u; }
+installed_casks() { "$BREW" list --cask | sort -u; }
 
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
 nix_size() { du -sh /nix/store 2>/dev/null | awk '{ print $1 }'; }

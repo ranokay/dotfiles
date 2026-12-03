@@ -45,11 +45,14 @@ with this command before building anything; run it once, then activate:
 mv /opt/homebrew/Library/Taps /opt/homebrew/Library/Taps.pre-nix
 ```
 
-The old checkouts stay at `Taps.pre-nix` so they can be restored. One
-installed formula, `periphery-pro/tap/periphery-cli`, comes from a tap the
-flake does not pin: it runs from the Cellar but cannot be upgraded or
-reinstalled until that checkout is back, or until the formula inventory in
-[#1](https://github.com/ranokay/dotfiles/issues/1) removes it.
+The old checkouts stay at `Taps.pre-nix` so they can be restored by hand if
+needed. One installed formula, `periphery-pro/tap/periphery-cli`, comes from
+a tap the flake does not pin: it keeps running from the Cellar, but it cannot
+be upgraded or reinstalled until that tap is pinned as a fourth input (the
+same pattern as CompressO) or the formula inventory in
+[#1](https://github.com/ranokay/dotfiles/issues/1) removes it. Restoring the
+old directory in place is not a path: a real `Taps` directory blocks the next
+activation.
 
 ### Remove the font casks
 
