@@ -1,0 +1,33 @@
+# No overlays, a build budget, and no binary cache yet
+
+Status: Accepted
+
+## Context
+
+`nix flake check` builds the full darwin closure. After a full update, 36
+derivations build locally: 35 are manuals, option docs and config, and the one
+real compile is `jadx`. The `llm-agents` binary cache depends on its own
+nixpkgs, so making it follow nixpkgs would compile agents from source.
+
+## Decision
+
+There are no overlays. An input whose cache depends on its own nixpkgs
+(`llm-agents`) does not follow. CI fails an update that would compile anything
+outside an allowlist of trivial config derivations and names each offender.
+There is no binary cache until that check shows a recurring need; Cachix's
+free public tier is the fallback. Documentation builds are off.
+
+## Alternatives considered
+
+- **A binary cache now.** No measured need, and it adds a service to maintain.
+- **Overlays.** They break the one-nixpkgs rule.
+- **`llm-agents` following nixpkgs.** Agents would rebuild on every nixpkgs
+  move.
+- **No build budget.** Updates compile silently and slowly.
+
+## Consequences
+
+Partly built: no overlays, and `llm-agents` without `follows`, today. Not
+built: the CI budget check is #6, and the documentation switches and the
+`jadx` removal are #5. Until those land, a full update can compile `jadx` and
+docs locally.

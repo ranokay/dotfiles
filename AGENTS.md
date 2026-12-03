@@ -1,7 +1,9 @@
 # AGENTS.md
 
 This repository is the whole configuration of one Mac. `nix flake check` is
-the gate; nothing else is authoritative.
+the gate; nothing else is authoritative. Design decisions and their rejected
+alternatives live in [docs/adr/](docs/adr/); an ADR whose decision is not
+built yet links the issue that lands it.
 
 ## Commands
 
@@ -18,11 +20,11 @@ the gate; nothing else is authoritative.
 | `flake.nix` | Inputs and the single `mac` host |
 | `hosts/mac/` | Host identity, user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
-| `modules/darwin/defaults/` | Typed `system.defaults` only |
+| `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
 | `modules/home/` | Shell, git, per-user defaults, the `mac` CLI |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `scripts/` | `mac` and `mac-doctor`; shellcheck-clean bash |
-| `docs/` | Plan, restore runbook, manual checklist |
+| `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules
 
@@ -32,9 +34,11 @@ the gate; nothing else is authoritative.
    so `brew install` cannot shadow a Nix package.
 3. **No PATH edits outside Home Manager.** `~/.zshenv` and `~/.zshrc` are
    Home Manager files. An installer that wants to edit them is a bug; report it.
-4. **No key in two places.** A preference is either in
-   `modules/darwin/defaults/system.nix` or in `modules/home/defaults.nix`,
-   never both. Check before adding.
+4. **No key in two places.** A preference lives in exactly one of
+   `modules/darwin/defaults/system.nix` (typed `system.defaults`),
+   `modules/darwin/defaults/plist.nix` (system-level nix-plist-manager), or
+   `modules/home/defaults.nix` (per-user nix-plist-manager), never two. Check
+   before adding.
 5. **Never disable a security feature** (SIP, FileVault, Gatekeeper, TCC) to
    make something work. File an issue instead.
 6. **No animation-killing defaults.** Do not set `NSWindowResizeTime`,
