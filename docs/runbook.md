@@ -78,32 +78,32 @@ doctor` then reports `0 formula leaf(s)` and the `brew` row is `ok`.
 
 ### Adopt the casks already installed
 
-`brew bundle` passes `--adopt` when it installs a cask, so activation keeps an
-existing app instead of downloading over it. Homebrew only adopts when the
-cask declares `auto_updates`, or when the staged and installed Info.plists
-report the same short version and version; otherwise it refuses with "the
-existing … is different from the one being installed". A `pkg` or `installer`
-cask ignores adoption and runs the vendor installer, and `--adopt` conflicts
-with `--force`, so a version mismatch needs a one-time forced install.
+`brew bundle` adopts an existing app instead of downloading over it. The rules
+are in [ADR 0007](adr/0007-homebrew.md): a cask without `auto_updates` refuses a
+version mismatch, a `pkg` or `installer` cask runs its vendor installer, and
+`--adopt` conflicts with `--force`.
 
 Run this once on a machine that already has the apps, before `mac apply`:
 
 ```sh
-# The cask installs to /Applications; JetBrains Toolbox keeps it in
-# ~/Applications.
-mv "$HOME/Applications/Android Studio.app" /Applications/
+# Android Studio is installed in ~/Applications; the cask targets
+# /Applications, so move it into place first.
+[ -d "$HOME/Applications/Android Studio.app" ] &&
+  mv "$HOME/Applications/Android Studio.app" /Applications/
 
 # Adopt in place: the app stays where it is and its data is untouched.
 for cask in aldente android-studio expo-orbit helium-browser jetbrains-toolbox \
   macusb mole-app movist-pro obsidian raycast recordly transmission \
   visual-studio-code warp zed zen; do
-  /opt/homebrew/bin/brew install --cask --adopt "$cask" || break
+  /opt/homebrew/bin/brew install --cask --adopt "$cask" ||
+    printf 'adopt failed for %s; install it with --force before continuing\n' "$cask"
 done
 
 # These casks are newer and do not declare auto_updates, so adoption refuses;
 # install the cask build over the app once.
 for cask in easyfind fedora-media-writer mp3tag musicbrainz-picard rustdesk; do
-  /opt/homebrew/bin/brew install --cask --force "$cask" || break
+  /opt/homebrew/bin/brew install --cask --force "$cask" ||
+    printf 'reinstall failed for %s; fix it before continuing\n' "$cask"
 done
 
 # CuaDriver backs the running cua-driver MCP server: quit the agent host
@@ -122,9 +122,9 @@ done
 Then `mac apply`. Re-running an adopt loop is safe: a token already in the
 Caskroom is skipped. If an adopt reports a version mismatch (two bundles of
 the same version can still differ in build metadata), install that one cask
-with `--force` and move on. `--force` replaces the app bundle only; it does not
-run a cask's `uninstall` stanza, so the reinstall neither quits an app nor
-deletes its data.
+with `--force`. `--force` replaces the app bundle only; it does not run a
+cask's `uninstall` stanza, so the reinstall neither quits an app nor deletes
+its data.
 
 ### Remove the font casks
 

@@ -25,8 +25,8 @@ explicit trust, so the CompressO cask is declared in
 update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 
 `onActivation.cleanup` is `"zap"` only when `vars.homebrewZap` is true, and
-that boolean stays false until the inventory in
-[#1](https://github.com/ranokay/dotfiles/issues/1) is approved. `mac diff`
+that boolean stays false until the [#1](https://github.com/ranokay/dotfiles/issues/1)
+cutover is verified. `mac diff`
 lists the installed casks the declaration does not contain, which is the set
 a zap would remove; `mac doctor` reports declared-but-missing casks, formula
 leaves and a mutable Taps directory, so the two never repeat each other. Fonts
@@ -36,12 +36,14 @@ is declared because nix-darwin puts a nixpkgs `mas` on the activation
 PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
 
 [#1](https://github.com/ranokay/dotfiles/issues/1) landed the rest of the
-inventory. Twenty-four apps are adopted into `homebrew.casks`, and the stable
-`t3-code` cask is dropped because T3 Code (Nightly) is the only copy in use.
-Four proposal apps stay manual because the cask ships a different build:
-Ardia, BetterAudio and Droppy are nightly or beta copies, and Glance's pinned
-cask is older than the installed app, so declaring it would downgrade.
-`docs/manual.md` carries every manual app with its reason.
+inventory. Twenty-four apps join `homebrew.casks`, and the stable `t3-code`
+cask is dropped because T3 Code (Nightly) is the only copy in use. Each of
+those casks was checked against the installed bundle: the `app` artifact name,
+the `CFBundleIdentifier`, and the TeamIdentifier against the vendor on the
+cask homepage. Four proposal apps stay manual because the cask ships a
+different build: Ardia, BetterAudio and Droppy are nightly or beta copies, and
+Glance's pinned cask is older than the installed app, so declaring it would
+downgrade. `docs/manual.md` carries every manual app with its reason.
 
 Adoption is not a reinstall. `brew bundle` passes `--adopt`, which keeps the
 existing app bundle and discards the download. For a cask without

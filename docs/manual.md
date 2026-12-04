@@ -33,9 +33,10 @@ proprietary tools" below: those are Nix-owned, listed for provenance.
 ### Application exceptions
 
 Every app here stays outside Homebrew: no cask exists, the cask is pinned to a
-different build, or the app installs itself. The cask inventory is in
-[#1](https://github.com/ranokay/dotfiles/issues/1); `mac doctor`'s `bundles`
-check only looks for duplicate bundle IDs, not for this list.
+different build, or the app installs itself. The cask inventory is the
+`homebrew.casks` list in
+[`modules/darwin/homebrew.nix`](../modules/darwin/homebrew.nix); `mac doctor`'s
+`bundles` check only looks for duplicate bundle IDs, not for this list.
 
 | App | Why it stays manual |
 | --- | --- |

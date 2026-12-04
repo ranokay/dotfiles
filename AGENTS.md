@@ -39,6 +39,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the flake checks |
 | `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap` |
 | `packages/` | Pinned upstream release binaries: `mise` and Periphery Pro ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
+| `lib/` | Evaluation helpers the flake checks use, such as cask membership |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
@@ -47,7 +48,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
 | `scripts/` | `bump-mise.sh`, `bump-periphery.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations |
-| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, mise activation, build budget) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, cask membership, mise activation, build budget) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules

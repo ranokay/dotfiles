@@ -52,9 +52,8 @@ in
     enable = true;
     global.autoUpdate = false;
     onActivation = {
-      # `zap` removes undeclared casks and their data. It stays off until the
-      # [#1](https://github.com/ranokay/dotfiles/issues/1) cutover is verified;
-      # flipping vars.homebrewZap is the one-line switch.
+      # `zap` removes undeclared casks and their data. vars.homebrewZap carries
+      # the flip condition ([ADR 0007](../../docs/adr/0007-homebrew.md)).
       cleanup = if vars.homebrewZap then "zap" else "none";
       autoUpdate = false;
       upgrade = false;
@@ -131,8 +130,6 @@ in
       assertion = builtins.all (cask: !(lib.hasPrefix "font-" (caskName cask))) config.homebrew.casks;
       message = "fonts come from fonts.packages in hosts/mac, not Homebrew casks (ADR 0007)";
     }
-    # The pinned taps are the catalog, so a token that left one fails the
-    # closure check before activation tries to install it.
     {
       assertion = missingCasks == [ ];
       message = "casks missing from the pinned taps: ${lib.concatStringsSep ", " missingCasks} (ADR 0007)";
