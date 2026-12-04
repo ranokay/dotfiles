@@ -13,8 +13,9 @@ mac — deterministic macOS management
   mac rollback [--allow-cleanup] activate the previous generation (sudo)
   mac doctor [--json]            check the machine against the generated expectations
   mac clean [--agents|--mise|--backups|--generations] [--dry-run]
-                        clean Homebrew or agent caches; purge pre-Nix mise
-                        state; remove Home Manager backups; prune generations
+                                 clean Homebrew or agent caches; purge pre-Nix
+                                 mise state; remove Home Manager backups; prune
+                                 generations
   mac manual            the checklist only a human can complete
   mac restore           the from-scratch runbook
 EOF

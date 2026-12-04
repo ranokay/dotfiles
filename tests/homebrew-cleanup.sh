@@ -292,4 +292,28 @@ case $out in
   *) fail "rollback did not name the missing generation: $out" ;;
 esac
 
+# A dangling previous generation is still rollback's literal target, so it is
+# named and its missing closure refuses with 2 instead of inspecting an older
+# generation that rollback will not run.
+mkdir -p "$work/profile-dangling"
+ln -s "$work/gen-one" "$work/profile-dangling/system-1-link"
+ln -s "$work/store-gone" "$work/profile-dangling/system-2-link"
+ln -s "$work/gen-two" "$work/profile-dangling/system-3-link"
+ln -s system-3-link "$work/profile-dangling/system"
+rm -f "$work/rebuild-called"
+status=0
+out=$(MAC_SYSTEM_PROFILE="$work/profile-dangling/system" MAC_EXPECTED="$work/expected.json" \
+  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$here/.." usage_allow_cleanup=false \
+  bash "$task_dir/rollback" 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "a dangling rollback target exited $status, want 2: $out"
+[ ! -e "$work/rebuild-called" ] || fail "rollback ran rebuild against a missing closure"
+case $out in
+  *"rollback target: generation 2 ->"*) ;;
+  *) fail "rollback did not name the dangling generation: $out" ;;
+esac
+case $out in
+  *"no activate script"*) ;;
+  *) fail "the dangling closure was not reported unknown: $out" ;;
+esac
+
 printf 'ok homebrew cleanup\n'

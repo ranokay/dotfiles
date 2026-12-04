@@ -89,6 +89,16 @@ rebuild() {
   fi
 }
 
+# The system closure diff and apply inspect, validated: a stray stdout line
+# must not become a path the cleanup guard reads.
+build_system_closure() {
+  local out
+  out=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
+  out=${out%%$'\n'*}
+  [ -d "$out" ] || die "nix build did not return a system closure: $out"
+  printf '%s' "$out"
+}
+
 # The one list of agent cache directories clean removes and doctor sizes.
 agent_cache_dirs() {
   printf '%s\n' \
@@ -435,10 +445,16 @@ previous_system_generation() {
     n=${n%-link}
     [[ $n =~ ^[0-9]+$ ]] || continue
     [ "$n" -lt "$number" ] || continue
+    # Keep the highest link below current even when its store path is gone:
+    # nix-env --rollback follows that literal generation, and cleanup_sets
+    # then reports the missing closure as unknown instead of inspecting a
+    # different generation and letting rollback run another one.
     if [ -z "$best" ] || [ "$n" -gt "$best" ]; then
-      candidate=$(readlink -f "$link")
-      # A generation whose store path is gone cannot be what rollback runs.
-      [ -e "$candidate" ] || continue
+      candidate=$(readlink "$link") || continue
+      case $candidate in
+        /*) ;;
+        *) candidate=$(dirname "$link")/$candidate ;;
+      esac
       best=$n
       best_target=$candidate
     fi
