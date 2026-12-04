@@ -12,7 +12,7 @@ trap 'rm -rf "$work"' EXIT
 # The explicit status keeps `set -e` from aborting on the expected failures.
 expect_status() {
   local status=0
-  MAC_BUILD_BUDGET_LOG="$work/$1" "$script" >"$work/$1.out" 2>"$work/$1.err" || status=$?
+  MAC_BUILD_BUDGET_LOG="$work/$1" "$script" >/dev/null 2>"$work/$1.err" || status=$?
   if [ "$status" -ne "$2" ]; then
     echo "build-budget fixture: $1 exited $status, expected $2" >&2
     cat "$work/$1.err" >&2
@@ -61,13 +61,21 @@ if ! grep -q 'format changed' "$work/reworded.err"; then
   exit 1
 fi
 
-# A heading that counts more derivations than it lists no longer parses.
+# A heading that counts more derivations than it lists no longer parses. The
+# fetch heading closes the section, so the mismatch is caught there.
 cat >"$work/miscount" <<'EOF'
 these 3 derivations will be built:
   /nix/store/00000000000000000000000000000000-etc.drv
   /nix/store/11111111111111111111111111111111-hm_..zshrc.drv
+these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  /nix/store/33333333333333333333333333333333-jq-1.8.2
 EOF
 expect_status miscount 2
+if [ "$(grep -c 'heading says' "$work/miscount.err")" -ne 1 ]; then
+  echo "build-budget fixture: the count mismatch was not reported exactly once" >&2
+  cat "$work/miscount.err" >&2
+  exit 1
+fi
 
 # A fully substituted closure fetches paths and builds nothing.
 cat >"$work/fetch-only" <<'EOF'

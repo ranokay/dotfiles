@@ -25,13 +25,14 @@ fi
 
 # Nix lists each derivation that has no substitute and would be built, one
 # indented store path after a prose heading; the next unindented line ends it.
-# Fail closed: a derivation path outside a recognized heading, or a heading
-# whose count does not match the paths under it, means Nix reworded the plan
-# and this parser can no longer see what would compile. Exit 2 rather than
-# pass with an empty list. A fully substituted closure prints neither and
-# still passes.
+# Fail closed when the plan stops looking like this: a derivation path outside
+# a recognized heading, or a heading whose count does not match the paths under
+# it, means Nix reworded the plan and this parser can no longer see what would
+# compile. Exit 2 rather than pass with a partial list. A fully substituted
+# closure prints no heading and no derivation path, so it still passes.
 if ! awk '
   function format_changed(why) {
+    building = 0
     printf "build budget: dry-run format changed: %s\n", why > "/dev/stderr"
     exit 2
   }
@@ -40,14 +41,16 @@ if ! awk '
       format_changed(sprintf("heading says %d derivations, parsed %d paths", expected, found))
     building = 0
   }
-  /^these [0-9]+ derivations will be built:$/ {
+  function begin_section(count) {
     close_section()
-    building = 1; expected = $2 + 0; found = 0
+    building = 1; expected = count; found = 0
+  }
+  /^these [0-9]+ derivations will be built:$/ {
+    begin_section($2 + 0)
     next
   }
   /^this derivation will be built:$/ {
-    close_section()
-    building = 1; expected = 1; found = 0
+    begin_section(1)
     next
   }
   /^[^[:space:]]/ { close_section() }
