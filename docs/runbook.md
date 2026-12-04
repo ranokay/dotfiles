@@ -46,13 +46,13 @@ mv /opt/homebrew/Library/Taps /opt/homebrew/Library/Taps.pre-nix
 ```
 
 The old checkouts stay at `Taps.pre-nix` so they can be restored by hand if
-needed. One installed formula, `periphery-pro/tap/periphery-cli`, comes from
-a tap the flake does not pin: it keeps running from the Cellar, but it cannot
-be upgraded or reinstalled until that tap is pinned as a fourth input (the
-same pattern as CompressO) or the formula inventory in
-[#1](https://github.com/ranokay/dotfiles/issues/1) removes it. Restoring the
-old directory in place is not a path: a real `Taps` directory blocks the next
-activation.
+needed. The one installed formula from a tap the flake does not pin,
+`periphery-pro/tap/periphery-cli`, is replaced by the pinned release binary in
+[`packages/periphery-cli.nix`](../packages/periphery-cli.nix)
+([ADR 0016](adr/0016-pinned-release-binaries.md)); the ordered `post-merge`
+uninstall in [#2](https://github.com/ranokay/dotfiles/issues/2) removes the
+Cellar copy. Restoring the old directory in place is not a path: a real
+`Taps` directory blocks the next activation.
 
 ### Remove the font casks
 

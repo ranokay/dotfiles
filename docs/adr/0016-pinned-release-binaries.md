@@ -57,8 +57,14 @@ store. `nix-update` cannot drive this flake under Determinate Nix's lazy trees
 (it evaluates an unrealized source path) and its default feed picks workspace
 tags such as `vfox-…`, hence the small script.
 
-Built ([#6](https://github.com/ranokay/dotfiles/issues/6)): the daily update
+Built by [#6](https://github.com/ranokay/dotfiles/issues/6): the daily update
 workflow runs `scripts/bump-mise.sh` next to the `llm-agents` bump, so the pin
-moves in the same PR. `hk` is the next candidate if nixpkgs falls behind a
-version the Factory requires; it stays in nixpkgs for now. mise's own binary is
-the only artifact using this owner.
+moves in the same PR. Built by [#2](https://github.com/ranokay/dotfiles/issues/2):
+the same owner carries Periphery Pro, which has no nixpkgs counterpart —
+`packages/periphery-cli.nix` plus `scripts/bump-periphery.sh`, which verifies
+the release asset's published digest before rewriting the pin. The two bump
+scripts stay separate because the release channels (prerelease-only, no
+`releases/latest`) and checksum sources (`SHASUMS256.txt` versus an asset
+digest) differ; [#21](https://github.com/ranokay/dotfiles/issues/21) adds the
+Periphery bump to the daily workflow. `hk` is the next candidate if nixpkgs
+falls behind a version the Factory requires; it stays in nixpkgs for now.

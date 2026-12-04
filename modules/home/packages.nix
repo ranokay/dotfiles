@@ -6,6 +6,7 @@
   home.packages = with pkgs; [
     _1password-cli
     bun
+    exiftool # image and video metadata, read and written directly
     gitleaks # rule catalog for the Factory secret guard hook
     glab # GitLab CLI
     go
@@ -13,11 +14,15 @@
     jq # mac tasks read the generated expectations with this, not Apple's jq
     just # command runner
     lazygit # terminal git UI, aliased as `lg`
+    mpv # video player, reached from the terminal
     neovim
     nodejs # current LTS, with npx
+    # Periphery Pro is proprietary; packages/periphery-cli.nix pins the release.
+    inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.periphery-cli
     rclone
     ripgrep # `rg`
     rustup # honours a project's rust-toolchain.toml
+    tesseract # OCR; the default set is every tessdata language, as tesseract-lang was
     tree
     uv # manages Python per project
   ];

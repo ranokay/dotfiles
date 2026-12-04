@@ -55,7 +55,12 @@
     }:
     let
       system = "aarch64-darwin";
-      pkgs = nixpkgs.legacyPackages.${system};
+      # Periphery Pro is proprietary, so the only unfree derivation in the
+      # flake gets a scoped exception; nothing else may be unfree here.
+      pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "periphery-cli";
+      };
       mac = self.darwinConfigurations.mac;
       vars = import ./vars;
       # The mac user's Home Manager config. Checks read the generated outputs
@@ -95,6 +100,7 @@
       packages.${system} = {
         inherit (nix-darwin.packages.${system}) darwin-rebuild;
         mise = pkgs.callPackage ./packages/mise.nix { };
+        periphery-cli = pkgs.callPackage ./packages/periphery-cli.nix { };
         # The same declarations Home Manager writes as expected.json, so
         # `mac diff` lists casks from one source instead of a second copy.
         inherit expected;

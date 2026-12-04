@@ -37,7 +37,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | --- | --- |
 | `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the flake checks |
 | `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap` |
-| `packages/` | Pinned upstream release binaries ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
+| `packages/` | Pinned upstream release binaries: `mise` and Periphery Pro ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
 | `modules/darwin/defaults/` | `system.nix` (typed `system.defaults` and `CustomSystemPreferences`) and `plist.nix` (nix-plist-manager) |
@@ -78,11 +78,12 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | --- | --- |
 | CLI or TUI tool | Add to `modules/home/` packages, from nixpkgs |
 | Fast-moving CLI nixpkgs lags | Pinned upstream release binary in `packages/`, see ADR 0016 |
+| Proprietary CLI published as a GitHub release | Pinned release binary in `packages/` (see `periphery-cli`); its `unfree` licence gets a scoped `allowUnfreePredicate`, never a blanket allow |
 | GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix`. A cask outside homebrew-cask also needs its tap pinned in the flake, declared in `nix-homebrew.taps` and trusted in `nix-homebrew.trust` |
 | GUI app without a cask | Pinned derivation, max five; otherwise `docs/manual.md` |
 | Font | Add to `fonts.packages` in `hosts/mac/default.nix`, from nixpkgs; never a cask |
 | App Store app | Add to `homebrew.masApps` after signing in to the App Store ([docs/runbook.md](docs/runbook.md)); no Homebrew formula is involved |
-| Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` |
+| Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` (this is also where `rtk`, the Claude Code hook binary, comes from) |
 | Linter or formatter for hooks | The flake's `lintTools`/devShell, never a global package ([ADR 0008](docs/adr/0008-runtimes-and-path.md)) |
 | Preference | Decide the file by rule 4, then add it |
 | Secret | Never in this repo; see `docs/runbook.md` |

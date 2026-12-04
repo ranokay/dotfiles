@@ -25,7 +25,7 @@ accounts) or because it needs a human decision (licences, sign-ins).
 - [ ] App Store signed in before activation if `homebrew.masApps` is not
       empty; the app list lands with
       [#1](https://github.com/ranokay/dotfiles/issues/1) (see `docs/runbook.md`).
-- [ ] Licences activated (1Password, any paid editor).
+- [ ] Licences activated (1Password, any paid editor, Periphery Pro).
 - [ ] VS Code signed in so Settings Sync restores extensions.
 - [ ] T3 Code Nightly signed in; it remains a manual exception because the
       current cask installs Alpha.
@@ -39,6 +39,15 @@ accounts) or because it needs a human decision (licences, sign-ins).
 - [ ] MCP servers respond (`claude mcp list`, `codex mcp list`).
 - [ ] Factory service-account token is stored in Keychain by Factory
       bootstrap; no token file or global environment variable exists.
+
+## Pinned and proprietary tools
+
+- Periphery Pro (`periphery`) is the pinned release binary in
+  [`packages/periphery-cli.nix`](../packages/periphery-cli.nix)
+  ([ADR 0016](adr/0016-pinned-release-binaries.md)); nixpkgs' `periphery` is
+  the open-source edition, not this product.
+- `rtk` comes from the `llm-agents` input beside the agent CLIs, so the Claude
+  Code PreToolUse hook `rtk hook claude` needs no formula.
 
 ## Manual tool exceptions
 

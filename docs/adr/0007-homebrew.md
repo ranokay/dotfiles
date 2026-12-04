@@ -56,9 +56,9 @@ pins the three taps, and nix-homebrew links their store copies as
 catalog. The other six taps the old machine carried are no longer pinned
 (`abue-ammar/tinycast`, `aprilnea/tap`, `barutsrb/tap`, `omacom/mac`,
 `periphery-pro/tap`, `withgraphite/tap`); the one installed artefact from
-them, `periphery-pro/tap/periphery-cli`, keeps running from the Cellar but
-cannot be upgraded until that tap is pinned or the formula inventory in
-[#1](https://github.com/ranokay/dotfiles/issues/1) removes it. The four font
+them, `periphery-pro/tap/periphery-cli`, is replaced by the pinned release
+binary in [ADR 0016](0016-pinned-release-binaries.md) and removed by the
+formula cleanup in [#2](https://github.com/ranokay/dotfiles/issues/2). The four font
 casks are gone from `homebrew.casks`; `fonts.packages` provides the same
 families. `mac diff` prints `casks to remove` from the
 generated expectations versus `brew list --cask`, and `mac doctor` no longer
