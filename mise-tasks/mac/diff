@@ -11,6 +11,7 @@ json=${usage_json:-false}
 need_repo
 
 next=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
+[ -d "$next" ] || die "nix build did not return a system closure: $next"
 current=$(readlink /run/current-system 2>/dev/null || true)
 
 # The removal sets belong to the next closure, not the working tree: its

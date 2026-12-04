@@ -12,6 +12,7 @@ need_repo
 need_pinned_taps
 
 next=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
+[ -d "$next" ] || die "nix build did not return a system closure: $next"
 # The closure about to be activated owns the Homebrew removal set; list it
 # before switch, the only step that runs it ([#34]).
 cleanup_guard "$next" "$allow"

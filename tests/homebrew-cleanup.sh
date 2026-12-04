@@ -167,6 +167,18 @@ case $out in
   *) fail "a closure without mas returned '$out'" ;;
 esac
 
+# A brew bundle line the helper cannot parse is unknown, never "no cleanup".
+mkdir -p "$work/unrecognised"
+printf 'brew bundle --no-upgrade\n' >"$work/unrecognised/activate"
+out=$(sets "$work/unrecognised")
+case $out in
+  *$'mode\tunknown'*"unrecognised brew bundle line"*) ;;
+  *) fail "an unrecognised activate script returned '$out'" ;;
+esac
+status=0
+guard "$work/unrecognised" false </dev/null >/dev/null 2>&1 || status=$?
+[ "$status" -eq 2 ] || fail "an unrecognised activate script exited $status, want 2"
+
 # A failing mas list is unknown even though the dry run would list a cask:
 # the App Store set cannot be read, so the cask set must not stand alone.
 make_closure mas-fail removals "$work/mas-fail"
@@ -217,14 +229,17 @@ bash -c 'set -euo pipefail; . "$1"; brewfile_mas_apps "$2"' _ "$lib" "$work/mas-
 grep -qx $'3333333333\tThree Beta' "$work/declared-mas" ||
   fail "brewfile_mas_apps returned '$(cat "$work/declared-mas")'"
 removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "$work/declared-mas" "$work/installed-mas")
-[ "$(printf '%s' "$removed" | cut -f1)" = 1111111111 ] ||
-  fail "mas_removals returned '$removed', want only id 1111111111"
+[ "$removed" = $'1111111111\tOne' ] ||
+  fail "mas_removals returned '$removed', want only 1111111111\tOne"
 
 # Rollback reads the generation below the profile's current one, never the
 # current generation or the working tree's expected.json.
 mkdir -p "$work/profile"
 make_closure gen-one removals "" "--no-upgrade --zap --force-cleanup" gen-one
 make_closure gen-two removals "" "--no-upgrade --zap --force-cleanup" gen-two
+out=$(sets "$work/gen-one")
+[ "$out" = $'mode\tzap\ncask\tgen-one' ] ||
+  fail "the target generation's closure returned '$out'"
 ln -s "$work/gen-one" "$work/profile/system-1-link"
 ln -s "$work/gen-two" "$work/profile/system-2-link"
 ln -s system-2-link "$work/profile/system"

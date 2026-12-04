@@ -224,11 +224,12 @@ brewfile_mas_apps() {
 # binary its own script would run instead of a second copy.
 activation_mas() { # brew bundle line
   local line=$1 path dir
+  local -a dirs
   [ -n "$line" ] || return 0
   path=$(printf '%s\n' "$line" | sed -n 's/.*PATH="\([^"]*\)".*/\1/p' | head -n 1)
   [ -n "$path" ] || return 0
-  local IFS=:
-  for dir in $path; do
+  IFS=: read -ra dirs <<<"$path"
+  for dir in "${dirs[@]}"; do
     if [ -x "$dir/mas" ]; then
       printf '%s/mas' "$dir"
       return 0
@@ -245,7 +246,7 @@ activation_mas() { # brew bundle line
 #   reason<TAB>text                (only when mode is unknown)
 # Unknown is never empty: cleanup_guard refuses it unless the caller allows.
 cleanup_sets() { # system store path
-  local closure=$1 activate brewfile line mode work mas declared mas_removed
+  local closure=$1 activate brewfile line mode work mas_bin declared mas_removed
   local status out reason records cask_records mas_path=
   activate=$closure/activate
   if [ ! -f "$activate" ]; then
@@ -291,14 +292,14 @@ cleanup_sets() { # system store path
   # Store section in the brew dry run must never stand in for an empty set.
   declared=$(brewfile_mas_apps "$brewfile")
   if [ -n "$declared" ]; then
-    mas=$(activation_mas "$line")
-    if [ -z "$mas" ]; then
+    mas_bin=$(activation_mas "$line")
+    if [ -z "$mas_bin" ]; then
       rm -rf "$work"
       printf 'mode\tunknown\nreason\tno mas in the target closure %s\n' "$closure"
       return 0
     fi
     printf '%s\n' "$declared" >"$work/declared-mas"
-    if out=$("$mas" list 2>"$work/mas-err"); then
+    if out=$("$mas_bin" list 2>"$work/mas-err"); then
       printf '%s\n' "$out" | installed_mas_apps >"$work/installed-mas"
       mas_removed=$(mas_removals "$work/declared-mas" "$work/installed-mas")
       if [ -n "$mas_removed" ]; then
@@ -312,7 +313,7 @@ cleanup_sets() { # system store path
         "$closure" "$status" "${reason:+: $reason}"
       return 0
     fi
-    mas_path=$(dirname "$mas"):
+    mas_path=$(dirname "$mas_bin"):
   fi
 
   if out=$(PATH="$mas_path$PATH" HOMEBREW_NO_AUTO_UPDATE=1 "$BREW" bundle cleanup \
@@ -358,9 +359,10 @@ report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
 # apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
 # confirms; no cleanup, empty sets and --allow-cleanup return 0.
 cleanup_guard() { # system store path, allow (true|false)
-  local closure=$1 allow=${2:-false} report mode reason casks mas answer=
+  local closure=$1 allow=${2:-false} report mode reason casks mas_names answer=
   report=$(cleanup_sets "$closure")
   mode=$(printf '%s\n' "$report" | report_mode)
+  [ -n "$mode" ] || die "cannot read the cleanup mode for $closure"
   case $mode in
     none) return 0 ;;
     unknown)
@@ -374,8 +376,8 @@ cleanup_guard() { # system store path, allow (true|false)
   esac
 
   casks=$(printf '%s\n' "$report" | report_casks)
-  mas=$(printf '%s\n' "$report" | report_mas | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }')
-  if [ -z "$casks" ] && [ -z "$mas" ]; then
+  mas_names=$(printf '%s\n' "$report" | report_mas | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }')
+  if [ -z "$casks" ] && [ -z "$mas_names" ]; then
     say "Homebrew cleanup in $closure: no casks or App Store apps to remove"
     return 0
   fi
@@ -387,9 +389,9 @@ cleanup_guard() { # system store path, allow (true|false)
     fi
     printf '%s\n' "$casks" | sed 's/^/  /'
   fi
-  if [ -n "$mas" ]; then
+  if [ -n "$mas_names" ]; then
     say "App Store apps to uninstall:"
-    printf '%s\n' "$mas" | sed 's/^/  /'
+    printf '%s\n' "$mas_names" | sed 's/^/  /'
   fi
   if [ "$allow" = true ]; then
     warning "continuing because --allow-cleanup was passed"
@@ -411,11 +413,12 @@ cleanup_guard() { # system store path, allow (true|false)
   esac
 }
 
-# The generation `darwin-rebuild --rollback` will activate: the profile's
-# current generation is the next one below it ([#34]). Prints
+# The generation `darwin-rebuild --rollback` will activate: `nix-env
+# --rollback` decrements the profile's current generation, so read that link
+# and take the highest existing generation below it ([#34]). Prints
 # number<TAB>closure, or nothing when there is no generation to go back to.
 previous_system_generation() {
-  local current link number n best="" best_target=""
+  local current link number n candidate best="" best_target=""
   current=$(readlink "$SYSTEM_PROFILE" 2>/dev/null) || return 0
   current=${current##*/}
   case $current in
@@ -433,8 +436,11 @@ previous_system_generation() {
     [[ $n =~ ^[0-9]+$ ]] || continue
     [ "$n" -lt "$number" ] || continue
     if [ -z "$best" ] || [ "$n" -gt "$best" ]; then
+      candidate=$(readlink -f "$link")
+      # A generation whose store path is gone cannot be what rollback runs.
+      [ -e "$candidate" ] || continue
       best=$n
-      best_target=$(readlink -f "$link")
+      best_target=$candidate
     fi
   done
   [ -n "$best_target" ] || return 0

@@ -6,12 +6,12 @@ set -euo pipefail
 cat <<'EOF'
 mac — deterministic macOS management
 
-  mac status [--json]   current generation, lock age, agent versions, disk
-  mac diff   [--json]   build the flake and diff it against the running system
-  mac apply [--allow-cleanup]     build and activate (sudo, Touch ID)
-  mac update                      nix flake update, then apply
-  mac rollback [--allow-cleanup]  activate the previous generation (sudo)
-  mac doctor [--json]   check the machine against the generated expectations
+  mac status [--json]            current generation, lock age, agent versions, disk
+  mac diff   [--json]            build the flake and diff it against the running system
+  mac apply [--allow-cleanup]    build and activate (sudo, Touch ID)
+  mac update                     nix flake update, then apply
+  mac rollback [--allow-cleanup] activate the previous generation (sudo)
+  mac doctor [--json]            check the machine against the generated expectations
   mac clean [--agents|--mise|--backups|--generations] [--dry-run]
                         clean Homebrew or agent caches; purge pre-Nix mise
                         state; remove Home Manager backups; prune generations
