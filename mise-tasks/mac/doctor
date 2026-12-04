@@ -39,6 +39,8 @@ check_expected() {
   if ! jq -e '
     (.defaults | type == "array")
     and (.casks | type == "array")
+    and (.homebrew.setupScript | type == "string")
+    and (.homebrew.masApps | type == "object")
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
@@ -180,14 +182,76 @@ check_brew() {
   fi
 }
 
+# Every declared App Store id must appear in `mas list`. Undeclared installed
+# apps are `mac diff`'s report, the same split check_brew uses for casks. The
+# row needs mas whether or not apps are declared: without it the answer is
+# unknown, never ok.
+check_mas() {
+  local mas declared installed missing total
+  mas=$(mas_command)
+  if [ -z "$mas" ]; then
+    unknown mas "the running system generation has no mas; run mac apply"
+    return 0
+  fi
+  if [ ! -x "$mas" ]; then
+    unknown mas "mas at $mas is not executable; run mac apply"
+    return 0
+  fi
+  if ! "$mas" list >"$work/mas-list" 2>/dev/null; then
+    unknown mas "mas list at $mas failed; not signed in?"
+    return 0
+  fi
+  declared="$work/declared-mas"
+  installed="$work/installed-mas"
+  declared_mas_apps "$EXPECTED" >"$declared"
+  total=$(wc -l <"$declared" | tr -d ' ')
+  if [ "$total" -eq 0 ]; then
+    ok mas "no App Store apps are declared"
+    return 0
+  fi
+  installed_mas_apps <"$work/mas-list" >"$installed"
+  missing=$(mas_missing "$declared" "$installed")
+  if [ -n "$missing" ]; then
+    warn mas "missing: $(printf '%s\n' "$missing" | paste -sd ';' -); run mac apply"
+  else
+    ok mas "all $total declared App Store apps are installed"
+  fi
+}
+
 # nix-homebrew replaces the whole Taps directory with a store link and
 # refuses to activate over a real directory. Doctor reports the same
-# condition the apply preflight refuses, so it is visible before a switch.
+# condition the apply preflight refuses, and compares the live link with the
+# target the expectations' setup script writes, so a link left from an older
+# generation is visible before a switch.
 check_taps() {
-  local taps=/opt/homebrew/Library/Taps
+  local taps=${MAC_HOMEBREW_TAPS:-/opt/homebrew/Library/Taps}
+  local target script want
   case "$(taps_state "$taps")" in
     linked)
-      ok taps "taps link to $(readlink "$taps")"
+      target=$(readlink "$taps")
+      script=$(expected '.homebrew.setupScript // empty')
+      if [ -z "$script" ]; then
+        unknown taps "taps link to $target, but the expectations have no homebrew.setupScript; run mac apply"
+        return 0
+      fi
+      if [ ! -f "$script" ]; then
+        unknown taps "taps link to $target, but the setup script at $script is missing; run mac apply"
+        return 0
+      fi
+      if [ ! -r "$script" ]; then
+        unknown taps "taps link to $target, but the setup script at $script is unreadable; run mac apply"
+        return 0
+      fi
+      want=$(taps_link_target "$script")
+      if [ -z "$want" ]; then
+        unknown taps "taps link to $target, but $script writes no Taps target; run mac apply"
+        return 0
+      fi
+      if [ "$target" = "$want" ]; then
+        ok taps "taps link to $target, matching homebrew.setupScript"
+      else
+        warn taps "taps link to $target, homebrew.setupScript writes $want; run mac apply"
+      fi
       ;;
     mutable)
       warn taps "mutable checkouts at $taps; mac apply refuses until they move to $taps.pre-nix"
@@ -487,6 +551,7 @@ if selected check_path; then check_path; fi
 if selected check_pathdirs; then check_pathdirs; fi
 if selected check_bundles; then check_bundles; fi
 if selected check_brew; then check_brew; fi
+if selected check_mas; then check_mas; fi
 if selected check_taps; then check_taps; fi
 if selected check_rc; then check_rc; fi
 if selected check_defaults; then check_defaults; fi

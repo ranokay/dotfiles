@@ -68,6 +68,15 @@ taps_state() {
   fi
 }
 
+# The Taps link target the given setup-homebrew script writes. Doctor reads
+# it from the script the activated generation runs, so a link left on an
+# older generation's store path is visible; an empty answer is never a pass.
+taps_link_target() { # setup-homebrew script
+  local target
+  target=$(sed -n 's|.*ln -shf "\([^"]*\)" "[^"]*/Taps"$|\1|p' "$1" 2>/dev/null | head -n 1) || true
+  printf '%s' "$target"
+}
+
 need_pinned_taps() {
   local taps=${MAC_HOMEBREW_TAPS:-/opt/homebrew/Library/Taps}
   if [ "$(taps_state "$taps")" = mutable ]; then
@@ -215,9 +224,10 @@ export BREW=${MAC_BREW:-/opt/homebrew/bin/brew}
 declared_casks() { jq -r '.casks[]' "$1" | sort -u; }
 installed_casks() { "$BREW" list --cask | sort -u; }
 
-# `mas list` prints "id  name  (version)". Both helpers take files the caller
-# wrote, so a failed mas read stops the caller (2) instead of leaving an empty
-# list that reads as "nothing to remove".
+# `mas list` prints "id  name  (version)"; this filters that text into the
+# "id<TAB>name" records the removal helpers compare. Callers save `mas list`
+# to a file first, so a failed read stops them (2) instead of leaving an
+# empty list that reads as "nothing to remove".
 installed_mas_apps() {
   sed -n 's/^[[:space:]]*\([0-9][0-9]*\)[[:space:]][[:space:]]*\(.*\)[[:space:]][[:space:]]*([^()]*)$/\1\t\2/p' |
     sed 's/[[:space:]]*$//' | sort -u
@@ -228,6 +238,20 @@ mas_removals() { # declared and installed "id<TAB>name"
   # NR == FNR, also keeps the installed file out of the declaration branch.
   [ -s "$1" ] || return 0
   awk -F '\t' 'FILENAME == ARGV[1] { kept[$1] = 1; next } !($1 in kept)' "$1" "$2"
+}
+
+# Declared App Store ids from the generated expectations, for doctor. The
+# Brewfile helper below answers for a closure; doctor compares the machine
+# with what Home Manager wrote.
+declared_mas_apps() { jq -r '.homebrew.masApps // {} | to_entries[] | "\(.value)\t\(.key)"' "$1" | sort -u; }
+
+# Declared but not installed, as "name (id)" for the doctor detail: the
+# mirror of mas_removals. Installed is passed first to awk so its ids are
+# known before the declaration is checked.
+mas_missing() { # declared and installed "id<TAB>name"
+  local declared=$1 installed=$2
+  awk -F '\t' 'FILENAME == ARGV[1] { have[$1] = 1; next } !($1 in have) { print $2 " (" $1 ")" }' \
+    "$installed" "$declared"
 }
 
 # Declared App Store ids from the activation Brewfile, in the same
@@ -262,6 +286,15 @@ activation_mas() { # brew bundle line
   return 0
 }
 
+# The brew bundle line a closure's activate script runs; its PATH names the
+# mas that script itself would use. One reader, so cleanup_sets and doctor
+# cannot disagree about the line shape.
+activation_bundle_line() { # system store path
+  local activate=$1/activate
+  [ -f "$activate" ] || return 0
+  grep -m1 'brew bundle --file=' "$activate" 2>/dev/null || true
+}
+
 # The Homebrew removal set belongs to a system closure: its activate script
 # embeds the Brewfile and cleanup flags ([#34]). Prints tab records:
 #   mode<TAB>none|cleanup|zap|unknown
@@ -277,7 +310,7 @@ cleanup_sets() { # system store path
     printf 'mode\tunknown\nreason\tno activate script at %s\n' "$activate"
     return 0
   fi
-  line=$(grep -m1 'brew bundle --file=' "$activate" 2>/dev/null) || true
+  line=$(activation_bundle_line "$closure")
   if [ -z "$line" ]; then
     # An activation script that runs brew bundle some other way is not one
     # this helper can read; the Homebrew echo line ends in "bundle..." and
@@ -490,6 +523,21 @@ previous_system_generation() {
   done
   [ -n "$best_target" ] || return 0
   printf '%s\t%s' "$best" "$best_target"
+}
+
+# Doctor's mas: the running generation pins one for activation only, so it
+# comes from the bundle line in that generation's activate script; MAC_MAS is
+# the fixture override and MAC_RUNNING_SYSTEM its stand-in for /run. A mas on
+# PATH would be a second owner the flake does not declare, so PATH is not
+# consulted.
+mas_command() {
+  local line system=${MAC_RUNNING_SYSTEM:-/run/current-system}
+  if [ -n "${MAC_MAS:-}" ]; then
+    printf '%s' "$MAC_MAS"
+    return 0
+  fi
+  line=$(activation_bundle_line "$system")
+  activation_mas "$line"
 }
 
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
