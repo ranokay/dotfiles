@@ -27,9 +27,10 @@ in
   # homebrew.casks does not declare, deletes its data, and uninstalls App
   # Store apps whose ids are not in homebrew.masApps. Flipped for
   # [#25](https://github.com/ranokay/dotfiles/issues/25) with all four
-  # preconditions met: `t3-code` was gone, `mac diff` showed no drift and no
-  # removals, `mac doctor` exited 0, and the zap audit on the pinned tap found
-  # no declared cask reaching a manual app's data (ADR 0007). Dropping a cask
-  # from homebrew.casks now zaps its data at the next `mac apply`.
+  # preconditions met: (1) `t3-code` was gone, (2) `mac diff` showed no drift
+  # and no removals, (3) `mac doctor` exited 0, and (4) the zap audit on the
+  # pinned tap found no declared cask reaching a manual app's data
+  # (ADR 0007). Dropping a cask from homebrew.casks now zaps its data at the
+  # next `mac apply`.
   homebrewZap = true;
 }

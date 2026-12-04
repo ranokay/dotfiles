@@ -24,7 +24,7 @@ explicit trust, so the CompressO cask is declared in
 `nix-homebrew.trust.casks`. Cask versions then move only when the weekly
 update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 
-`onActivation.cleanup` is `"zap"`. It was flipped for
+`onActivation.cleanup` is `"zap"` (`vars.homebrewZap`). It was flipped for
 [#25](https://github.com/ranokay/dotfiles/issues/25) after the inventory
 landed and the zap audit found nothing installed that cleanup would remove.
 `mac diff` lists installed casks the declaration does not contain as

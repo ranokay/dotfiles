@@ -24,8 +24,8 @@ built yet links the issue that lands it.
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in
 `mise-tasks/mac/`; Home Manager links those files to
 `~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
-repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read
-`~/.config/mac/expected.json`, which Home Manager writes from the evaluated
+repo copy wins inside `~/dotfiles`. `mac doctor`, `mac clean` and `mac diff`
+read `~/.config/mac/expected.json`, which Home Manager writes from the evaluated
 configuration; `doctor` also reads the root-owned status file declared by
 `vars.spotlightStatus` that activation writes.
 
@@ -49,7 +49,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
 | `scripts/` | `bump-mise.sh`, `bump-periphery.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations and the Spotlight status |
-| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, cask membership, mise activation, build budget, Spotlight status and volumes) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, cask membership, Homebrew cleanup, mise activation, build budget, Spotlight status and volumes) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules

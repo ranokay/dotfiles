@@ -16,22 +16,23 @@ trap 'rm -rf "$work"' EXIT
 next=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
 current=$(readlink /run/current-system 2>/dev/null || true)
 
-# The declared casks and App Store ids are the ones Home Manager writes to
-# expected.json, so this list and doctor's cannot drift apart. The installed
-# lists are what the next activation's cleanup would remove; with cleanup
-# "none" they are reporting only and do not change the exit code (ADR 0007).
+# The cleanup mode and the declared casks and App Store ids come from the
+# expectations Home Manager writes, so this list and doctor's cannot drift
+# apart. The installed lists are what the next activation's cleanup would
+# remove; with cleanup "none" they are reporting only and do not change the
+# exit code (ADR 0007).
+declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")
+cleanup=$(jq -r '.homebrew.cleanup // "none"' "$declared")
 casks="unknown (no $BREW)"
 casks_json=null
 app_store="unknown (no $BREW)"
 app_store_json=null
-cleanup=none
 if [ -x "$BREW" ]; then
-  declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")
-  cleanup=$(jq -r '.homebrew.cleanup // "none"' "$declared")
-  # Files, not process substitution: a failing brew must stop the task (2)
-  # instead of leaving an empty list that reads as "none".
+  # Files, not process substitution: a failing brew or jq must stop the task
+  # (2) instead of leaving an empty list that reads as "none".
+  declared_casks "$declared" >"$work/declared-casks"
   installed_casks >"$work/installed-casks"
-  removals=$(cask_removals "$declared" "$work/installed-casks" | sed '/^$/d')
+  removals=$(cask_removals "$work/declared-casks" "$work/installed-casks")
   casks=$(printf '%s\n' "$removals" | sed '/^$/d' | paste -sd ' ' -)
   casks=${casks:-none}
   casks_json=$(printf '%s' "$removals" | jq -R 'select(length > 0)' | jq -s .)
@@ -40,8 +41,9 @@ if [ -x "$BREW" ]; then
   if [ -z "$mas" ]; then
     app_store="unknown (no mas in the next activation)"
   elif "$mas" list >"$work/mas-list" 2>/dev/null; then
+    declared_mas_apps "$declared" >"$work/declared-mas"
     installed_mas_apps <"$work/mas-list" >"$work/installed-mas"
-    removals=$(mas_removals "$declared" "$work/installed-mas" | sed '/^$/d')
+    removals=$(mas_removals "$work/declared-mas" "$work/installed-mas")
     app_store=$(printf '%s\n' "$removals" | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
     app_store=${app_store:-none}
     app_store_json=$(printf '%s\n' "$removals" | jq -R -s '

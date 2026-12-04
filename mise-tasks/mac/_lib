@@ -192,14 +192,12 @@ installed_mas_apps() {
   sed -n 's/^[[:space:]]*\([0-9][0-9]*\)[[:space:]][[:space:]]*\(.*\)[[:space:]][[:space:]]*([^()]*)$/\1\t\2/p' | sort -u
 }
 
-# The removal sets `mac diff` reports. Installed state is a file so the
-# fixture test can drive both without Homebrew or `mas`.
-cask_removals() { comm -23 <(sort -u "$2") <(declared_casks "$1"); }
-mas_removals() { # expectations, installed "id<TAB>name"
-  awk -F '\t' -v keep="$(declared_mas_apps "$1" | cut -f1 | paste -sd "," -)" '
-    BEGIN { n = split(keep, ids, ","); for (i = 1; i <= n; i++) kept[ids[i]] = 1 }
-    !($1 in kept)
-  ' "$2"
+# The removal sets `mac diff` reports. Both take files the caller wrote, so a
+# failed brew, jq or mas stops the caller (2) instead of leaving an empty list
+# that reads as drift (1); the fixture drives them without Homebrew or mas.
+cask_removals() { comm -23 <(sort -u "$2") <(sort -u "$1"); }
+mas_removals() { # declared and installed "id<TAB>name"
+  awk -F '\t' 'NR == FNR { kept[$1] = 1; next } !($1 in kept)' "$1" "$2"
 }
 
 # nix-darwin puts mas on the activation PATH only. The generated activate
