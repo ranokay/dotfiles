@@ -2,8 +2,9 @@
 
 Everything here is outside Nix's reach, either because macOS guards it (TCC,
 accounts) or because it needs a human decision (licences, sign-ins).
-`mac doctor` checks the parts it can. The one exception is "Pinned and
-proprietary tools" below: those are Nix-owned, listed for provenance.
+`mac doctor` checks the parts it can. The exceptions are "Pinned and
+proprietary tools" and "Spotlight exclusions": those are Nix-owned, listed for
+provenance, and the Spotlight section also carries the TCC fallback.
 
 ## System
 
@@ -13,6 +14,12 @@ proprietary tools" below: those are Nix-owned, listed for provenance.
       daemons and any Homebrew background item.
 - [ ] Firewall on (declared), stealth mode on (declared).
 - [ ] iCloud signed in, Desktop & Documents sync **off**.
+
+`com.apple.keyboard.fnState` is read at login, so log out and back in after a
+change. `EnableStandardClickToShowDesktop` is read by WindowManager at login,
+or after `killall WindowManager`. nix-darwin's activation does not run
+`activateSettings -u`; nix-plist-manager runs it only for keyboard shortcuts,
+so this repo does not rely on it.
 
 ## Privacy and security
 
@@ -25,9 +32,9 @@ proprietary tools" below: those are Nix-owned, listed for provenance.
 
 Activation excludes `/nix` with `mdutil -i off` and `~/Developer` through
 Spotlight's privacy list, then records the result in
-`/var/db/mac/spotlight.json` for `mac doctor`. Activation never changes TCC
-itself ([AGENTS.md](../AGENTS.md) rule 5). If the privacy-list read or write is
-denied:
+`/var/db/mac/spotlight.json` for `mac doctor`. Activation never changes or
+weakens TCC itself ([AGENTS.md](../AGENTS.md) rule 5). If the privacy-list read
+or write is denied:
 
 - [ ] Either grant the terminal that runs `mac apply` Full Disk Access, then
       `mac apply` again;

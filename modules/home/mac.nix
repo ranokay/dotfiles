@@ -265,8 +265,10 @@ let
       installerAgeDays = 30;
     };
     # The store is immutable and huge, and the source tree is churn; indexing
-    # either buys Spotlight nothing. The activation step reads the same list.
+    # either buys Spotlight nothing. The activation step reads the same list
+    # and writes the measured result to the same status path.
     spotlight = vars.spotlightPaths;
+    inherit (vars) spotlightStatus;
   };
 
   taskDir = ../../mise-tasks/mac;

@@ -13,6 +13,9 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 json=${usage_json:-false}
+# check_spotlight reads these; spotlight_check assigns them.
+spotlight_state=warn
+spotlight_detail=
 work=$(mktemp -d)
 report="$work/report"
 trap 'rm -rf "$work"' EXIT
@@ -41,7 +44,8 @@ check_expected() {
     and (.casks | type == "array")
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
-    and (.spotlight | type == "array")
+    and (.spotlight | type == "array" and length > 0)
+    and (.spotlightStatus | type == "string")
     and (.path.allowed | type == "array")
     and (.path.nixDirs | type == "array")
     and (.path.nixPrefixes | type == "array")
@@ -448,12 +452,11 @@ check_startup() {
 # a user and cannot report a folder's privacy-list membership, and a sudo
 # prompt is exactly what this row must not need.
 check_spotlight() {
-  local verdict detail
-  IFS=$'\t' read -r verdict detail < <(spotlight_verdict)
-  if [ "$verdict" = ok ]; then
-    ok spotlight "$detail"
+  spotlight_check
+  if [ "$spotlight_state" = ok ]; then
+    ok spotlight "$spotlight_detail"
   else
-    warn spotlight "$detail"
+    warn spotlight "$spotlight_detail"
   fi
 }
 
@@ -471,24 +474,30 @@ check_generations() {
   fi
 }
 
+# MAC_ONLY names one check for the fixture tests; doctor runs every check by
+# default. `selected` strips the check_ prefix, so MAC_ONLY=spotlight selects
+# check_spotlight.
+only=${MAC_ONLY:-}
+selected() { [ -z "$only" ] || [ "$only" = "${1#check_}" ]; }
+
 check_expected
-check_path
-check_pathdirs
-check_bundles
-check_brew
-check_taps
-check_rc
-check_defaults
-check_firewall
-check_agents
-check_nix
-check_disk
-check_manual
-check_installers
-check_launchd
-check_startup
-check_spotlight
-check_generations
+if selected check_path; then check_path; fi
+if selected check_pathdirs; then check_pathdirs; fi
+if selected check_bundles; then check_bundles; fi
+if selected check_brew; then check_brew; fi
+if selected check_taps; then check_taps; fi
+if selected check_rc; then check_rc; fi
+if selected check_defaults; then check_defaults; fi
+if selected check_firewall; then check_firewall; fi
+if selected check_agents; then check_agents; fi
+if selected check_nix; then check_nix; fi
+if selected check_disk; then check_disk; fi
+if selected check_manual; then check_manual; fi
+if selected check_installers; then check_installers; fi
+if selected check_launchd; then check_launchd; fi
+if selected check_startup; then check_startup; fi
+if selected check_spotlight; then check_spotlight; fi
+if selected check_generations; then check_generations; fi
 
 if [ "$json" = true ]; then
   jq -s '.' "$report"

@@ -1,0 +1,60 @@
+# Spotlight exclusions are activation state, not preferences
+
+Status: Accepted
+
+## Context
+
+`mac doctor` expects Spotlight indexing off for `/nix` and `~/Developer`, and
+the row must be definite without `sudo`. `/nix` is a separate APFS volume
+(`df -h /nix` shows `/dev/disk4s7`); `~/Developer` is a folder on the data
+volume.
+
+`mdutil` sets indexing per volume: `man mdutil` describes `-i on|off` as
+setting "the indexing status for the provided volumes". It resolves a path to
+its containing volume, so `mdutil -i off ~/Developer` would turn indexing off
+for every user file on `/System/Volumes/Data`. A folder needs Spotlight's
+privacy list instead: the `Exclusions` array in
+`/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist`, which Apple's
+macOS 27 guide exposes as System Settings → Spotlight → Search Privacy.
+`mdutil -P` dumps this file (`man mdutil`), and published root scripts for the
+folder exclusion edit `Exclusions` and restart `mds`.
+Putting `.metadata_never_index` in a folder stopped working in recent macOS,
+and renaming the folder with a `.noindex` suffix would change its path.
+
+## Decision
+
+Activation turns indexing off for `/nix` with `mdutil -i off` and adds
+`~/Developer` to the privacy list with `PlistBuddy`, restarting `mds` only when
+that list changed. The step runs as root from
+`system.activationScripts.postActivation`, is idempotent, and never changes
+TCC. It records the measured state and the new system generation in a
+root-owned, world-readable `/var/db/mac/spotlight.json`.
+
+`mac doctor` reads that file, never `sudo`. It reports `ok` only when every
+expected path is `off` for the running generation; a missing or stale file, an
+`on` path, or a `failed` measurement is `warn`.
+
+[ADR 0012](0012-preferences.md)'s three-file rule owns preference keys. These
+exclusions are system state and have one owner:
+`modules/darwin/defaults/spotlight.nix` and its `spotlight.sh`.
+
+## Alternatives considered
+
+- **`.metadata_never_index` in the folder.** No longer works for folders on
+  recent macOS.
+- **`mdutil -i off ~/Developer`.** Resolves to the data volume and disables
+  indexing for all user files.
+- **`sudo -n mdutil` from doctor.** Needs a cached credential and reports
+  `unknown` without root, so the row stays indefinite.
+- **Doctor edits the plist itself.** The file is root-owned and TCC-sensitive;
+  doctor must not need `sudo`.
+- **A second root launchd job.** Activation already runs as root; a job adds a
+  surface for no gain.
+
+## Consequences
+
+Built: `spotlight.nix`, `spotlight.sh`, `/var/db/mac/spotlight.json`, the
+`spotlight` doctor row, `tests/spotlight.sh` and the flake check. If TCC
+denies the privacy-list read or write, activation records `failed` and doctor
+warns; `docs/manual.md` gives the two user remedies (grant the terminal Full
+Disk Access and re-apply, or add the folder by hand and re-apply).

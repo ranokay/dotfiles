@@ -33,3 +33,6 @@ Built: the three files, this record and rule 4 in `AGENTS.md`. Adding a
 preference starts by checking all three files. `modules/home/defaults.nix`
 has a file-header territory map; `system.nix` has an inline note; `plist.nix`
 relies on this record.
+
+Spotlight exclusions are system state, not preference keys;
+[ADR 0017](0017-spotlight-exclusions.md) owns them.

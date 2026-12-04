@@ -7,21 +7,24 @@
 # exclude: mdutil resolves a path to its containing volume, so using it on a
 # folder would turn indexing off for all of /System/Volumes/Data. Spotlight's
 # folder exclusion is the privacy list, the Exclusions array in the data
-# volume's VolumeConfiguration.plist (Apple's macOS 27 guide: System Settings >
-# Spotlight > Search Privacy). mds reads that list at startup, so restart it
-# only when the list changed. Full Disk Access is the user's decision: a TCC
-# denial is recorded as failed, never bypassed here.
+# volume's VolumeConfiguration.plist. `mdutil -P` dumps this file and the
+# Apple macOS 27 guide exposes the list as System Settings > Spotlight >
+# Search Privacy; published root scripts edit Exclusions and restart mds.
+# `plutil` reads the array without depending on PlistBuddy's display format.
+# mds reads the list at startup, so restart it only when the list changed.
+# Full Disk Access is the user's decision: a TCC denial is recorded as failed,
+# never bypassed here.
 set -euo pipefail
 
-if (($# < 2)); then
-  printf 'usage: %s <generation> <path>...\n' "$0" >&2
+if (($# < 3)); then
+  printf 'usage: %s <generation> <status> <path>...\n' "$0" >&2
   exit 2
 fi
 
 generation=$1
-shift
+status=$2
+shift 2
 jq=${JQ:?JQ must name a jq binary}
-status=/var/db/mac/spotlight.json
 plist=/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist
 pb=/usr/libexec/PlistBuddy
 records=$(mktemp)
@@ -31,6 +34,7 @@ trap 'rm -f "$records" "$tmp"' EXIT
 install -d -m 0755 -o root -g wheel /var/db/mac
 
 changed=false
+apply_error=
 
 is_volume() {
   local path=$1 mount
@@ -39,28 +43,34 @@ is_volume() {
 }
 
 apply_volume() {
-  local path=$1
-  if ! /usr/bin/mdutil -i off "$path" >/dev/null 2>&1; then
-    printf 'warning: mdutil -i off %s failed\n' "$path" >&2
+  local path=$1 out
+  if ! out=$(/usr/bin/mdutil -i off "$path" 2>&1); then
+    apply_error="mdutil -i off: ${out//$'\n'/ }"
+    return 1
   fi
 }
 
 apply_folder() {
   local path=$1 out
-  [ -f "$plist" ] || return
-  if ! "$pb" -c "Print :Exclusions" "$plist" >/dev/null 2>&1; then
+  if [ ! -f "$plist" ]; then
+    apply_error="no $plist"
+    return 1
+  fi
+  if ! out=$(/usr/bin/plutil -extract Exclusions json -o - "$plist" 2>&1); then
     if ! out=$("$pb" -c "Add :Exclusions array" "$plist" 2>&1); then
-      printf 'warning: cannot add Exclusions to %s: %s\n' "$plist" "$out" >&2
-      return
+      apply_error="cannot add Exclusions to $plist: ${out//$'\n'/ }"
+      return 1
     fi
   fi
-  if "$pb" -c "Print :Exclusions" "$plist" 2>/dev/null | grep -qxF "    $path"; then
-    return
+  # shellcheck disable=SC2016 # jq variables, not shell
+  if "$jq" -e --arg path "$path" 'index($path) != null' <<<"$out" >/dev/null 2>&1; then
+    return 0
   fi
   if out=$("$pb" -c "Add :Exclusions: string $path" "$plist" 2>&1); then
     changed=true
   else
-    printf 'warning: cannot add %s to %s: %s\n' "$path" "$plist" "$out" >&2
+    apply_error="cannot add $path to $plist: ${out//$'\n'/ }"
+    return 1
   fi
 }
 
@@ -84,9 +94,10 @@ measure_volume() {
 
 measure_folder() {
   local path=$1 out
-  if ! out=$("$pb" -c "Print :Exclusions" "$plist" 2>&1); then
+  # shellcheck disable=SC2016 # jq variables, not shell
+  if ! out=$(/usr/bin/plutil -extract Exclusions json -o - "$plist" 2>&1); then
     record "$path" failed "privacy list unreadable: ${out//$'\n'/ }"
-  elif grep -qxF "    $path" <<<"$out"; then
+  elif "$jq" -e --arg path "$path" 'index($path) != null' <<<"$out" >/dev/null 2>&1; then
     record "$path" off "Spotlight privacy list"
   else
     record "$path" on "not in the Spotlight privacy list"
@@ -94,11 +105,31 @@ measure_folder() {
 }
 
 paths=("$@")
+kinds=()
 for path in "${paths[@]}"; do
   if is_volume "$path"; then
-    apply_volume "$path"
+    kinds+=(volume)
   else
-    apply_folder "$path"
+    kinds+=(folder)
+  fi
+done
+
+failed_paths=()
+failed_errors=()
+for i in "${!paths[@]}"; do
+  path=${paths[$i]}
+  if [ "${kinds[$i]}" = volume ]; then
+    if ! apply_volume "$path"; then
+      failed_paths+=("$path")
+      failed_errors+=("$apply_error")
+      printf 'warning: %s: %s\n' "$path" "$apply_error" >&2
+    fi
+  else
+    if ! apply_folder "$path"; then
+      failed_paths+=("$path")
+      failed_errors+=("$apply_error")
+      printf 'warning: %s: %s\n' "$path" "$apply_error" >&2
+    fi
   fi
 done
 
@@ -107,8 +138,20 @@ if [ "$changed" = true ]; then
   sleep 2
 fi
 
-for path in "${paths[@]}"; do
-  if is_volume "$path"; then
+for i in "${!paths[@]}"; do
+  path=${paths[$i]}
+  failed=false
+  if [ ${#failed_paths[@]} -gt 0 ]; then
+    for j in "${!failed_paths[@]}"; do
+      if [ "${failed_paths[$j]}" = "$path" ]; then
+        record "$path" failed "${failed_errors[$j]}"
+        failed=true
+        break
+      fi
+    done
+  fi
+  [ "$failed" = true ] && continue
+  if [ "${kinds[$i]}" = volume ]; then
     measure_volume "$path"
   else
     measure_folder "$path"

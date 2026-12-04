@@ -10,7 +10,8 @@ export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 
 DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
-SPOTLIGHT_STATUS=${MAC_SPOTLIGHT_STATUS:-/var/db/mac/spotlight.json}
+# spotlight_check's outputs; doctor and the fixture test read them.
+export spotlight_state spotlight_detail
 
 SYSTEM_PROFILE=/nix/var/nix/profiles/system
 HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
@@ -115,40 +116,59 @@ spotlight_generation() {
   fi
 }
 
-# Print ok<TAB>detail or warn<TAB>detail; never unknown, because the file
-# either proves the measured state or doctor must warn.
-spotlight_verdict() {
-  local generation recorded path state detail findings=()
-  if [ ! -f "$SPOTLIGHT_STATUS" ]; then
-    printf 'warn\tno Spotlight status at %s; run mac apply\n' "$SPOTLIGHT_STATUS"
+# The status path is declared once in vars and carried in expected.json, so
+# activation and doctor agree; MAC_SPOTLIGHT_STATUS is the fixture override.
+spotlight_status() {
+  if [ -n "${MAC_SPOTLIGHT_STATUS:-}" ]; then
+    printf '%s' "$MAC_SPOTLIGHT_STATUS"
+  else
+    expected '.spotlightStatus'
+  fi
+}
+
+# Set spotlight_state to ok or warn and spotlight_detail to the explanation;
+# never unknown, because the file either proves the measured state or doctor
+# must warn. Doctor and the fixture read the exported variables.
+spotlight_check() {
+  local status generation recorded path state detail findings=()
+  spotlight_state=warn
+  spotlight_detail=
+  status=$(spotlight_status)
+  if ! jq -e '.spotlight | length > 0' "$EXPECTED" >/dev/null 2>&1; then
+    spotlight_detail="no Spotlight paths in $EXPECTED; run mac apply"
     return 0
   fi
-  if ! jq -e '.version == 1 and (.paths | type == "object")' "$SPOTLIGHT_STATUS" >/dev/null 2>&1; then
-    printf 'warn\tSpotlight status at %s is unreadable; run mac apply\n' "$SPOTLIGHT_STATUS"
+  if [ ! -f "$status" ]; then
+    spotlight_detail="no Spotlight status at $status; run mac apply"
+    return 0
+  fi
+  if ! jq -e '.version == 1 and (.paths | type == "object")' "$status" >/dev/null 2>&1; then
+    spotlight_detail="Spotlight status at $status is unreadable; run mac apply"
     return 0
   fi
   generation=$(spotlight_generation)
   if [ -z "$generation" ]; then
-    printf 'warn\tcannot read the running system generation; run mac apply\n'
+    spotlight_detail="cannot read the running system generation; run mac apply"
     return 0
   fi
-  recorded=$(jq -r '.generation // empty' "$SPOTLIGHT_STATUS" 2>/dev/null || true)
+  recorded=$(jq -r '.generation // empty' "$status" 2>/dev/null || true)
   if [ "$recorded" != "$generation" ]; then
-    printf 'warn\tSpotlight status is from %s, not the running %s; run mac apply\n' "${recorded:-unknown}" "$generation"
+    spotlight_detail="Spotlight status is from ${recorded:-unknown}, not the running $generation; run mac apply"
     return 0
   fi
   while IFS= read -r path; do
     [ -n "$path" ] || continue
-    state=$(jq -r --arg path "$path" '.paths[$path].state // empty' "$SPOTLIGHT_STATUS" 2>/dev/null || true)
-    detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$SPOTLIGHT_STATUS" 2>/dev/null || true)
+    state=$(jq -r --arg path "$path" '.paths[$path].state // empty' "$status" 2>/dev/null || true)
+    detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$status" 2>/dev/null || true)
     if [ "$state" != off ]; then
       findings+=("$path=${state:-missing}${detail:+ ($detail)}")
     fi
   done < <(jq -r '.spotlight[]' "$EXPECTED")
   if [ ${#findings[@]} -gt 0 ]; then
-    printf 'warn\t%s; run mac apply\n' "$(printf '%s\n' "${findings[@]}" | paste -sd ';' -)"
+    spotlight_detail="$(printf '%s\n' "${findings[@]}" | paste -sd ';' -); run mac apply"
   else
-    printf 'ok\tindexing off for %s (recorded at %s)\n' "$(jq -r '.spotlight | join(", ")' "$EXPECTED")" "$generation"
+    spotlight_state=ok
+    spotlight_detail="indexing off for $(jq -r '.spotlight | join(", ")' "$EXPECTED") (recorded at $generation)"
   fi
   return 0
 }

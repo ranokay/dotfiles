@@ -19,6 +19,7 @@ in
     "/nix"
     "${home}/Developer"
   ];
+  spotlightStatus = "/var/db/mac/spotlight.json";
 
   # Homebrew cleanup. `zap` uninstalls every cask that homebrew.casks does
   # not declare and deletes its data, so flip it only after the inventory in

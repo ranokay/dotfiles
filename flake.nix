@@ -140,8 +140,8 @@
         shellcheck =
           pkgs.runCommandLocal "check-shellcheck" { nativeBuildInputs = [ lintTools.shellcheck ]; }
             ''
-              shellcheck ${self}/scripts/*.sh ${self}/tests/*.sh \
-                ${self}/modules/darwin/defaults/spotlight.sh
+              shellcheck ${self}/scripts/*.sh ${self}/tests/*.sh
+              find ${self}/modules -name '*.sh' -print0 | xargs -0 shellcheck
               find ${self}/mise-tasks -type f -print0 | xargs -0 shellcheck
               touch $out
             '';
