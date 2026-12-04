@@ -79,11 +79,17 @@ fi
 
 # More paths than the heading promises is the other direction of the mismatch.
 cat >"$work/overcount" <<'EOF'
-these 1 derivation will be built:
+these 2 derivations will be built:
   /nix/store/00000000000000000000000000000000-etc.drv
   /nix/store/11111111111111111111111111111111-hm_..zshrc.drv
+  /nix/store/22222222222222222222222222222222-activation-ranokay.drv
 EOF
 expect_status overcount 2
+if ! grep -q 'heading says 2 derivations, parsed 3 paths' "$work/overcount.err"; then
+  echo "build-budget fixture: more paths than the heading promises was not a count mismatch" >&2
+  cat "$work/overcount.err" >&2
+  exit 1
+fi
 
 # A derivation under a recognized non-build heading is the format change.
 cat >"$work/stray-drv" <<'EOF'
