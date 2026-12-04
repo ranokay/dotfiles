@@ -74,7 +74,11 @@ case "$published" in
     exit 2
     ;;
 esac
-if [[ -z "$published" || "$actual" != "$published" ]]; then
+if [[ -z "$published" ]]; then
+  printf 'bump-periphery: release has no published digest for %s\n' "$asset" >&2
+  exit 2
+fi
+if [[ "$actual" != "$published" ]]; then
   printf 'bump-periphery: checksum mismatch for %s (published: %s, downloaded: %s)\n' \
     "$asset" "${published:-missing}" "$actual" >&2
   exit 2
@@ -86,6 +90,6 @@ sed -i '' -E "s|^([[:space:]]*version = )\"[^\"]*\";$|\1\"$version\";|" "$file"
 sed -i '' -E "s|^([[:space:]]*hash = )\"sha256-[^\"]*\";$|\1\"$hash\";|" "$file"
 
 out=$(nix build --no-link --print-out-paths "$root#periphery-cli")
-restore=
 printf 'bump-periphery: %s -> %s\n' "$old" "$version"
 "$out/bin/periphery" version
+restore=

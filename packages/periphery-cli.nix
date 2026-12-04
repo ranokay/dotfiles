@@ -22,12 +22,12 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   };
 
   # The archive is two signed binaries and their documentation; unpacking and
-  # copying it is the build. dontFixup keeps the Developer ID signature intact.
+  # copying it is the build. Stripping would break the Developer ID signature.
   nativeBuildInputs = [ unzip ];
   # The zip holds its files at the top level, with no enclosing directory.
   sourceRoot = ".";
   dontBuild = true;
-  dontFixup = true;
+  dontStrip = true;
 
   installPhase = ''
     runHook preInstall
