@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # The Homebrew doctor rows. Every declared App Store id must be in `mas list`,
-# and the Taps link must point at the store path the activated generation's
-# setup script writes. The fixtures drive the doctor task through
-# MAC_FIXTURE_ONLY, so neither Homebrew nor an App Store sign-in is needed.
+# and the Taps link must point at the store path the expectations' setup
+# script writes. The fixtures start from the generated expected.json and drive
+# the doctor task through MAC_FIXTURE_ONLY, so neither Homebrew nor an App
+# Store sign-in is needed.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
+: "${MAC_GENERATED_EXPECTED:?set MAC_GENERATED_EXPECTED to the generated expected.json}"
 export MAC_EXPECTED="$scratch/expected.json"
 export MAC_HOMEBREW_TAPS="$scratch/taps"
 
@@ -17,34 +19,24 @@ fail() {
   exit 1
 }
 
+# The Nix side must name the script activation runs; a rename or an empty
+# field there would otherwise only surface on the real machine.
+jq -e '.homebrew.setupScript | test("^/nix/store/[a-z0-9]+-setup-homebrew$")' \
+  "$MAC_GENERATED_EXPECTED" >/dev/null ||
+  fail "generated expectations" "homebrew.setupScript is not a setup-homebrew store path: $(jq -r '.homebrew.setupScript // "missing"' "$MAC_GENERATED_EXPECTED")"
+
 taps_env="$scratch/taps-env"
 old_env="$scratch/old-taps-env"
-setup="$scratch/setup-homebrew"
+script="$scratch/setup-homebrew"
 mkdir -p "$taps_env" "$old_env"
 
 write_expected() { # setup script path masApps JSON
-  jq -n --arg setup "$1" --argjson masApps "$2" '{
-    version: 1,
-    defaults: [],
-    casks: [],
-    launchd: [],
-    manualBinaries: [],
-    spotlight: [],
-    spotlightStatus: "",
-    path: {allowed: [], nixDirs: [], nixPrefixes: []},
-    budgets: {
-      zshStartupMs: 1,
-      maxGenerations: 1,
-      keepGenerations: 1,
-      generationAgeDays: 1,
-      installerAgeDays: 1
-    },
-    nix: {determinateVersion: "0.0.0"},
-    homebrew: {cleanup: "zap", masApps: $masApps, setup: $setup}
-  }' >"$MAC_EXPECTED"
+  jq --arg setup "$1" --argjson masApps "$2" \
+    '.homebrew.setupScript = $setup | .homebrew.masApps = $masApps' \
+    "$MAC_GENERATED_EXPECTED" >"$MAC_EXPECTED"
 }
 
-write_setup() { # file target
+write_script() { # file target
   if [ -n "$2" ]; then
     # The literal $HOMEBREW_LIBRARY is what the real setup script contains.
     # shellcheck disable=SC2016
@@ -86,12 +78,13 @@ doctor_row() { # name check want pattern
 
 # --- mas ---
 
-write_expected "$setup" '{"One": 1111111111, "Two Beta": 2222222222}'
+write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
 export MAC_MAS="$mas"
 
 # The display names differ from the declaration on purpose: the id is the
-# identity, so a renamed app is still installed.
-printf ' 1111111111  One Renamed  (9.9)\n 2222222222  Two Beta     (2.0)\n' >"$scratch/mas-all"
+# identity, so a renamed app is still installed. The third id is undeclared
+# and must not be reported: removals stay `mac diff`'s job.
+printf ' 1111111111  One Renamed  (9.9)\n 2222222222  Two Beta     (2.0)\n 3333333333  Undeclared   (1.0)\n' >"$scratch/mas-all"
 export MAC_MAS_LIST="$scratch/mas-all"
 doctor_row "all apps installed" mas ok "all 2 declared App Store apps are installed"
 
@@ -106,33 +99,41 @@ export MAC_MAS="$scratch/no-such-mas"
 doctor_row "mas missing" mas unknown "not executable"
 
 export MAC_MAS="$mas"
-write_expected "$setup" '{}'
+write_expected "$script" '{}'
 doctor_row "no declarations" mas ok "no App Store apps are declared"
-write_expected "$setup" '{"One": 1111111111, "Two Beta": 2222222222}'
+export MAC_MAS="$scratch/no-such-mas"
+doctor_row "no declarations, no mas" mas unknown "not executable"
+export MAC_MAS="$mas"
+write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
 
 # --- taps ---
 
-write_setup "$setup" "$taps_env"
+write_script "$script" "$taps_env"
 ln -s "$taps_env" "$MAC_HOMEBREW_TAPS"
-doctor_row "expected target" taps ok "the activated generation writes the same"
+doctor_row "expected target" taps ok "matching homebrew.setupScript"
 
 rm "$MAC_HOMEBREW_TAPS"
 ln -s "$old_env" "$MAC_HOMEBREW_TAPS"
-doctor_row "stale target" taps warn "the activated generation writes $taps_env"
+doctor_row "stale target" taps warn "homebrew.setupScript writes $taps_env"
 
 rm "$MAC_HOMEBREW_TAPS"
 ln -s "$taps_env" "$MAC_HOMEBREW_TAPS"
-write_setup "$setup" ""
-doctor_row "setup without a Taps line" taps unknown "writes no Taps target"
+write_script "$script" ""
+doctor_row "script without a Taps line" taps unknown "writes no Taps target"
 
-jq '.homebrew.setup = "/nonexistent/setup-homebrew"' "$MAC_EXPECTED" >"$scratch/next.json"
+write_script "$script" "$taps_env"
+chmod 000 "$script"
+doctor_row "unreadable script" taps unknown "is unreadable"
+chmod 644 "$script"
+
+jq '.homebrew.setupScript = "/nonexistent/setup-homebrew"' "$MAC_EXPECTED" >"$scratch/next.json"
 mv "$scratch/next.json" "$MAC_EXPECTED"
 doctor_row "setup script missing" taps unknown "is missing"
 
-jq '.homebrew.setup = ""' "$MAC_EXPECTED" >"$scratch/next.json"
+jq '.homebrew.setupScript = ""' "$MAC_EXPECTED" >"$scratch/next.json"
 mv "$scratch/next.json" "$MAC_EXPECTED"
-doctor_row "no setup in expectations" taps unknown "do not name the Homebrew setup script"
-write_expected "$setup" '{"One": 1111111111, "Two Beta": 2222222222}'
+doctor_row "no setup script in expectations" taps unknown "no homebrew.setupScript"
+write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
 
 rm "$MAC_HOMEBREW_TAPS"
 mkdir "$MAC_HOMEBREW_TAPS"

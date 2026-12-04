@@ -256,6 +256,7 @@
             }
             ''
               export HOME=$TMPDIR
+              export MAC_GENERATED_EXPECTED=${expected}
               bash ${self}/tests/doctor-homebrew.sh
               touch $out
             '';

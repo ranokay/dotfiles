@@ -61,8 +61,9 @@ for is `null`, never `[]`, and makes the task exit 2.
 ]
 ```
 
-`status` is one of `ok`, `warn`, `fail` or `unknown`. `unknown` means the check
-could not read the machine state without privileges; the detail says why.
+`status` is one of `ok`, `warn`, `fail` or `unknown`. `unknown` means the
+check could not determine the machine state — a missing tool or directory, an
+unreadable file, or a state that needs privileges; the detail says why.
 Doctor exits 1 when any status is not `ok`, and 2 when it cannot run at all
 (for example a missing `~/.config/mac/expected.json`).
 
@@ -72,6 +73,6 @@ The Homebrew rows split reading from removal, mirroring `mac diff`:
 cannot be found or `mas list` fails; installed apps the declaration does not
 name stay `mac diff`'s report. `taps` is `ok` when
 `/opt/homebrew/Library/Taps` links to the store path written by the setup
-script `homebrew.setup` names, `warn` when the link points at another path or
-the directory holds mutable checkouts, and `unknown` when the directory is
-absent or that script cannot be read or carries no Taps line.
+script `homebrew.setupScript` names, `warn` when the link points at another
+path or the directory holds mutable checkouts, and `unknown` when the
+directory is absent or that script cannot be read or carries no Taps line.

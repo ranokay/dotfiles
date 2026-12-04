@@ -39,7 +39,7 @@ check_expected() {
   if ! jq -e '
     (.defaults | type == "array")
     and (.casks | type == "array")
-    and (.homebrew.setup | type == "string")
+    and (.homebrew.setupScript | type == "string")
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
@@ -186,17 +186,9 @@ check_brew() {
 # Without mas the row cannot answer, and an unknown must never read as ok.
 check_mas() {
   local mas declared installed missing total
-  declared="$work/declared-mas"
-  installed="$work/installed-mas"
-  declared_mas_apps "$EXPECTED" >"$declared"
-  total=$(wc -l <"$declared" | tr -d ' ')
-  if [ "$total" -eq 0 ]; then
-    ok mas "no App Store apps are declared"
-    return 0
-  fi
   mas=$(mas_command)
   if [ -z "$mas" ]; then
-    unknown mas "mas is not on PATH or in the running system generation; run mac apply"
+    unknown mas "the running system generation has no mas; run mac apply"
     return 0
   fi
   if [ ! -x "$mas" ]; then
@@ -205,6 +197,14 @@ check_mas() {
   fi
   if ! "$mas" list >"$work/mas-list" 2>/dev/null; then
     unknown mas "mas list at $mas failed; not signed in?"
+    return 0
+  fi
+  declared="$work/declared-mas"
+  installed="$work/installed-mas"
+  declared_mas_apps "$EXPECTED" >"$declared"
+  total=$(wc -l <"$declared" | tr -d ' ')
+  if [ "$total" -eq 0 ]; then
+    ok mas "no App Store apps are declared"
     return 0
   fi
   installed_mas_apps <"$work/mas-list" >"$installed"
@@ -219,32 +219,36 @@ check_mas() {
 # nix-homebrew replaces the whole Taps directory with a store link and
 # refuses to activate over a real directory. Doctor reports the same
 # condition the apply preflight refuses, and compares the live link with the
-# one the activated generation's setup script writes, so a link left from an
-# older generation is visible before a switch.
+# target the expectations' setup script writes, so a link left from an older
+# generation is visible before a switch.
 check_taps() {
   local taps=${MAC_HOMEBREW_TAPS:-/opt/homebrew/Library/Taps}
-  local target setup want
+  local target script want
   case "$(taps_state "$taps")" in
     linked)
       target=$(readlink "$taps")
-      setup=$(expected '.homebrew.setup // empty')
-      if [ -z "$setup" ]; then
-        unknown taps "taps link to $target, but the expectations do not name the Homebrew setup script; run mac apply"
+      script=$(expected '.homebrew.setupScript // empty')
+      if [ -z "$script" ]; then
+        unknown taps "taps link to $target, but the expectations have no homebrew.setupScript; run mac apply"
         return 0
       fi
-      if [ ! -f "$setup" ]; then
-        unknown taps "taps link to $target, but the setup script at $setup is missing; run mac apply"
+      if [ ! -f "$script" ]; then
+        unknown taps "taps link to $target, but the setup script at $script is missing; run mac apply"
         return 0
       fi
-      want=$(taps_link_target "$setup")
+      if [ ! -r "$script" ]; then
+        unknown taps "taps link to $target, but the setup script at $script is unreadable; run mac apply"
+        return 0
+      fi
+      want=$(taps_link_target "$script")
       if [ -z "$want" ]; then
-        unknown taps "taps link to $target, but $setup writes no Taps target; run mac apply"
+        unknown taps "taps link to $target, but $script writes no Taps target; run mac apply"
         return 0
       fi
       if [ "$target" = "$want" ]; then
-        ok taps "taps link to $target, the activated generation writes the same"
+        ok taps "taps link to $target, matching homebrew.setupScript"
       else
-        warn taps "taps link to $target, the activated generation writes $want; run mac apply"
+        warn taps "taps link to $target, homebrew.setupScript writes $want; run mac apply"
       fi
       ;;
     mutable)

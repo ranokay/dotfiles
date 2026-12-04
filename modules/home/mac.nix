@@ -192,21 +192,20 @@ let
   # nix-homebrew keeps the taps-env store path inside the script activation
   # runs rather than in an option. The expectations carry that script's path
   # so doctor reads the Taps link target from the generation itself instead
-  # of re-deriving (and duplicating) nix-homebrew's derivation. Exactly one
-  # path must appear: an empty answer would let doctor call any link ok.
-  setupHomebrew =
+  # of re-deriving (and duplicating) nix-homebrew's derivation. The line must
+  # be exactly the script: an empty or embedded answer would let doctor call
+  # any link ok, so evaluation fails instead.
+  setupScript =
     let
       text = osConfig.system.activationScripts."setup-homebrew".text;
-      matches = builtins.filter (match: match != null) (
-        map (line: builtins.match ".*(/nix/store/[a-z0-9]+-setup-homebrew).*" line) (
-          lib.splitString "\n" text
-        )
+      found = builtins.filter (match: match != null) (
+        map (line: builtins.match "(/nix/store/[a-z0-9]+-setup-homebrew)" line) (lib.splitString "\n" text)
       );
     in
-    if builtins.length matches != 1 then
-      throw "mac: setup-homebrew.text holds ${toString (builtins.length matches)} nix-homebrew setup script paths, want one; extend modules/home/mac.nix"
+    if builtins.length found != 1 then
+      throw "mac: setup-homebrew.text names ${toString (builtins.length found)} setup scripts on a line of their own, want one; extend modules/home/mac.nix"
     else
-      builtins.head (builtins.head matches);
+      builtins.head (builtins.head found);
 
   # `mac doctor` compares the running Determinate Nix with the release CI
   # installs. Parse check.yml's pinned action comment instead of copying the
@@ -240,9 +239,9 @@ let
       inherit (osConfig.homebrew.onActivation) cleanup;
       # App Store ids by display name; `mac diff` compares them with `mas list`.
       inherit (osConfig.homebrew) masApps;
-      # The setup script the activated generation runs (see setupHomebrew
+      # The setup script the activated generation runs (see setupScript
       # above); doctor reads the pinned tap target out of it.
-      setup = setupHomebrew;
+      inherit setupScript;
     };
     firewall = {
       enable = osConfig.networking.applicationFirewall.enable;
