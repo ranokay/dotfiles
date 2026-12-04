@@ -2,7 +2,7 @@
 # The Spotlight doctor row reads the status activation wrote. These fixtures
 # drive both the helper and the doctor task itself: missing, stale, on, off,
 # failed, malformed, a path the status does not mention, the expected.json
-# status path, and an empty path list.
+# status path, an empty path list, and an empty status path.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -121,15 +121,15 @@ jq 'del(.paths["/nix"])' "$MAC_SPOTLIGHT_STATUS" >"$scratch/trimmed.json"
 mv "$scratch/trimmed.json" "$MAC_SPOTLIGHT_STATUS"
 expect "path missing from status" warn "/nix=missing"
 
+cp "$MAC_EXPECTED" "$scratch/full-expected.json"
 jq '.spotlight = []' "$MAC_EXPECTED" >"$scratch/empty.json"
 mv "$scratch/empty.json" "$MAC_EXPECTED"
 expect "no spotlight paths" warn "no Spotlight paths"
 
-jq '.spotlight = ["/nix", "/Users/fixture/Developer"] | .spotlightStatus = ""' \
-  "$MAC_EXPECTED" >"$scratch/no-status-path.json"
+cp "$scratch/full-expected.json" "$MAC_EXPECTED"
+jq '.spotlightStatus = ""' "$MAC_EXPECTED" >"$scratch/no-status-path.json"
 mv "$scratch/no-status-path.json" "$MAC_EXPECTED"
 unset MAC_SPOTLIGHT_STATUS
 expect "empty status path" warn "no Spotlight status path"
-export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
 
 printf 'ok spotlight\n'
