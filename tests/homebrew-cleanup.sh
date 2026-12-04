@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Fixture for the Homebrew removal lists `mac diff` prints: declared casks and
-# App Store ids come from expected.json, installed state from brew and mas.
+# Fixtures for the Homebrew removal check shared by diff, apply and rollback.
+# The cleanup mode and removal sets belong to a system closure's activate
+# script ([#34]); fake closures plus a canned brew and mas drive the policy
+# without Homebrew, sudo or activation.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 lib="$here/../mise-tasks/mac/_lib"
+task_dir="$here/../mise-tasks/mac"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -13,18 +16,204 @@ fail() {
   exit 1
 }
 
+mkdir -p "$work/brew" "$work/mas-ok" "$work/mas-fail"
+
+cat >"$work/brew/brew" <<'EOF'
+#!/usr/bin/env bash
+# Canned `brew bundle cleanup` dry run, picked by a marker in the Brewfile.
+# A failed mas list never reaches brew because cleanup_sets reads it first.
+file=
+for arg in "$@"; do
+  case $arg in --file=*) file=${arg#--file=} ;; esac
+done
+case $(sed -n 's/^# case: //p' "$file" | head -n 1) in
+  empty) exit 0 ;;
+  removals)
+    cask=$(sed -n 's/^cask "\(.*\)"$/\1/p' "$file" | head -n 1)
+    printf 'Would uninstall casks:\n%s\nWould untap:\nsome/tap\n' "$cask"
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  *)
+    printf 'Error: fake brew cannot read %s\n' "$file" >&2
+    exit 1
+    ;;
+esac
+EOF
+cat >"$work/mas-ok/mas" <<'EOF'
+#!/usr/bin/env bash
+case ${1:-} in
+  list) printf ' 1111111111  One        (1.0)\n 3333333333  Three Beta   (2.0)\n' ;;
+  *) exit 1 ;;
+esac
+EOF
+cat >"$work/mas-fail/mas" <<'EOF'
+#!/usr/bin/env bash
+printf 'mas: not signed in\n' >&2
+exit 1
+EOF
+chmod +x "$work/brew/brew" "$work/mas-ok/mas" "$work/mas-fail/mas"
+
+export MAC_BREW="$work/brew/brew"
+
+write_activate() { # closure, mas bin dir (empty for none), flags
+  local dir=$1 path_dir=$2 flags=$3 prefix=
+  [ -z "$path_dir" ] || prefix=$path_dir:
+  printf 'echo >&2 "Homebrew bundle..."\n' >"$dir/activate"
+  # The literal $PATH belongs in the generated activate line.
+  # shellcheck disable=SC2016
+  printf 'PATH="/opt/homebrew/bin:%s$PATH" sudo --preserve-env=PATH env brew bundle --file='"'"'%s/Brewfile'"'"' %s\n' \
+    "$prefix" "$dir" "$flags" >>"$dir/activate"
+}
+
+make_closure() { # name, Brewfile marker, mas bin dir, flags, cask, declare mas
+  local dir=$work/$1 cask=${5:-alpha} declare_mas=${6:-}
+  [ -z "$3" ] || declare_mas=true
+  mkdir -p "$dir"
+  {
+    printf '# case: %s\n' "$2"
+    printf 'cask "%s"\n' "$cask"
+    [ -z "$declare_mas" ] || printf 'mas "One", id: 1111111111\n'
+  } >"$dir/Brewfile"
+  write_activate "$dir" "$3" "${4:---no-upgrade --zap --force-cleanup}"
+}
+
+sets() { bash -c 'set -euo pipefail; . "$1"; cleanup_sets "$2"' _ "$lib" "$1"; }
+guard() { bash -c 'set -euo pipefail; . "$1"; cleanup_guard "$2" "$3"' _ "$lib" "$1" "$2"; }
+
+# A closure without a bundle line removes nothing; the guard skips.
+mkdir -p "$work/none"
+printf 'echo hello\n' >"$work/none/activate"
+out=$(sets "$work/none")
+[ "$out" = $'mode\tnone' ] || fail "a closure with no bundle line returned '$out'"
+guard "$work/none" false </dev/null >/dev/null ||
+  fail "the guard did not skip a closure with no cleanup"
+
+# Cleanup with empty sets proceeds.
+make_closure empty empty ""
+out=$(sets "$work/empty")
+[ "$out" = $'mode\tzap' ] || fail "an empty removal set returned '$out'"
+out=$(guard "$work/empty" false </dev/null) ||
+  fail "the guard rejected an empty removal set"
+case $out in
+  *"no casks or App Store apps to remove"*) ;;
+  *) fail "the guard did not report an empty set: $out" ;;
+esac
+
+# A closure with cleanup flags but no removal flags skips the check too.
+make_closure plain removals "" "--no-upgrade"
+out=$(sets "$work/plain")
+[ "$out" = $'mode\tnone' ] || fail "cleanup none returned '$out'"
+
+# Non-empty sets: casks come from brew, App Store rows from mas list and the
+# Brewfile, never from the dry run's (possibly missing) section.
+make_closure removals removals "$work/mas-ok"
+out=$(sets "$work/removals")
+want=$'mode\tzap\ncask\talpha\nmas\t3333333333\tThree Beta'
+[ "$out" = "$want" ] || fail "removal records are '$out', want '$want'"
+
+status=0
+out=$(guard "$work/removals" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "a non-empty set without a TTY exited $status, want 1"
+case $out in
+  *"casks to zap:"*alpha*) ;;
+  *) fail "the guard did not name the cask: $out" ;;
+esac
+case $out in
+  *"Three Beta (3333333333)"*) ;;
+  *) fail "the guard did not name the App Store app: $out" ;;
+esac
+
+status=0
+out=$(guard "$work/removals" true </dev/null 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "--allow-cleanup exited $status, want 0: $out"
+case $out in
+  *"Three Beta (3333333333)"*) ;;
+  *) fail "--allow-cleanup did not list the removals: $out" ;;
+esac
+
+# Cleanup "uninstall" still names casks to remove, not to zap.
+make_closure remove removals "$work/mas-ok" "--no-upgrade --force-cleanup"
+status=0
+out=$(guard "$work/remove" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "cleanup without zap exited $status, want 1"
+case $out in
+  *"casks to remove:"*) ;;
+  *) fail "cleanup without zap was labelled zap: $out" ;;
+esac
+case $out in
+  *"casks to zap:"*) fail "cleanup without zap said zap: $out" ;;
+esac
+
+# A dry run that fails without a removal section is unknown (2), never empty.
+make_closure broken error ""
+out=$(sets "$work/broken")
+case $out in
+  *$'mode\tunknown'*"brew bundle cleanup failed"*) ;;
+  *) fail "a failing brew returned '$out'" ;;
+esac
+status=0
+guard "$work/broken" false </dev/null >/dev/null 2>&1 || status=$?
+[ "$status" -eq 2 ] || fail "an unknown set exited $status, want 2"
+status=0
+guard "$work/broken" true </dev/null >/dev/null 2>&1 || status=$?
+[ "$status" -eq 0 ] || fail "an unknown set with --allow-cleanup exited $status, want 0"
+
+# A missing mas in the closure is unknown even when the Brewfile declares one.
+make_closure no-mas removals "" "" alpha true
+out=$(sets "$work/no-mas")
+case $out in
+  *$'mode\tunknown'*"no mas in the target closure"*) ;;
+  *) fail "a closure without mas returned '$out'" ;;
+esac
+
+# A brew bundle line the helper cannot parse is unknown, never "no cleanup".
+mkdir -p "$work/unrecognised"
+printf 'brew bundle --no-upgrade\n' >"$work/unrecognised/activate"
+out=$(sets "$work/unrecognised")
+case $out in
+  *$'mode\tunknown'*"unrecognised brew bundle line"*) ;;
+  *) fail "an unrecognised activate script returned '$out'" ;;
+esac
+status=0
+guard "$work/unrecognised" false </dev/null >/dev/null 2>&1 || status=$?
+[ "$status" -eq 2 ] || fail "an unrecognised activate script exited $status, want 2"
+
+# A failing mas list is unknown even though the dry run would list a cask:
+# the App Store set cannot be read, so the cask set must not stand alone.
+make_closure mas-fail removals "$work/mas-fail"
+out=$(sets "$work/mas-fail")
+case $out in
+  *$'mode\tunknown'*"mas list failed"*) ;;
+  *) fail "a failing mas list returned '$out'" ;;
+esac
+status=0
+out=$(guard "$work/mas-fail" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "a failing mas list exited $status, want 2"
+case $out in
+  *"mas list failed"*) ;;
+  *) fail "the guard did not name the mas failure: $out" ;;
+esac
+case $out in
+  *"no casks or App Store apps to remove"*) fail "a failed mas read was treated as empty: $out" ;;
+esac
+
+# Declared-cask reading still backs doctor.
 cat >"$work/expected.json" <<'EOF'
 {
   "casks": ["alpha", "beta"],
   "homebrew": { "cleanup": "zap", "masApps": { "One": 1111111111, "Two": 2222222222 } }
 }
 EOF
+removed=$(bash -c 'set -euo pipefail; . "$1"; declared_casks "$2"' _ "$lib" "$work/expected.json")
+[ "$removed" = $'alpha\nbeta' ] || fail "declared_casks returned '$removed'"
 
-printf 'beta\nalpha\ngamma\n' >"$work/installed-casks"
-bash -c 'set -euo pipefail; . "$1"; declared_casks "$2"' _ "$lib" "$work/expected.json" >"$work/declared-casks"
-removed=$(bash -c 'set -euo pipefail; . "$1"; cask_removals "$2" "$3"' _ "$lib" "$work/declared-casks" "$work/installed-casks")
-[ "$removed" = gamma ] || fail "cask_removals returned '$removed', want gamma"
+printf 'not json\n' >"$work/bad.json"
+if bash -c 'set -euo pipefail; . "$1"; declared_casks "$2"' _ "$lib" "$work/bad.json" >/dev/null 2>&1; then
+  fail "declared_casks accepted a malformed expectations file"
+fi
 
+# mas list parsing and the Brewfile declaration feed the App Store set.
 cat >"$work/mas-list" <<'EOF'
  1111111111  One        (1.0)
  3333333333  Three Beta   (2.0)
@@ -33,23 +222,95 @@ bash -c '. "$1"; installed_mas_apps' _ "$lib" <"$work/mas-list" >"$work/installe
 grep -qx $'3333333333\tThree Beta' "$work/installed-mas" ||
   fail "installed_mas_apps did not keep the id and name: $(cat "$work/installed-mas")"
 
-bash -c 'set -euo pipefail; . "$1"; declared_mas_apps "$2"' _ "$lib" "$work/expected.json" >"$work/declared-mas"
+cat >"$work/mas-Brewfile" <<'EOF'
+mas "Three Beta", id: 3333333333
+EOF
+bash -c 'set -euo pipefail; . "$1"; brewfile_mas_apps "$2"' _ "$lib" "$work/mas-Brewfile" >"$work/declared-mas"
+grep -qx $'3333333333\tThree Beta' "$work/declared-mas" ||
+  fail "brewfile_mas_apps returned '$(cat "$work/declared-mas")'"
 removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "$work/declared-mas" "$work/installed-mas")
-[ "$(printf '%s' "$removed" | cut -f1)" = 3333333333 ] ||
-  fail "mas_removals returned '$removed', want only id 3333333333"
+[ "$removed" = $'1111111111\tOne' ] ||
+  fail "mas_removals returned '$removed', want only 1111111111\tOne"
 
-# Homebrew skips App Store cleanup when the Brewfile declares no `mas` entry,
-# so an empty declaration removes nothing.
-: >"$work/declared-mas-empty"
-removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "$work/declared-mas-empty" "$work/installed-mas")
-[ -z "$removed" ] ||
-  fail "mas_removals with an empty declaration returned '$removed', want none"
+# Rollback reads the generation below the profile's current one, never the
+# current generation or the working tree's expected.json.
+mkdir -p "$work/profile"
+make_closure gen-one removals "" "--no-upgrade --zap --force-cleanup" gen-one
+make_closure gen-two removals "" "--no-upgrade --zap --force-cleanup" gen-two
+ln -s "$work/gen-one" "$work/profile/system-1-link"
+ln -s "$work/gen-two" "$work/profile/system-2-link"
+ln -s system-2-link "$work/profile/system"
+printf '{"casks":["expected-only"]}\n' >"$work/expected.json"
+cat >"$work/rebuild" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >"$work/rebuild-args"
+EOF
+chmod +x "$work/rebuild"
 
-# A malformed expectations file must fail the declaration read, so `mac diff`
-# exits 2 (error) instead of reporting every installed item as drift.
-printf 'not json\n' >"$work/bad.json"
-if bash -c 'set -euo pipefail; . "$1"; declared_casks "$2"' _ "$lib" "$work/bad.json" >/dev/null 2>&1; then
-  fail "declared_casks accepted a malformed expectations file"
+status=0
+out=$(MAC_SYSTEM_PROFILE="$work/profile/system" MAC_EXPECTED="$work/expected.json" \
+  MAC_REBUILD="$work/rebuild" MAC_DOTFILES="$here/.." usage_allow_cleanup=true \
+  bash "$task_dir/rollback" 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "rollback exited $status: $out"
+case $out in
+  *"rollback target: generation 1 ->"*) ;;
+  *) fail "rollback did not name generation 1: $out" ;;
+esac
+printf '%s\n' "$out" | grep -qx '  gen-one' ||
+  fail "rollback did not read the target Brewfile: $out"
+if printf '%s\n' "$out" | grep -qx '  gen-two'; then
+  fail "rollback read the current generation's Brewfile: $out"
 fi
+if printf '%s\n' "$out" | grep -qx '  expected-only'; then
+  fail "rollback read the working tree's expected.json: $out"
+fi
+[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+  fail "rollback called the rebuild stub with '$(cat "$work/rebuild-args")'"
+
+# No generation below the current one is an error (2) before any rebuild.
+mkdir -p "$work/profile-one"
+make_closure only-one removals "" "--no-upgrade --zap --force-cleanup" only-one
+ln -s "$work/only-one" "$work/profile-one/system-1-link"
+ln -s system-1-link "$work/profile-one/system"
+cat >"$work/rebuild-marker" <<EOF
+#!/usr/bin/env bash
+: >"$work/rebuild-called"
+EOF
+chmod +x "$work/rebuild-marker"
+rm -f "$work/rebuild-called"
+status=0
+out=$(MAC_SYSTEM_PROFILE="$work/profile-one/system" MAC_EXPECTED="$work/expected.json" \
+  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$here/.." usage_allow_cleanup=true \
+  bash "$task_dir/rollback" 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "rollback without a previous generation exited $status, want 2: $out"
+[ ! -e "$work/rebuild-called" ] || fail "rollback called rebuild without a previous generation"
+case $out in
+  *"no previous system generation"*) ;;
+  *) fail "rollback did not name the missing generation: $out" ;;
+esac
+
+# A dangling previous generation is still rollback's literal target, so it is
+# named and its missing closure refuses with 2 instead of inspecting an older
+# generation that rollback will not run.
+mkdir -p "$work/profile-dangling"
+ln -s "$work/gen-one" "$work/profile-dangling/system-1-link"
+ln -s "$work/store-gone" "$work/profile-dangling/system-2-link"
+ln -s "$work/gen-two" "$work/profile-dangling/system-3-link"
+ln -s system-3-link "$work/profile-dangling/system"
+rm -f "$work/rebuild-called"
+status=0
+out=$(MAC_SYSTEM_PROFILE="$work/profile-dangling/system" MAC_EXPECTED="$work/expected.json" \
+  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$here/.." usage_allow_cleanup=false \
+  bash "$task_dir/rollback" 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "a dangling rollback target exited $status, want 2: $out"
+[ ! -e "$work/rebuild-called" ] || fail "rollback ran rebuild against a missing closure"
+case $out in
+  *"rollback target: generation 2 ->"*) ;;
+  *) fail "rollback did not name the dangling generation: $out" ;;
+esac
+case $out in
+  *"no activate script"*) ;;
+  *) fail "the dangling closure was not reported unknown: $out" ;;
+esac
 
 printf 'ok homebrew cleanup\n'

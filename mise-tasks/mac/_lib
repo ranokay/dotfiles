@@ -11,7 +11,9 @@ export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 
-SYSTEM_PROFILE=/nix/var/nix/profiles/system
+# MAC_SYSTEM_PROFILE is the fixture's profile root; rollback and clean read
+# the same profile the real tasks use so a fixture never touches /nix.
+SYSTEM_PROFILE=${MAC_SYSTEM_PROFILE:-/nix/var/nix/profiles/system}
 HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
 # Exported so shellcheck sees the absolute tools; tasks use them instead of
 # trusting sudo's PATH.
@@ -73,13 +75,30 @@ need_pinned_taps() {
 }
 
 # nix-darwin activation must run as root. Touch ID comes from
-# /etc/pam.d/sudo_local, so the sudo prompt is the approval step.
+# /etc/pam.d/sudo_local, so the sudo prompt is the approval step. MAC_REBUILD
+# is the fixture's stand-in so tests never run activation.
 rebuild() {
+  if [ -n "${MAC_REBUILD:-}" ]; then
+    "$MAC_REBUILD" "$@"
+    return
+  fi
   if [ -x /run/current-system/sw/bin/darwin-rebuild ]; then
     sudo /run/current-system/sw/bin/darwin-rebuild "$@"
   else
     sudo "$(command -v nix)" run "$DOTFILES#darwin-rebuild" -- "$@"
   fi
+}
+
+# The system closure diff and apply inspect, validated: a stray stdout line
+# must not become a path the cleanup guard reads.
+build_system_closure() {
+  local out status=0
+  out=$("$NIX" build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system") || status=$?
+  [ "$status" -eq 0 ] || die "nix build failed with exit $status"
+  out=$(printf '%s\n' "$out" | awk 'NF { n++; v=$0 } END { if (n == 1) print v; else exit 1 }') ||
+    die "nix build did not return a single system closure"
+  [ -d "$out" ] || die "nix build returned no closure at $out"
+  printf '%s' "$out"
 }
 
 # The one list of agent cache directories clean removes and doctor sizes.
@@ -178,25 +197,19 @@ spotlight_check() {
 }
 
 # Homebrew's launcher is on PATH but its bin directory is not (rule 2), and
-# nix-homebrew fixes the prefix, so tasks reach brew by absolute path. Both
-# the declared and installed cask lists come from here: one source for diff
-# and doctor.
-export BREW=/opt/homebrew/bin/brew
+# nix-homebrew fixes the prefix, so tasks reach brew by absolute path.
+# MAC_BREW is the fixture's stand-in so tests never touch the real prefix.
+export BREW=${MAC_BREW:-/opt/homebrew/bin/brew}
 declared_casks() { jq -r '.casks[]' "$1" | sort -u; }
 installed_casks() { "$BREW" list --cask | sort -u; }
 
-# Declared App Store apps by id, from the same generated expectations doctor
-# reads. `mas list` prints "id  name  (version)".
-declared_mas_apps() { jq -r '.homebrew.masApps // {} | to_entries[] | "\(.value)\t\(.key)"' "$1" | sort -u; }
+# `mas list` prints "id  name  (version)". Both helpers take files the caller
+# wrote, so a failed mas read stops the caller (2) instead of leaving an empty
+# list that reads as "nothing to remove".
 installed_mas_apps() {
   sed -n 's/^[[:space:]]*\([0-9][0-9]*\)[[:space:]][[:space:]]*\(.*\)[[:space:]][[:space:]]*([^()]*)$/\1\t\2/p' |
     sed 's/[[:space:]]*$//' | sort -u
 }
-
-# The removal sets `mac diff` reports. Both take files the caller wrote, so a
-# failed brew, jq or mas stops the caller (2) instead of leaving an empty list
-# that reads as drift (1); the fixture drives them without Homebrew or mas.
-cask_removals() { comm -23 <(sort -u "$2") <(sort -u "$1"); }
 mas_removals() { # declared and installed "id<TAB>name"
   # Homebrew skips the mac_app_store extension when the Brewfile declares no
   # mas entry, so an empty declaration removes nothing. FILENAME, not
@@ -205,16 +218,266 @@ mas_removals() { # declared and installed "id<TAB>name"
   awk -F '\t' 'FILENAME == ARGV[1] { kept[$1] = 1; next } !($1 in kept)' "$1" "$2"
 }
 
-# nix-darwin puts mas on the activation PATH only. The generated activate
-# script names the same store path, so diff uses the binary the next apply
-# will run instead of carrying a second copy.
-activation_mas() { # system store path
-  local dir
-  dir=$(grep -o '/nix/store/[a-z0-9]*-mas-[^/"]*/bin' "$1/activate" 2>/dev/null | head -n 1) || true
-  if [ -n "$dir" ] && [ -x "$dir/mas" ]; then
-    printf '%s/mas' "$dir"
-  fi
+# Declared App Store ids from the activation Brewfile, in the same
+# "id<TAB>name" shape. nix-darwin writes `mas "Name", id: 123`.
+brewfile_mas_apps() {
+  awk -F '"' '
+    /^[[:space:]]*mas "/ {
+      name = $2
+      id = $3
+      sub(/^,[[:space:]]*id:[[:space:]]*/, "", id)
+      sub(/[^0-9].*$/, "", id)
+      if (id != "") printf "%s\t%s\n", id, name
+    }' "$1" | sort -u
+}
+
+# nix-darwin puts mas on the activation PATH only. The bundle line names the
+# same path, so a closure, including an old generation, is read with the
+# binary its own script would run instead of a second copy.
+activation_mas() { # brew bundle line
+  local line=$1 path dir
+  local -a dirs
+  [ -n "$line" ] || return 0
+  path=$(printf '%s\n' "$line" | sed -n 's/.*PATH="\([^"]*\)".*/\1/p' | head -n 1)
+  [ -n "$path" ] || return 0
+  IFS=: read -ra dirs <<<"$path"
+  for dir in "${dirs[@]}"; do
+    if [ -x "$dir/mas" ]; then
+      printf '%s/mas' "$dir"
+      return 0
+    fi
+  done
   return 0
+}
+
+# The Homebrew removal set belongs to a system closure: its activate script
+# embeds the Brewfile and cleanup flags ([#34]). Prints tab records:
+#   mode<TAB>none|cleanup|zap|unknown
+#   cask<TAB>name
+#   mas<TAB>id<TAB>name
+#   reason<TAB>text                (only when mode is unknown)
+# Unknown is never empty: cleanup_guard refuses it unless the caller allows.
+cleanup_sets() { # system store path
+  local closure=$1 activate brewfile line mode work mas_bin declared mas_removed
+  local status out reason records cask_records mas_path=
+  activate=$closure/activate
+  if [ ! -f "$activate" ]; then
+    printf 'mode\tunknown\nreason\tno activate script at %s\n' "$activate"
+    return 0
+  fi
+  line=$(grep -m1 'brew bundle --file=' "$activate" 2>/dev/null) || true
+  if [ -z "$line" ]; then
+    # An activation script that runs brew bundle some other way is not one
+    # this helper can read; the Homebrew echo line ends in "bundle..." and
+    # must not match.
+    if grep -q 'brew bundle ' "$activate" 2>/dev/null; then
+      printf 'mode\tunknown\nreason\tunrecognised brew bundle line in %s\n' "$activate"
+    else
+      printf 'mode\tnone\n'
+    fi
+    return 0
+  fi
+  brewfile=$(printf '%s\n' "$line" | sed -n "s/.*--file='\([^']*\)'.*/\1/p" | head -n 1)
+  if [ -z "$brewfile" ] || [ ! -r "$brewfile" ]; then
+    printf 'mode\tunknown\nreason\tunrecognised Brewfile in %s\n' "$activate"
+    return 0
+  fi
+  mode=none
+  case " $line " in
+    *" --zap "*) mode=zap ;;
+    *" --force-cleanup "*) mode=cleanup ;;
+  esac
+  if [ "$mode" = none ]; then
+    printf 'mode\tnone\n'
+    return 0
+  fi
+  if [ ! -x "$BREW" ]; then
+    printf 'mode\tunknown\nreason\tno brew at %s\n' "$BREW"
+    return 0
+  fi
+
+  work=$(mktemp -d)
+  cask_records=
+  records=
+  # A Brewfile with mas entries is only readable if the closure's mas says
+  # which apps are installed. A failed `mas list` is unknown; a missing App
+  # Store section in the brew dry run must never stand in for an empty set.
+  declared=$(brewfile_mas_apps "$brewfile")
+  if [ -n "$declared" ]; then
+    mas_bin=$(activation_mas "$line")
+    if [ -z "$mas_bin" ]; then
+      rm -rf "$work"
+      printf 'mode\tunknown\nreason\tno mas in the target closure %s\n' "$closure"
+      return 0
+    fi
+    printf '%s\n' "$declared" >"$work/declared-mas"
+    if out=$("$mas_bin" list 2>"$work/mas-err"); then
+      printf '%s\n' "$out" | installed_mas_apps >"$work/installed-mas"
+      mas_removed=$(mas_removals "$work/declared-mas" "$work/installed-mas")
+      if [ -n "$mas_removed" ]; then
+        records=$(printf '%s\n' "$mas_removed" | awk -F '\t' 'NF >= 2 { printf "mas\t%s\t%s\n", $1, $2 }')
+      fi
+    else
+      status=$?
+      reason=$(head -n 1 "$work/mas-err" 2>/dev/null) || true
+      rm -rf "$work"
+      printf 'mode\tunknown\nreason\tmas list failed in %s (exit %s)%s\n' \
+        "$closure" "$status" "${reason:+: $reason}"
+      return 0
+    fi
+    mas_path=$(dirname "$mas_bin"):
+  fi
+
+  if out=$(PATH="$mas_path$PATH" HOMEBREW_NO_AUTO_UPDATE=1 "$BREW" bundle cleanup \
+    --file="$brewfile" 2>"$work/brew-err"); then
+    status=0
+  else
+    status=$?
+  fi
+  if [ "$status" -eq 0 ]; then
+    cask_records=
+  elif [ "$status" -eq 1 ] && printf '%s\n' "$out" | grep -q '^Would '; then
+    cask_records=$(printf '%s\n' "$out" | awk '
+      /^Would uninstall casks:/ { section = 1; next }
+      /^Would / { section = 0; next }
+      /^Run `brew bundle cleanup/ { section = 0; next }
+      section && NF { printf "cask\t%s\n", $0 }')
+  else
+    reason=$(head -n 1 "$work/brew-err" 2>/dev/null) || true
+    rm -rf "$work"
+    printf 'mode\tunknown\nreason\tbrew bundle cleanup failed in %s (exit %s)%s\n' \
+      "$closure" "$status" "${reason:+: $reason}"
+    return 0
+  fi
+
+  rm -rf "$work"
+  printf 'mode\t%s\n' "$mode"
+  if [ -n "$cask_records" ]; then
+    printf '%s\n' "$cask_records"
+  fi
+  if [ -n "$records" ]; then
+    printf '%s\n' "$records"
+  fi
+}
+
+# The tab-record readers sit beside their producer so the field names are
+# written once.
+report_mode() { awk -F '\t' '$1 == "mode" { print $2; exit }'; }
+report_reason() { awk -F '\t' '$1 == "reason" { sub(/^[^\t]*\t/, ""); print; exit }'; }
+report_casks() { awk -F '\t' '$1 == "cask" { print $2 }'; }
+report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
+
+# Refuse an unknown set, list a non-empty one and confirm on a TTY before
+# apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
+# confirms; no cleanup, empty sets and --allow-cleanup return 0.
+cleanup_guard() { # system store path, allow (true|false)
+  local closure=$1 allow=${2:-false} report mode reason="" casks mas_names answer=
+  report=$(cleanup_sets "$closure")
+  mode=$(printf '%s\n' "$report" | report_mode)
+  if [ -z "$mode" ]; then
+    mode=unknown
+    reason="cleanup mode missing from the closure report"
+  fi
+  case $mode in
+    none) return 0 ;;
+    unknown)
+      if [ -z "$reason" ]; then
+        reason=$(printf '%s\n' "$report" | report_reason)
+      fi
+      if [ "$allow" = true ]; then
+        warning "cannot determine Homebrew removals for $closure: ${reason:-unknown}; continuing because --allow-cleanup was passed"
+        return 0
+      fi
+      die "cannot determine Homebrew removals for $closure: ${reason:-unknown}; pass --allow-cleanup to proceed"
+      ;;
+  esac
+
+  casks=$(printf '%s\n' "$report" | report_casks)
+  mas_names=$(printf '%s\n' "$report" | report_mas | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }')
+  if [ -z "$casks" ] && [ -z "$mas_names" ]; then
+    say "Homebrew cleanup in $closure: no casks or App Store apps to remove"
+    return 0
+  fi
+  if [ -n "$casks" ]; then
+    if [ "$mode" = zap ]; then
+      say "casks to zap:"
+    else
+      say "casks to remove:"
+    fi
+    printf '%s\n' "$casks" | sed 's/^/  /'
+  fi
+  if [ -n "$mas_names" ]; then
+    say "App Store apps to uninstall:"
+    printf '%s\n' "$mas_names" | sed 's/^/  /'
+  fi
+  if [ "$allow" = true ]; then
+    warning "continuing because --allow-cleanup was passed"
+    return 0
+  fi
+  # Both streams must be terminals: a run redirected to a log would otherwise
+  # prompt with the removal list hidden.
+  if [ ! -t 0 ] || [ ! -t 1 ]; then
+    warning "no TTY to show and confirm Homebrew cleanup; pass --allow-cleanup to proceed"
+    exit 1
+  fi
+  read -r -p "Proceed with Homebrew cleanup? [y/N] " answer || true
+  case $answer in
+    y | Y | yes | YES) return 0 ;;
+    *)
+      warning "Homebrew cleanup not confirmed"
+      exit 1
+      ;;
+  esac
+}
+
+# The store path a generation link names; a relative target resolves against
+# the profile directory. One level only: rollback and the guard must name the
+# literal generation `nix-env --rollback` will run.
+generation_target() {
+  local link=$1 target
+  target=$(readlink "$link") || return 0
+  case $target in
+    /*) ;;
+    *) target=$(dirname "$link")/$target ;;
+  esac
+  printf '%s' "$target"
+}
+
+# The generation `darwin-rebuild --rollback` will activate: `nix-env
+# --rollback` decrements the profile's current generation, so read that link
+# and take the highest existing generation below it ([#34]). Prints
+# number<TAB>closure, or nothing when there is no generation to go back to.
+previous_system_generation() {
+  local current link number n candidate best="" best_target=""
+  current=$(readlink "$SYSTEM_PROFILE" 2>/dev/null) || return 0
+  current=${current##*/}
+  case $current in
+    system-*-link)
+      number=${current#system-}
+      number=${number%-link}
+      ;;
+    *) return 0 ;;
+  esac
+  [[ $number =~ ^[0-9]+$ ]] || return 0
+  for link in "$SYSTEM_PROFILE"-*-link; do
+    [ -L "$link" ] || continue
+    n=${link##*/system-}
+    n=${n%-link}
+    [[ $n =~ ^[0-9]+$ ]] || continue
+    [ "$n" -lt "$number" ] || continue
+    # Keep the highest link below current even when its store path is gone:
+    # nix-env --rollback follows that literal generation, and cleanup_sets
+    # then reports the missing closure as unknown instead of inspecting a
+    # different generation and letting rollback run another one.
+    if [ -z "$best" ] || [ "$n" -gt "$best" ]; then
+      candidate=$(generation_target "$link")
+      [ -n "$candidate" ] || continue
+      best=$n
+      best_target=$candidate
+    fi
+  done
+  [ -n "$best_target" ] || return 0
+  printf '%s\t%s' "$best" "$best_target"
 }
 
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }

@@ -27,14 +27,31 @@ update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 `onActivation.cleanup` is `"zap"` (`vars.homebrewZap`). It was flipped for
 [#25](https://github.com/ranokay/dotfiles/issues/25) after the inventory
 landed and the zap audit found nothing installed that cleanup would remove.
-`mac diff` lists installed casks the declaration does not contain as
-`casks to zap`, and App Store apps whose ids are not in `homebrew.masApps` as
+When the target closure cleans up, `mac diff` lists the removal set as
+`casks to zap` or `casks to remove` according to the mode, plus
 `App Store apps to uninstall`; `mac doctor` reports declared-but-missing
 casks, formula leaves and a mutable Taps directory, so the two never repeat
 each other. Fonts come from
 nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
 is declared because nix-darwin puts a nixpkgs `mas` on the activation
 PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
+
+`mac diff`, `mac apply` and `mac rollback` read the removal set from the
+system closure they are about to activate
+([#34](https://github.com/ranokay/dotfiles/issues/34)). That closure's
+`activate` script names its Brewfile and cleanup flags, and
+`brew bundle cleanup --file=<Brewfile>` without `--force` is the dry run. It
+lists casks and App Store apps with the pinned Homebrew and the closure's
+`mas` on `PATH`; cask rows are taken from it, while App Store removals are
+computed from `mas list` so a missing dry-run section is never empty.
+`apply` checks the closure it just built before `switch`; `rollback` names the
+generation below the current one in `$SYSTEM_PROFILE` before
+`darwin-rebuild --rollback`, so it never reads the working tree's
+`expected.json`. A non-empty set is printed entry by entry and confirmed on a
+TTY; outside a terminal, `apply` and `rollback` exit 1 unless
+`--allow-cleanup` is passed. A set the closure cannot answer for (for example no `brew` or `mas`,
+a failing `mas list` or dry run, or an activate script the helper does not
+recognise) refuses with exit 2 unless allowed, and is never read as empty.
 
 [#1](https://github.com/ranokay/dotfiles/issues/1) landed the rest of the
 inventory. Twenty-three apps join `homebrew.casks`, and the stable `t3-code`
@@ -85,9 +102,8 @@ them, `periphery-pro/tap/periphery-cli`, is replaced by the pinned release
 binary in [ADR 0016](0016-pinned-release-binaries.md) and removed by the
 one-time formula cleanup in [docs/runbook.md](../runbook.md). The
 four font casks are gone from `homebrew.casks`; `fonts.packages` provides the
-same families. `mac diff` prints `casks to zap` from the
-generated expectations versus `brew list --cask`, and `mac doctor` no longer
-repeats that list. `mac apply` and `mac update` preflight the Taps directory
+same families. `mac diff` prints the removal set from the target closure's
+Brewfile and brew dry run, and `mac doctor` no longer repeats that list. `mac apply` and `mac update` preflight the Taps directory
 and print the move command instead of failing activation halfway; the same
 step is in [docs/runbook.md](../runbook.md), and `mac doctor` reports a
 mutable Taps directory. `tests/taps.sh` pins the preflight's two outcomes.
@@ -106,8 +122,9 @@ removed while `warp` stays declared; the runbook says to reinstall the TUI if
 that cask goes.
 
 Dropping a cask from `homebrew.casks` uninstalls it and deletes every path in
-its `zap` stanza at the next `mac apply`. Trying an app therefore means
-declaring its cask, or removing it before the next apply. Cleanup also
+its `zap` stanza at the next `mac apply`, after listing and confirming the
+removals. Trying an app therefore means declaring its cask, or removing it
+before the next apply. Cleanup also
 uninstalls undeclared formulae with `brew uninstall --formula --force` and
 untaps undeclared taps; on this machine both sets are empty, because the flake
 declares no formulae and the installed taps are the three it pins.

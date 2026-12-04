@@ -4,7 +4,8 @@
 below; the future GUI reads them (ADR 0010). Output goes to stdout, one JSON
 document. Exit codes stay 0 clean, 1 drift or findings, 2 error, so a consumer
 reads the document and then honours the exit code. An error (2) may carry no
-document; stderr says what failed.
+document; `mac diff` carries one when a removal set is unknown, and stderr
+says what failed otherwise.
 
 ## status
 
@@ -35,17 +36,16 @@ document; stderr says what failed.
 ```
 
 `drift` is true when the built system differs from `/run/current-system`; the
-task then exits 1. `cleanup` is the next activation's
-`homebrew.onActivation.cleanup`. `casks_to_remove` lists installed casks that
-the flake's `homebrew.casks` does not declare, read from the generated
-expectations; when `cleanup` is `"zap"` they are removed with their data.
-`app_store_apps_to_uninstall` lists `mas list` ids that `homebrew.masApps`
-does not declare, which cleanup uninstalls while at least one is declared;
-when `masApps` is empty, Homebrew skips App Store cleanup and this is `[]`.
-Both are reporting only: they do not affect `drift` or the exit code.
-`casks_to_remove` is `null` when
-`/opt/homebrew/bin/brew` is missing; `app_store_apps_to_uninstall` is `null`
-when `masApps` is non-empty and brew, `mas` or its `mas list` is unavailable.
+task then exits 1. `cleanup` is the removal mode of the closure the diff
+would activate: `none`, `cleanup` or `zap`, or `unknown` when the helper
+cannot read the closure (for example no `brew` or `mas`, a failing
+`mas list` or dry run, or an unrecognised `activate` script). `casks_to_remove` comes from that closure's
+`brew bundle cleanup --file=<Brewfile>` dry run; `app_store_apps_to_uninstall`
+compares the closure's `mas list` with the Brewfile's `mas` ids. With `zap`
+the casks lose their data too; with mode `none` nothing is removed and both
+lists are `[]`.
+Both lists are reporting only while known: a set the closure cannot answer
+for is `null`, never `[]`, and makes the task exit 2.
 
 ## doctor
 
