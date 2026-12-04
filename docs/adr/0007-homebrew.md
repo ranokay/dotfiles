@@ -107,10 +107,17 @@ that cask goes.
 
 Dropping a cask from `homebrew.casks` uninstalls it and deletes every path in
 its `zap` stanza at the next `mac apply`. Trying an app therefore means
-declaring its cask, or removing it before the next apply. The same is true of
-App Store apps: Homebrew's `mac_app_store` bundle extension cleans them up,
-contrary to nix-darwin's `homebrew.masApps` option documentation, which still
-says removed apps are not uninstalled. In the pinned brew (`brew-src` 7.0.15,
+declaring its cask, or removing it before the next apply. Cleanup also
+uninstalls undeclared formulae with `brew uninstall --formula --force` and
+untaps undeclared taps; on this machine both sets are empty, because the flake
+declares no formulae and the installed taps are the three it pins.
+
+App Store apps follow the same rule while at least one is declared:
+Homebrew's `mac_app_store` bundle extension uninstalls every `mas list` app
+whose id is not a Brewfile `mas` entry, contrary to nix-darwin's
+`homebrew.masApps` option documentation, which still says removed apps are
+not uninstalled. With an empty `masApps` the extension returns no cleanup
+items and nothing is uninstalled. In the pinned brew (`brew-src` 7.0.15,
 the `nix-homebrew` input), `Library/Homebrew/bundle/extensions/mac_app_store.rb:145`
 (`cleanup_items`) returns every `mas list` app whose id is not a Brewfile
 `mas` entry, and `:158` (`uninstall_package!`) runs `mas uninstall`.

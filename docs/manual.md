@@ -81,7 +81,7 @@ the `homebrew.casks` list in
 | VeraVox | No cask. |
 | WallBe | No cask. |
 | WheelClick | No cask. |
-| Xcode | App Store app installed by hand; it is not in `masApps`. |
+| Xcode | Installed by hand from Apple's developer download; it has no App Store receipt, so `mas list` does not see it and `masApps` cleanup cannot remove it. |
 | Claude Code URL Handler | Installed by the Claude Code CLI into `~/Applications`. |
 
 `Activation Tool` (Screen Studio), `Factory` (the agent host installer),

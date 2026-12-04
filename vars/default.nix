@@ -25,7 +25,8 @@ in
 
   # Homebrew cleanup is `zap`: activation uninstalls every cask that
   # homebrew.casks does not declare, deletes its data, and uninstalls App
-  # Store apps whose ids are not in homebrew.masApps. Flipped for
+  # Store apps whose ids are not in homebrew.masApps (while at least one is
+  # declared; with an empty masApps Homebrew skips App Store cleanup). Flipped for
   # [#25](https://github.com/ranokay/dotfiles/issues/25) with all four
   # preconditions met: (1) `t3-code` was gone, (2) `mac diff` showed no drift
   # and no removals, (3) `mac doctor` exited 0, and (4) the zap audit on the

@@ -84,10 +84,10 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | CLI or TUI tool | Add to `modules/home/` packages, from nixpkgs |
 | Fast-moving CLI nixpkgs lags | Pinned upstream release binary in `packages/`, see ADR 0016 |
 | Proprietary CLI published as a GitHub release | Pinned release binary in `packages/` (see `periphery-cli`); the flake's `allowUnfreePredicate` names only that package |
-| GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix`. A cask outside homebrew-cask also needs its tap pinned in the flake, declared in `nix-homebrew.taps` and trusted in `nix-homebrew.trust`. Anything installed by hand that this list does not declare is uninstalled, with its `zap` data, at the next `mac apply` |
+| GUI app with a cask | Add to `homebrew.casks` in `modules/darwin/homebrew.nix`. A cask outside homebrew-cask also needs its tap pinned in the flake, declared in `nix-homebrew.taps` and trusted in `nix-homebrew.trust`. Anything installed with `brew install --cask` that this list does not declare is uninstalled, with its `zap` data, at the next `mac apply`; to try an app, declare it or remove it before then |
 | GUI app without a cask | Pinned derivation, max five; otherwise `docs/manual.md` |
 | Font | Add to `fonts.packages` in `hosts/mac/default.nix`, from nixpkgs; never a cask |
-| App Store app | Add to `homebrew.masApps` after signing in to the App Store ([docs/runbook.md](docs/runbook.md)); no Homebrew formula is involved. An App Store app not in `masApps` is uninstalled at the next `mac apply` |
+| App Store app | Add to `homebrew.masApps` after signing in to the App Store ([docs/runbook.md](docs/runbook.md)); no Homebrew formula is involved. While `masApps` is non-empty, an App Store app not in it is uninstalled at the next `mac apply`; to try one, declare it or remove it before then |
 | Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` (this is also where `rtk`, the Claude Code hook binary, comes from) |
 | Linter or formatter for hooks | The flake's `lintTools`/devShell, never a global package ([ADR 0008](docs/adr/0008-runtimes-and-path.md)) |
 | Preference | Decide the file by rule 4, then add it |

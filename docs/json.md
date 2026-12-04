@@ -40,7 +40,9 @@ task then exits 1. `cleanup` is the next activation's
 the flake's `homebrew.casks` does not declare, read from the generated
 expectations; when `cleanup` is `"zap"` they are removed with their data.
 `app_store_apps_to_uninstall` lists `mas list` ids that `homebrew.masApps`
-does not declare, which cleanup uninstalls. Both are reporting only: they do
+does not declare, which cleanup uninstalls while at least one is declared;
+when `masApps` is empty, Homebrew skips App Store cleanup and this is `[]`.
+Both are reporting only: they
 not affect `drift` or the exit code. `casks_to_remove` is `null` when
 `/opt/homebrew/bin/brew` is missing; `app_store_apps_to_uninstall` is `null`
 when `mas` or its `mas list` is unavailable.

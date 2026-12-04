@@ -163,11 +163,16 @@ uninstalls every cask that `homebrew.casks` does not declare and deletes the
 paths in that cask's `zap` stanza. To remove an app, delete its cask from the
 list, run `mac diff` to see it under `casks to zap`, then `mac apply`. A cask
 installed by hand with `brew install --cask` is in the same set even without a
-list change. To try an app, declare its cask instead.
+list change. To try an app, declare its cask instead. Cleanup also removes an
+undeclared formula (`brew uninstall --formula --force`) and untaps an
+undeclared tap; the flake declares no formulae and pins every tap, so neither
+can appear here.
 
-App Store apps behave the same way: an App Store app whose id is not in
-`homebrew.masApps` is uninstalled at the next apply, and `mac diff` lists it
-under `App Store apps to uninstall`.
+App Store apps follow the same rule while `homebrew.masApps` is non-empty: an
+App Store app whose id is not in it is uninstalled at the next apply, and
+`mac diff` lists it under `App Store apps to uninstall`. With an empty
+`masApps`, Homebrew skips App Store cleanup. To try an App Store app, declare
+it or remove it before the next apply.
 
 The `warp` cask's `zap` list includes `~/.warp`, which also holds the manual
 Warp TUI (`docs/manual.md`). Removing that cask deletes the TUI; reinstall it

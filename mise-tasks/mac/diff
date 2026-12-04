@@ -38,7 +38,12 @@ if [ -x "$BREW" ]; then
   casks_json=$(printf '%s' "$removals" | jq -R 'select(length > 0)' | jq -s .)
 
   mas=$(activation_mas "$next")
-  if [ -z "$mas" ]; then
+  if [ "$(jq -r '.homebrew.masApps // {} | length' "$declared")" -eq 0 ]; then
+    # Homebrew skips App Store cleanup when the Brewfile declares no mas
+    # entry, so there is nothing to uninstall even if mas is missing.
+    app_store="none (no masApps declared)"
+    app_store_json='[]'
+  elif [ -z "$mas" ]; then
     app_store="unknown (no mas in the next activation)"
   elif "$mas" list >"$work/mas-list" 2>/dev/null; then
     declared_mas_apps "$declared" >"$work/declared-mas"
