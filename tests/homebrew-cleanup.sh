@@ -96,7 +96,7 @@ out=$(sets "$work/empty")
 out=$(guard "$work/empty" false </dev/null) ||
   fail "the guard rejected an empty removal set"
 case $out in
-  *"nothing to remove"*) ;;
+  *"no casks or App Store apps to remove"*) ;;
   *) fail "the guard did not report an empty set: $out" ;;
 esac
 
@@ -183,7 +183,7 @@ case $out in
   *) fail "the guard did not name the mas failure: $out" ;;
 esac
 case $out in
-  *"nothing to remove"*) fail "a failed mas read was treated as empty: $out" ;;
+  *"no casks or App Store apps to remove"*) fail "a failed mas read was treated as empty: $out" ;;
 esac
 
 # Declared-cask reading still backs doctor.

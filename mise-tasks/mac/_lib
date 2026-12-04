@@ -219,12 +219,11 @@ brewfile_mas_apps() {
     }' "$1" | sort -u
 }
 
-# nix-darwin puts mas on the activation PATH only. The activation line names
-# the same path, so a closure, including an old generation, is read with the
+# nix-darwin puts mas on the activation PATH only. The bundle line names the
+# same path, so a closure, including an old generation, is read with the
 # binary its own script would run instead of a second copy.
-activation_mas() { # system store path
-  local line path dir
-  line=$(grep -m1 'brew bundle --file=' "$1/activate" 2>/dev/null) || true
+activation_mas() { # brew bundle line
+  local line=$1 path dir
   [ -n "$line" ] || return 0
   path=$(printf '%s\n' "$line" | sed -n 's/.*PATH="\([^"]*\)".*/\1/p' | head -n 1)
   [ -n "$path" ] || return 0
@@ -246,7 +245,7 @@ activation_mas() { # system store path
 #   reason<TAB>text                (only when mode is unknown)
 # Unknown is never empty: cleanup_guard refuses it unless the caller allows.
 cleanup_sets() { # system store path
-  local closure=$1 activate brewfile line mode work mas declared installed
+  local closure=$1 activate brewfile line mode work mas declared mas_removed
   local status out reason records cask_records mas_path=
   activate=$closure/activate
   if [ ! -f "$activate" ]; then
@@ -292,7 +291,7 @@ cleanup_sets() { # system store path
   # Store section in the brew dry run must never stand in for an empty set.
   declared=$(brewfile_mas_apps "$brewfile")
   if [ -n "$declared" ]; then
-    mas=$(activation_mas "$closure")
+    mas=$(activation_mas "$line")
     if [ -z "$mas" ]; then
       rm -rf "$work"
       printf 'mode\tunknown\nreason\tno mas in the target closure %s\n' "$closure"
@@ -301,9 +300,9 @@ cleanup_sets() { # system store path
     printf '%s\n' "$declared" >"$work/declared-mas"
     if out=$("$mas" list 2>"$work/mas-err"); then
       printf '%s\n' "$out" | installed_mas_apps >"$work/installed-mas"
-      installed=$(mas_removals "$work/declared-mas" "$work/installed-mas")
-      if [ -n "$installed" ]; then
-        records=$(printf '%s\n' "$installed" | awk -F '\t' 'NF >= 2 { printf "mas\t%s\t%s\n", $1, $2 }')
+      mas_removed=$(mas_removals "$work/declared-mas" "$work/installed-mas")
+      if [ -n "$mas_removed" ]; then
+        records=$(printf '%s\n' "$mas_removed" | awk -F '\t' 'NF >= 2 { printf "mas\t%s\t%s\n", $1, $2 }')
       fi
     else
       status=$?
@@ -348,18 +347,24 @@ cleanup_sets() { # system store path
   fi
 }
 
+# The tab-record readers sit beside their producer so the field names are
+# written once.
+report_mode() { awk -F '\t' '$1 == "mode" { print $2; exit }'; }
+report_reason() { awk -F '\t' '$1 == "reason" { sub(/^[^\t]*\t/, ""); print; exit }'; }
+report_casks() { awk -F '\t' '$1 == "cask" { print $2 }'; }
+report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
+
 # Refuse an unknown set, list a non-empty one and confirm on a TTY before
 # apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
 # confirms; no cleanup, empty sets and --allow-cleanup return 0.
 cleanup_guard() { # system store path, allow (true|false)
   local closure=$1 allow=${2:-false} report mode reason casks mas answer=
   report=$(cleanup_sets "$closure")
-  mode=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "mode" { print $2; exit }')
+  mode=$(printf '%s\n' "$report" | report_mode)
   case $mode in
     none) return 0 ;;
     unknown)
-      reason=$(printf '%s\n' "$report" |
-        awk -F '\t' '$1 == "reason" { sub(/^[^\t]*\t/, ""); print; exit }')
+      reason=$(printf '%s\n' "$report" | report_reason)
       if [ "$allow" = true ]; then
         warning "cannot determine Homebrew removals for $closure: ${reason:-unknown}; continuing because --allow-cleanup was passed"
         return 0
@@ -368,10 +373,10 @@ cleanup_guard() { # system store path, allow (true|false)
       ;;
   esac
 
-  casks=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "cask" { print $2 }')
-  mas=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "mas" { print $3 " (" $2 ")" }')
+  casks=$(printf '%s\n' "$report" | report_casks)
+  mas=$(printf '%s\n' "$report" | report_mas | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }')
   if [ -z "$casks" ] && [ -z "$mas" ]; then
-    say "Homebrew cleanup in $closure: nothing to remove"
+    say "Homebrew cleanup in $closure: no casks or App Store apps to remove"
     return 0
   fi
   if [ -n "$casks" ]; then
@@ -390,8 +395,10 @@ cleanup_guard() { # system store path, allow (true|false)
     warning "continuing because --allow-cleanup was passed"
     return 0
   fi
-  if [ ! -t 0 ]; then
-    warning "no TTY to confirm Homebrew cleanup; pass --allow-cleanup to proceed"
+  # Both streams must be terminals: a run redirected to a log would otherwise
+  # prompt with the removal list hidden.
+  if [ ! -t 0 ] || [ ! -t 1 ]; then
+    warning "no TTY to show and confirm Homebrew cleanup; pass --allow-cleanup to proceed"
     exit 1
   fi
   read -r -p "Proceed with Homebrew cleanup? [y/N] " answer || true

@@ -18,9 +18,8 @@ current=$(readlink /run/current-system 2>/dev/null || true)
 # closure cannot answer for stays unknown and makes diff an error (2); it is
 # never printed as empty or as an empty JSON array.
 report=$(cleanup_sets "$next")
-cleanup=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "mode" { print $2; exit }')
-reason=$(printf '%s\n' "$report" |
-  awk -F '\t' '$1 == "reason" { sub(/^[^\t]*\t/, ""); print; exit }')
+cleanup=$(printf '%s\n' "$report" | report_mode)
+reason=$(printf '%s\n' "$report" | report_reason)
 unknown=false
 if [ "$cleanup" = unknown ]; then
   unknown=true
@@ -29,13 +28,14 @@ if [ "$cleanup" = unknown ]; then
   casks_json=null
   app_store_json=null
 else
-  casks=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "cask" { print $2 }' | paste -sd ' ' -)
+  casks=$(printf '%s\n' "$report" | report_casks | paste -sd ' ' -)
   casks=${casks:-none}
-  casks_json=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "cask" { print $2 }' |
+  casks_json=$(printf '%s\n' "$report" | report_casks |
     jq -R -s 'split("\n") | map(select(length > 0))')
-  app_store=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "mas" { print $3 " (" $2 ")" }' | paste -sd ' ' -)
+  app_store=$(printf '%s\n' "$report" | report_mas |
+    awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
   app_store=${app_store:-none}
-  app_store_json=$(printf '%s\n' "$report" | awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }' |
+  app_store_json=$(printf '%s\n' "$report" | report_mas |
     jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | { id: (.[0] | tonumber), name: .[1] })')
 fi
 
