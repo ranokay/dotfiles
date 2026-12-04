@@ -60,20 +60,21 @@ only after the first activation that installs the Nix replacements (`rtk`,
 `periphery`, `exiftool`, `tesseract`, `mpv`), and only after each of those
 resolves in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never
 be the last owner. The first command is the replaced set, the second is
-everything the verdicts dropped.
+everything the verdicts dropped, and the last two finish the survivors.
 
 ```sh
 /opt/homebrew/bin/brew uninstall --formula rtk periphery-cli exiftool tesseract-lang mpv
 /opt/homebrew/bin/brew uninstall --formula autoconf-archive automake cmake cocoapods dylibbundler gnupg gpac libtool media-info meson mole nasm pkgconf protobuf python@3.13 qemu sqlcipher wavpack wimlib
 /opt/homebrew/bin/brew autoremove
+/opt/homebrew/bin/brew uninstall --formula autoconf ffmpeg libyaml tesseract
+/opt/homebrew/bin/brew autoremove
 ```
 
-`brew autoremove` removes the dependency formulae the survivors do not need.
-It never removes formulae installed on request, so four survive as leaves:
-`autoconf` (its users `automake` and `autoconf-archive` go), `ffmpeg` (its
-users `gpac` and `mpv` go), `libyaml` (all its users go) and `tesseract` (its
-user `tesseract-lang` goes). `mac doctor` then reports `4 formula leaf(s)`;
-each needs its own verdict before the `brew` row can be `ok`.
+`brew autoremove` never removes formulae installed on request, so after the
+first pass four remain as leaves: `autoconf`, `ffmpeg`, `libyaml` and
+`tesseract` (all their users are removed above). The second pass removes them
+too and the last `autoremove` clears the dependency trees they kept. `mac
+doctor` then reports `0 formula leaf(s)` and the `brew` row is `ok`.
 
 ### Remove the font casks
 
