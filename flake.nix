@@ -248,13 +248,22 @@
                 "codeforreal1/tap/no-such-cask"
               ]
             ];
+            malformed = [
+              ""
+              "homebrew/aldente"
+              "homebrew/homebrew-cask/aldente/extra"
+              "homebrew//aldente"
+            ];
+            accepted = map (
+              spec: (builtins.tryEval (builtins.deepSeq (caskLib.provides tokens spec) null)).success
+            ) malformed;
           in
-          if got == want then
+          if got == want && builtins.all (success: success == false) accepted then
             pkgs.runCommandLocal "check-cask-membership" { } ''
               touch $out
             ''
           else
-            throw "cask-membership fixture: got ${builtins.toJSON got}";
+            throw "cask-membership fixture: got ${builtins.toJSON got}, malformed accepted ${builtins.toJSON accepted}";
 
         # ADR 0008's mise invariant as generated: activation on, shims off.
         # It takes only the generated Home Manager files, so it never builds

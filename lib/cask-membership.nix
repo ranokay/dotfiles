@@ -4,20 +4,23 @@
 # before activation tries to install it ([ADR 0007](../docs/adr/0007-homebrew.md)).
 { lib }:
 let
-  # A cask spec is a bare token or `user/tap/token`.
+  # Taking `last` alone would read `user/token` as a bare token and let any
+  # pinned tap satisfy it, so only the two documented shapes are accepted
+  # ([ADR 0007](../docs/adr/0007-homebrew.md)).
   parse =
     cask:
     let
       parts = lib.splitString "/" cask;
+      count = builtins.length parts;
+      valid = (count == 1 || count == 3) && !(lib.any (part: part == "") parts);
     in
-    {
-      token = lib.last parts;
-      tap =
-        if builtins.length parts == 3 then
-          "${builtins.elemAt parts 0}/${builtins.elemAt parts 1}"
-        else
-          null;
-    };
+    if valid then
+      {
+        token = lib.last parts;
+        tap = if count == 3 then "${builtins.elemAt parts 0}/${builtins.elemAt parts 1}" else null;
+      }
+    else
+      throw ''cask-membership: "${cask}" is neither a bare token nor user/tap/token'';
 
   # Homebrew accepts a tap with or without its `homebrew-` prefix.
   tapNames =
