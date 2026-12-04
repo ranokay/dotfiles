@@ -23,6 +23,14 @@ if [[ -z "$old" ]]; then
 fi
 
 releases=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=100")
+if [[ $(jq -r 'type' <<<"$releases") != "array" ]]; then
+  printf 'bump-periphery: unexpected release payload\n' >&2
+  exit 2
+fi
+if [[ $(jq 'length' <<<"$releases") -ge 100 ]]; then
+  printf 'bump-periphery: release page is full; paginate before picking a version\n' >&2
+  exit 2
+fi
 # The API lists releases by creation date, which lags publication when a
 # draft waited, so order by published_at before choosing.
 version=$(jq -r '
@@ -32,6 +40,12 @@ version=$(jq -r '
 ' <<<"$releases")
 if [[ -z "$version" ]]; then
   printf 'bump-periphery: no published release for %s\n' "$repo" >&2
+  exit 2
+fi
+# The tag is interpolated into the URL and two sed replacements, so reject
+# anything that is not a plainly shaped version.
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[A-Za-z0-9]+)*$ ]]; then
+  printf 'bump-periphery: unexpected release tag: %s\n' "$version" >&2
   exit 2
 fi
 if [[ "$old" == "$version" ]]; then
@@ -47,9 +61,19 @@ base="https://github.com/$repo/releases/download/$version"
 curl -fsSL -o "$tmp/$asset" "$base/$asset"
 
 actual=$(nix hash file --type sha256 --base16 "$tmp/$asset")
-published=$(jq -r --arg asset "$asset" '
-  .[].assets[] | select(.name == $asset) | .digest // empty
-' <<<"$releases" | sed 's/^sha256://')
+published=$(jq -r --arg asset "$asset" --arg tag "$version" '
+  .[] | select(.tag_name == $tag) | .assets[]
+  | select(.name == $asset) | .digest // empty
+' <<<"$releases")
+case "$published" in
+  sha256:*) published=${published#sha256:} ;;
+  "")
+    ;;
+  *)
+    printf 'bump-periphery: unsupported digest for %s: %s\n' "$asset" "$published" >&2
+    exit 2
+    ;;
+esac
 if [[ -z "$published" || "$actual" != "$published" ]]; then
   printf 'bump-periphery: checksum mismatch for %s (published: %s, downloaded: %s)\n' \
     "$asset" "${published:-missing}" "$actual" >&2

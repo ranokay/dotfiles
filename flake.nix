@@ -55,8 +55,8 @@
     }:
     let
       system = "aarch64-darwin";
-      # Periphery Pro is proprietary, so the only unfree derivation in the
-      # flake gets a scoped exception; nothing else may be unfree here.
+      # Periphery Pro is proprietary, so the flake's own package set gets a
+      # scoped exception; nothing else may be unfree in this evaluation.
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "periphery-cli";
