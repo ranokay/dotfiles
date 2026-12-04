@@ -24,13 +24,46 @@ if [ -z "$log" ]; then
 fi
 
 # Nix lists each derivation that has no substitute and would be built, one
-# indented store path after the heading; the next unindented line ends it.
-awk '
-  /^these [0-9]+ derivations will be built:$/ { building = 1; next }
-  /^this derivation will be built:$/ { building = 1; next }
-  /^[^[:space:]]/ { building = 0 }
-  building && $1 ~ /^\/nix\/store\// { print $1 }
-' "$log" | sed -E 's|^/nix/store/[a-z0-9]+-||; s|\.drv$||' >"$work/built"
+# indented store path after a prose heading; the next unindented line ends it.
+# Fail closed: a derivation path outside a recognized heading, or a heading
+# whose count does not match the paths under it, means Nix reworded the plan
+# and this parser can no longer see what would compile. Exit 2 rather than
+# pass with an empty list. A fully substituted closure prints neither and
+# still passes.
+if ! awk '
+  function format_changed(why) {
+    printf "build budget: dry-run format changed: %s\n", why > "/dev/stderr"
+    exit 2
+  }
+  function close_section() {
+    if (building && expected != found)
+      format_changed(sprintf("heading says %d derivations, parsed %d paths", expected, found))
+    building = 0
+  }
+  /^these [0-9]+ derivations will be built:$/ {
+    close_section()
+    building = 1; expected = $2 + 0; found = 0
+    next
+  }
+  /^this derivation will be built:$/ {
+    close_section()
+    building = 1; expected = 1; found = 0
+    next
+  }
+  /^[^[:space:]]/ { close_section() }
+  {
+    for (i = 1; i <= NF; i++) {
+      if ($i !~ /^\/nix\/store\/.*\.drv$/) continue
+      if (!building) format_changed("derivation path outside a \"will be built\" heading: " $i)
+      found++
+      print $i
+    }
+  }
+  END { close_section() }
+' "$log" | sed -E 's|^/nix/store/[a-z0-9]+-||; s|\.drv$||' >"$work/built"; then
+  printf 'build budget: refusing to trust a build plan it cannot parse\n' >&2
+  exit 2
+fi
 
 # The allowlist is data: one ERE per line, a trailing # comment says why the
 # derivation is trivial. Strip the comments and blank lines.

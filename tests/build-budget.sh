@@ -8,6 +8,18 @@ script="$root/scripts/build-budget.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# expect_status <fixture> <code>: replay a log and require the exact exit code.
+# The explicit status keeps `set -e` from aborting on the expected failures.
+expect_status() {
+  local status=0
+  MAC_BUILD_BUDGET_LOG="$work/$1" "$script" >"$work/$1.out" 2>"$work/$1.err" || status=$?
+  if [ "$status" -ne "$2" ]; then
+    echo "build-budget fixture: $1 exited $status, expected $2" >&2
+    cat "$work/$1.err" >&2
+    exit 1
+  fi
+}
+
 cat >"$work/clean" <<'EOF'
 these 3 derivations will be built:
   /nix/store/00000000000000000000000000000000-etc.drv
@@ -16,21 +28,53 @@ these 3 derivations will be built:
 these 3 paths will be fetched (1.0 MiB download, 2.0 MiB unpacked):
   /nix/store/33333333333333333333333333333333-jq-1.8.2
 EOF
-MAC_BUILD_BUDGET_LOG="$work/clean" "$script" >/dev/null
+expect_status clean 0
 
 cat >"$work/dirty" <<'EOF'
 these 2 derivations will be built:
   /nix/store/00000000000000000000000000000000-etc.drv
   /nix/store/44444444444444444444444444444444-openssl-3.5.0.drv
 EOF
-if MAC_BUILD_BUDGET_LOG="$work/dirty" "$script" 2>"$work/err"; then
-  echo "build-budget fixture: an offender passed the budget" >&2
-  exit 1
-fi
-if ! grep -q 'openssl-3.5.0' "$work/err"; then
+expect_status dirty 1
+if ! grep -q 'openssl-3.5.0' "$work/dirty.err"; then
   echo "build-budget fixture: the offender was not named" >&2
-  cat "$work/err" >&2
+  cat "$work/dirty.err" >&2
   exit 1
 fi
+
+cat >"$work/singular" <<'EOF'
+this derivation will be built:
+  /nix/store/00000000000000000000000000000000-etc.drv
+EOF
+expect_status singular 0
+
+# A reworded heading hides every derivation from the parser: fail closed.
+cat >"$work/reworded" <<'EOF'
+the following 2 derivations will be built:
+  /nix/store/00000000000000000000000000000000-etc.drv
+  /nix/store/44444444444444444444444444444444-openssl-3.5.0.drv
+EOF
+expect_status reworded 2
+if ! grep -q 'format changed' "$work/reworded.err"; then
+  echo "build-budget fixture: the format change was not reported" >&2
+  cat "$work/reworded.err" >&2
+  exit 1
+fi
+
+# A heading that counts more derivations than it lists no longer parses.
+cat >"$work/miscount" <<'EOF'
+these 3 derivations will be built:
+  /nix/store/00000000000000000000000000000000-etc.drv
+  /nix/store/11111111111111111111111111111111-hm_..zshrc.drv
+EOF
+expect_status miscount 2
+
+# A fully substituted closure fetches paths and builds nothing.
+cat >"$work/fetch-only" <<'EOF'
+these 2 paths will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  /nix/store/33333333333333333333333333333333-jq-1.8.2
+  /nix/store/55555555555555555555555555555555-hello-2.12.3
+EOF
+expect_status fetch-only 0
 
 echo "build-budget fixture: ok"
