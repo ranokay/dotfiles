@@ -45,11 +45,13 @@ if ! awk '
     close_section()
     building = 1; expected = count; found = 0
   }
-  function store_path(field,  p) {
-    if (field !~ /\/nix\/store\//) return ""
-    p = field
-    sub(/^.*\/nix\/store\//, "/nix/store/", p)
-    # Quoting and list punctuation surround a path; they are not part of it.
+  function store_path(token,  p, pos) {
+    # Start at the first path, not the last: a token may hold two of them.
+    pos = index(token, "/nix/store/")
+    if (pos == 0) return ""
+    p = substr(token, pos)
+    # Nix store names use only [A-Za-z0-9+._?=-], so anything else at the end
+    # of a token is quoting or list punctuation around the path, not the path.
     while (p != "" && p ~ /[^A-Za-z0-9+._?=-]$/)
       p = substr(p, 1, length(p) - 1)
     if (p !~ /^\/nix\/store\/.*\.drv$/) return ""
@@ -66,11 +68,15 @@ if ! awk '
   /^[^[:space:]]/ { close_section() }
   {
     for (i = 1; i <= NF; i++) {
-      path = store_path($i)
-      if (path == "") continue
-      if (!building) format_changed("derivation path outside a \"will be built\" heading: " path)
-      found++
-      print path
+      # List punctuation can glue a path to its neighbour; split it apart.
+      n = split($i, token, /[,"()<>{};:]/)
+      for (j = 1; j <= n; j++) {
+        path = store_path(token[j])
+        if (path == "") continue
+        if (!building) format_changed("derivation path outside a \"will be built\" heading: " path)
+        found++
+        print path
+      }
     }
   }
   END { close_section() }

@@ -97,6 +97,18 @@ these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
   '/nix/store/44444444444444444444444444444444-openssl-3.5.0.drv'
 EOF
 expect_status stray-drv 2
+if ! grep -q 'format changed' "$work/stray-drv.err"; then
+  echo "build-budget fixture: the misplaced derivation was not a format change" >&2
+  cat "$work/stray-drv.err" >&2
+  exit 1
+fi
+
+# Two paths glued by list punctuation are two paths, not one hidden field.
+cat >"$work/glued" <<'EOF'
+these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  /nix/store/44444444444444444444444444444444-openssl-3.5.0.drv,/nix/store/33333333333333333333333333333333-jq-1.8.2
+EOF
+expect_status glued 2
 
 # Quotes around a path under a heading are punctuation, not part of the path.
 cat >"$work/quoted" <<'EOF'
@@ -112,6 +124,14 @@ these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
   /nix/store/66666666666666666666666666666666-jq-1.8.2.drvx
 EOF
 expect_status suffix 0
+
+# Under a build heading it is not a path either, so the count does not match.
+cat >"$work/drv-suffix" <<'EOF'
+these 2 derivations will be built:
+  /nix/store/00000000000000000000000000000000-etc.drv
+  /nix/store/66666666666666666666666666666666-jq-1.8.2.drvx
+EOF
+expect_status drv-suffix 2
 
 # A fully substituted closure fetches paths and builds nothing.
 cat >"$work/fetch-only" <<'EOF'
