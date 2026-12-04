@@ -93,8 +93,10 @@ installed elsewhere needs an explicit path; `mac doctor` reports loose
 binaries. The names it tolerates are data in
 [`modules/home/manual-binaries.nix`](../modules/home/manual-binaries.nix).
 
-- Ardia CLI, Cua and CuaDriver.
-- Warp TUI, Serena, Lume and droppykit.
+- Ardia CLI, Cua, and the CuaDriver CLI link: the `cuadriver` cask owns the
+  app, while `~/.local/bin/cua-driver` is the link Cua's installer left.
+- Warp TUI: a separate binary under `~/.warp/tui`, not the `warp` cask's app.
+- Serena, Lume and droppykit.
 - `N_m3u8DL-RE` and Poetry in `~/.local/bin`; the Bun-global Codacy/OCR/Oxc
   tools are no longer on PATH.
 - Kiri (Docker runtime). It has no cask and writes a PATH line to
