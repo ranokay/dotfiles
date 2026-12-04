@@ -58,9 +58,9 @@ catalog. The other six taps the old machine carried are no longer pinned
 `periphery-pro/tap`, `withgraphite/tap`); the one installed artefact from
 them, `periphery-pro/tap/periphery-cli`, is replaced by the pinned release
 binary in [ADR 0016](0016-pinned-release-binaries.md) and removed by the
-formula cleanup in [#2](https://github.com/ranokay/dotfiles/issues/2). The four font
-casks are gone from `homebrew.casks`; `fonts.packages` provides the same
-families. `mac diff` prints `casks to remove` from the
+one-time formula cleanup in [docs/runbook.md](../runbook.md). The
+four font casks are gone from `homebrew.casks`; `fonts.packages` provides the
+same families. `mac diff` prints `casks to remove` from the
 generated expectations versus `brew list --cask`, and `mac doctor` no longer
 repeats that list. `mac apply` and `mac update` preflight the Taps directory
 and print the move command instead of failing activation halfway; the same

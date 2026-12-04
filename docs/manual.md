@@ -2,7 +2,8 @@
 
 Everything here is outside Nix's reach, either because macOS guards it (TCC,
 accounts) or because it needs a human decision (licences, sign-ins).
-`mac doctor` checks the parts it can.
+`mac doctor` checks the parts it can. The one exception is "Pinned and
+proprietary tools" below: those are Nix-owned, listed for provenance.
 
 ## System
 

@@ -16,22 +16,18 @@ and the fix cannot depend on a self-updater that writes outside the flake.
 
 ## Decision
 
-A fast-moving CLI may take its binary from a pinned upstream release asset when
-nixpkgs is too slow to carry the version projects require. Nix still owns the
-artifact: a derivation in `packages/` fetches the official asset with a fixed
-hash, verified against the release's published checksums, installs the binary
-and whatever documentation or shell integration the archive ships, and is
-exposed as a flake package (`packages.aarch64-darwin.mise`). Home Manager
-installs that output, so only the Nix closure changes. Version and hash move
-with one command:
-
-```sh
-scripts/bump-mise.sh
-```
-
-It reads the latest release tag, downloads the asset, checks its SHA-256
-against the release's `SHASUMS256.txt` and rebuilds the package before
-printing the new version. The daily update PR
+A CLI may take its binary from a pinned upstream release asset when nixpkgs is
+too slow to carry the version projects require, or does not carry the product
+at all (Periphery Pro is proprietary). Nix still owns the artifact: a
+derivation in `packages/` fetches the official asset with a fixed hash,
+verified against the release's published checksums, installs the binary and
+whatever documentation or shell integration the archive ships, and is exposed
+as a flake package (`packages.aarch64-darwin.mise`). Home Manager installs that
+output, so only the Nix closure changes. Version and hash move with one command
+per artifact: `scripts/bump-mise.sh` reads the latest release tag, checks the
+asset against the release's `SHASUMS256.txt` and rebuilds the package before
+printing the new version; `scripts/bump-periphery.sh` does the same against
+GitHub's published asset digest. The daily update PR
 ([#6](https://github.com/ranokay/dotfiles/issues/6)) will run the same script
 next to the `llm-agents` bump; nothing updates on the Mac itself
 ([ADR 0005](0005-updates.md)).
@@ -40,6 +36,8 @@ next to the `llm-agents` bump; nothing updates on the Mac itself
 
 - **nixpkgs.** Its cadence is too slow: the pinned nixpkgs was weeks behind
   and even the newest unstable could not satisfy the Factory's minimum version.
+  The open-source `periphery` in nixpkgs is also a different product from
+  Periphery Pro, so no version of nixpkgs would do.
 - **mise self-update outside Nix.** No pin and no rollback, and the binary
   changes under the Factory hooks without a commit.
 - **Build from source with an override.** Compiles a large Rust tree on every

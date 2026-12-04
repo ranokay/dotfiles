@@ -1,4 +1,4 @@
-# Command-line tools that used to be Homebrew formulae. Rule 2 in AGENTS.md:
+# Tools that used to be Homebrew formulae. Rule 2 in AGENTS.md:
 # no formulae from Homebrew, so each one comes from nixpkgs here. Each tool
 # has exactly one owner (rule 1): Nix, not brew and not an installer.
 { inputs, pkgs, ... }:
@@ -14,7 +14,7 @@
     jq # mac tasks read the generated expectations with this, not Apple's jq
     just # command runner
     lazygit # terminal git UI, aliased as `lg`
-    mpv # video player, reached from the terminal
+    mpv # video player; no .app bundle, so it is not a cask
     neovim
     nodejs # current LTS, with npx
     # Periphery Pro is proprietary; packages/periphery-cli.nix pins the release.

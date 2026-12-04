@@ -49,10 +49,30 @@ The old checkouts stay at `Taps.pre-nix` so they can be restored by hand if
 needed. The one installed formula from a tap the flake does not pin,
 `periphery-pro/tap/periphery-cli`, is replaced by the pinned release binary in
 [`packages/periphery-cli.nix`](../packages/periphery-cli.nix)
-([ADR 0016](adr/0016-pinned-release-binaries.md)); the ordered `post-merge`
-uninstall in [#2](https://github.com/ranokay/dotfiles/issues/2) removes the
-Cellar copy. Restoring the old directory in place is not a path: a real
-`Taps` directory blocks the next activation.
+([ADR 0016](adr/0016-pinned-release-binaries.md)); the one-time formula
+cleanup below removes the Cellar copy. Restoring the old directory in place is
+not a path: a real `Taps` directory blocks the next activation.
+
+### Remove the formula leaves
+
+`brew` is not on PATH by design, so the removal uses its absolute path. Run it
+only after the first activation that installs the Nix replacements (`rtk`,
+`periphery`, `exiftool`, `tesseract`, `mpv`), and only after each of those
+resolves in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never
+be the last owner. `brew uses --installed` is empty for every name, so the
+order does not matter; the first command is the replaced set, the second is
+everything the verdicts dropped.
+
+```sh
+/opt/homebrew/bin/brew uninstall --formula rtk periphery-cli exiftool tesseract-lang mpv
+/opt/homebrew/bin/brew uninstall --formula autoconf-archive automake cmake cocoapods dylibbundler gnupg gpac libtool media-info meson mole nasm pkgconf protobuf python@3.13 qemu sqlcipher wavpack wimlib
+/opt/homebrew/bin/brew autoremove
+```
+
+`brew autoremove` then removes the 59 dependency formulae the leaves kept
+(such as `ffmpeg`, `leptonica` and the `qemu` libraries); no installed cask
+declares a formula dependency. `mac doctor` should then report no formula
+leaves; a survivor leaves the row at `N formula leaf(s)`.
 
 ### Remove the font casks
 
