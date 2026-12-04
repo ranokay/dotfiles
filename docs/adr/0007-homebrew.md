@@ -63,8 +63,8 @@ tap trees and the failed assertion stops `nix flake check` before activation.
 - **Homebrew formulae.** Rule 2 forbids them and they shadow nixpkgs.
 - **Unpinned taps.** Cask versions depend on disk state, not `flake.lock`.
 - **`cleanup = "none"` forever.** Drift accumulates, including app data.
-- **Zap now.** It would remove casks before [#1](https://github.com/ranokay/dotfiles/issues/1)'s
-  inventory is approved.
+- **Zap before the inventory landed.** It would remove casks with no declared
+  replacement.
 - **Fonts from casks.** Two owners for one family: the cask copies stay in
   `~/Library/Fonts` next to the `/Library/Fonts/Nix Fonts` links.
 - **`mas` from Homebrew.** That would be a formula, which rule 2 forbids;
@@ -92,8 +92,8 @@ The runbook also carries the one-time removal of the font casks that
 `cleanup = "none"` leaves installed, and the ordered adoption commands for the
 [#1](https://github.com/ranokay/dotfiles/issues/1) cutover.
 
-The `zap` cleanup is still not built. Flipping it needs `t3-code` absent from
+The `zap` cleanup is not enabled yet. Flipping it needs `t3-code` absent from
 `brew list --cask` first: the stable cask's `zap` list shares
 `com.t3tools.t3code` paths with T3 Code (Nightly), which is the running agent
-host. A follow-up issue tracks the flip after `mac doctor` exits 0 and
-`mac diff` reports no drift and no casks to remove.
+host. The flip is follow-up work once `mac doctor` exits 0 and `mac diff`
+reports no drift and no casks to remove.

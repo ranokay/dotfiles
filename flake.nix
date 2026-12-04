@@ -180,6 +180,7 @@
               [ "compresso" ]
               [ "homebrew/cask/aldente" ]
               [ "homebrew/homebrew-cask/aldente" ]
+              [ "font-fixture" ]
               [ "codeforreal1/tap/compresso" ]
               [ "codeforreal1/homebrew-tap/compresso" ]
               [ "homebrew/homebrew-cask/compresso" ]
@@ -189,6 +190,7 @@
               ]
             ];
             want = [
+              [ ]
               [ ]
               [ ]
               [ ]

@@ -55,7 +55,7 @@ different build, or the app installs itself. The cask inventory is the
 | Qt Maintenance Tool | No cask; it is the installer wrapper, not the Qt SDK. |
 | Rex Beta | The `rex-app` cask ships Rex 1.0.0, not the 0.1.0 beta. |
 | Screen Studio | The cask ships 4.2.1; the installed 3.7.3 is a different major build. |
-| T3 Code (Nightly) | The running agent host; `t3-code` ships Beta and `t3-code@nightly` would let activation replace this copy. |
+| T3 Code (Nightly) | The running agent host; kept out of Homebrew so no install, upgrade or cleanup can touch it. |
 | VeraVox | No cask. |
 | WallBe | No cask. |
 | WheelClick | No cask. |

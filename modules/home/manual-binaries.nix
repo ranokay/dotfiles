@@ -24,6 +24,5 @@
   serena = "Serena";
   serena-agent = "Serena";
   serena-hooks = "Serena";
-  tb = "Threadbear runner launcher";
   warp = "Warp TUI";
 }

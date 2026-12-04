@@ -49,27 +49,33 @@ let
       lib.any (name: builtins.elem spec.token (tokens.${name} or [ ])) (tapNames spec.tap);
 in
 {
-  # Every cask token a tap provides. homebrew-cask keeps one directory per
-  # initial (`Casks/a/aldente.rb`); a third-party tap may keep them at the root
-  # (`Casks/compresso.rb`).
+  # Every cask token a tap provides, at any depth: homebrew-cask keeps one
+  # directory per initial (`Casks/a/aldente.rb`) and the font casks one more
+  # (`Casks/font/font-3/font-3270.rb`); a third-party tap may keep them at the
+  # root (`Casks/compresso.rb`).
   tokensAt =
     tap:
     let
       root = tap + "/Casks";
-      entries = if builtins.pathExists root then builtins.readDir root else { };
-      names = builtins.attrNames entries;
-      regular = name: (entries.${name} or null) == "regular";
-      directory = name: (entries.${name} or null) == "directory";
-      token = name: lib.removeSuffix ".rb" name;
-      top = map token (builtins.filter (name: regular name && lib.hasSuffix ".rb" name) names);
-      nested = lib.concatMap (
+      walk =
         dir:
-        map token (
-          builtins.filter (lib.hasSuffix ".rb") (builtins.attrNames (builtins.readDir (root + "/${dir}")))
-        )
-      ) (builtins.filter directory names);
+        let
+          entries = builtins.readDir dir;
+        in
+        lib.concatMap (
+          name:
+          let
+            type = entries.${name};
+          in
+          if type == "directory" then
+            walk (dir + "/${name}")
+          else if type == "regular" && lib.hasSuffix ".rb" name then
+            [ (lib.removeSuffix ".rb" name) ]
+          else
+            [ ]
+        ) (builtins.attrNames entries);
     in
-    top ++ nested;
+    if builtins.pathExists root then walk root else [ ];
 
   inherit provides;
   missing = tokens: casks: lib.filter (cask: !(provides tokens cask)) casks;

@@ -20,6 +20,10 @@ else is expected to survive.
    ```
 
 4. Open a new shell and check `nix --version`.
+5. Sign in to the App Store (System Settings → Apple Account, then the App
+   Store) before the first switch. nix-darwin installs `homebrew.masApps`
+   through `mas` from the nixpkgs path it adds for activation, so no Homebrew
+   formula is involved.
 
 ## 3. Configuration
 
@@ -30,7 +34,7 @@ nix run .#darwin-rebuild -- switch --flake .#mac
 ```
 
 The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
-and every package and cask declared by the flake. App Store apps, licences and
+and every package, cask and App Store app declared by the flake. Licences and
 manual exceptions remain on the checklist.
 
 ### Existing Homebrew taps
@@ -96,11 +100,13 @@ for cask in aldente android-studio expo-orbit helium-browser jetbrains-toolbox \
   macusb mole-app movist-pro obsidian raycast recordly transmission \
   visual-studio-code warp zed zen; do
   /opt/homebrew/bin/brew install --cask --adopt "$cask" ||
-    printf 'adopt failed for %s; install it with --force before continuing\n' "$cask"
+    printf 'adopt failed for %s; stop and check why before continuing\n' "$cask"
 done
 
-# These casks are newer and do not declare auto_updates, so adoption refuses;
-# install the cask build over the app once.
+# These casks do not declare auto_updates and do not adopt cleanly: four are
+# older than the pinned cask, and Fedora Media Writer has no
+# CFBundleShortVersionString, so Homebrew falls back to a byte diff. Install
+# the cask build over the app once.
 for cask in easyfind fedora-media-writer mp3tag musicbrainz-picard rustdesk; do
   /opt/homebrew/bin/brew install --cask --force "$cask" ||
     printf 'reinstall failed for %s; fix it before continuing\n' "$cask"
@@ -178,9 +184,6 @@ declare tools; run `exec zsh` in any shell that predates the purge.
 3. `gh auth login` — HTTPS, so agents and unattended pushes work.
 4. Let Factory bootstrap store its service-account token in Keychain. Do not
    create a token file or export the token into the global environment.
-5. Sign in to the App Store before `mac apply` when `homebrew.masApps` is not
-   empty: nix-darwin installs those apps through `mas` from the nixpkgs path
-   it adds for activation, so no Homebrew formula is involved.
 
 ### Repository secrets
 
@@ -206,8 +209,8 @@ revoked token makes both workflows fail with an error naming the secret.
 ## 5. Manual checklist
 
 Work through `docs/manual.md`. The short version: TCC permissions, Login Items
-and Background Items for the Nix daemons, App Store apps, licences, iCloud,
-Touch ID, VS Code sign-in.
+and Background Items for the Nix daemons, licences, iCloud, Touch ID, VS Code
+sign-in.
 
 macOS gates the Nix daemons in System Settings → General → Login Items &
 Extensions after the first boot. Approve them, or the daemon will not start on
