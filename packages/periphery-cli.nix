@@ -22,12 +22,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   };
 
   # The archive is two signed binaries and their documentation; unpacking and
-  # copying it is the build. Stripping would break the Developer ID signature.
+  # copying it is the build. Skip the whole fixup phase: the binaries ship
+  # signed with a Developer ID, and any fixup step that rewrites a Mach-O file
+  # (strip, install names, rpaths) would invalidate that signature.
   nativeBuildInputs = [ unzip ];
   # The zip holds its files at the top level, with no enclosing directory.
   sourceRoot = ".";
   dontBuild = true;
-  dontStrip = true;
+  dontFixup = true;
 
   installPhase = ''
     runHook preInstall
