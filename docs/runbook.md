@@ -59,8 +59,7 @@ not a path: a real `Taps` directory blocks the next activation.
 only after the first activation that installs the Nix replacements (`rtk`,
 `periphery`, `exiftool`, `tesseract`, `mpv`), and only after each of those
 resolves in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never
-be the last owner. `brew uses --installed` is empty for every name, so the
-order does not matter; the first command is the replaced set, the second is
+be the last owner. The first command is the replaced set, the second is
 everything the verdicts dropped.
 
 ```sh
@@ -69,10 +68,12 @@ everything the verdicts dropped.
 /opt/homebrew/bin/brew autoremove
 ```
 
-`brew autoremove` then removes the 59 dependency formulae the leaves kept
-(such as `ffmpeg`, `leptonica` and the `qemu` libraries); no installed cask
-declares a formula dependency. `mac doctor` should then report no formula
-leaves; a survivor leaves the row at `N formula leaf(s)`.
+`brew autoremove` removes the dependency formulae the survivors do not need.
+It never removes formulae installed on request, so four survive as leaves:
+`autoconf` (its users `automake` and `autoconf-archive` go), `ffmpeg` (its
+users `gpac` and `mpv` go), `libyaml` (all its users go) and `tesseract` (its
+user `tesseract-lang` goes). `mac doctor` then reports `4 formula leaf(s)`;
+each needs its own verdict before the `brew` row can be `ok`.
 
 ### Remove the font casks
 
