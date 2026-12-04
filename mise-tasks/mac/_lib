@@ -92,10 +92,15 @@ rebuild() {
 # The system closure diff and apply inspect, validated: a stray stdout line
 # must not become a path the cleanup guard reads.
 build_system_closure() {
-  local out
-  out=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
-  out=${out%%$'\n'*}
-  [ -d "$out" ] || die "nix build did not return a system closure: $out"
+  local out status=0
+  out=$("$NIX" build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system") || status=$?
+  [ "$status" -eq 0 ] || die "nix build failed with exit $status"
+  case $(printf '%s\n' "$out" | awk 'NF { n++ } END { print n+0 }') in
+    1) ;;
+    *) die "nix build did not return a single system closure: $out" ;;
+  esac
+  out=$(printf '%s\n' "$out" | awk 'NF { print; exit }')
+  [ -d "$out" ] || die "nix build returned no closure at $out"
   printf '%s' "$out"
 }
 
