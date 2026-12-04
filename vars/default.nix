@@ -12,9 +12,9 @@ in
   hostname = "mac";
 
   # Spotlight exclusions enforced at activation: /nix is its own APFS volume,
-  # so mdutil can turn indexing off for it; ~/Developer is a folder, so it
-  # goes through Spotlight's privacy list. Activation and `mac doctor` read
-  # this one list.
+  # which the Nix installer mounts nobrowse so Spotlight never indexes it;
+  # ~/Developer is a folder, so it goes through Spotlight's privacy list.
+  # Activation and `mac doctor` read this one list.
   spotlightPaths = [
     "/nix"
     "${home}/Developer"

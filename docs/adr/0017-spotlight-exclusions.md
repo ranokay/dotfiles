@@ -26,9 +26,26 @@ and
 Putting `.metadata_never_index` in a folder stopped working in recent macOS,
 and renaming the folder with a `.noindex` suffix would change its path.
 
+`/nix` is not like the data volume. The Determinate Nix installer mounts the
+store with `nobrowse`: `/etc/fstab` lists it alongside
+`rw,noatime,noauto,nosuid,owners`, and `mount` prints
+`(apfs, local, nosuid, journaled, noatime, nobrowse, protect)`. Spotlight does
+not manage `nobrowse` volumes. There is no `/nix/.Spotlight-V100` store, so
+`mdutil` has no indexing state to read or set: `mdutil -i off /nix` fails with
+`unable to perform operation. (-400) unknown indexing state`, which
+[#28](https://github.com/ranokay/dotfiles/issues/28) recorded in
+`/var/db/mac/spotlight.json` after activation on `8676d6a`. Spotlight itself
+works: `mdfind -onlyin /Applications` returns 72 application bundles, while
+`mdfind -onlyin /nix` returns 0.
+
 ## Decision
 
-Activation turns indexing off for `/nix` with `mdutil -i off` and adds
+Activation turns indexing off for `/nix` with `mdutil -i off`, except for a
+`nobrowse` volume with no `$path/.Spotlight-V100` store: that volume is off by
+construction, so activation records `off` with the detail
+`nobrowse mount, no Spotlight store` and never calls `mdutil`. A `nobrowse`
+volume that has a store, and a browsable volume, keep the `mdutil -i off` then
+`mdutil -s` path. Activation adds
 `~/Developer` to the privacy list with `PlistBuddy`, restarting `mds` only when
 that list changed. The step runs as root from
 `system.activationScripts.postActivation`, is idempotent, and never changes
@@ -64,8 +81,8 @@ are the one enforcement owner.
 ## Consequences
 
 Built: `spotlight.nix`, `spotlight.sh`, the status file from
-`vars.spotlightStatus`, the `spotlight` doctor row, `tests/spotlight.sh` and
-the flake check. If TCC denies the privacy-list read or write, activation
-records `failed` and doctor warns; `docs/manual.md` gives the two user
-remedies (grant the terminal Full Disk Access and re-apply, or add the folder
-by hand and re-apply).
+`vars.spotlightStatus`, the `spotlight` doctor row, `tests/spotlight.sh`,
+`tests/spotlight-volumes.sh` and the two flake checks. If TCC denies the
+privacy-list read or write, activation records `failed` and doctor warns;
+`docs/manual.md` gives the two user remedies (grant the terminal Full Disk
+Access and re-apply, or add the folder by hand and re-apply).
