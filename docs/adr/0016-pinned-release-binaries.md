@@ -1,4 +1,4 @@
-# Fast-moving CLIs may come from a pinned upstream release binary
+# Selected CLIs may come from a pinned upstream release binary
 
 Status: Accepted
 
@@ -28,7 +28,7 @@ per artifact: `scripts/bump-mise.sh` reads the latest release tag, checks the
 asset against the release's `SHASUMS256.txt` and rebuilds the package before
 printing the new version; `scripts/bump-periphery.sh` does the same against
 GitHub's published asset digest. The daily update PR
-([#6](https://github.com/ranokay/dotfiles/issues/6)) will run the same script
+([#6](https://github.com/ranokay/dotfiles/issues/6)) will run the same bump
 next to the `llm-agents` bump; nothing updates on the Mac itself
 ([ADR 0005](0005-updates.md)).
 

@@ -1,6 +1,7 @@
-# Tools that used to be Homebrew formulae. Rule 2 in AGENTS.md:
-# no formulae from Homebrew, so each one comes from nixpkgs here. Each tool
-# has exactly one owner (rule 1): Nix, not brew and not an installer.
+# Tools that used to be Homebrew formulae. Rule 2 in AGENTS.md: no formulae
+# from Homebrew, so each one has a Nix owner here (nixpkgs, or the pinned
+# periphery-cli package). Each tool has exactly one owner (rule 1): Nix, not
+# brew and not an installer.
 { inputs, pkgs, ... }:
 {
   home.packages = with pkgs; [

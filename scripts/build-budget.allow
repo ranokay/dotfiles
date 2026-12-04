@@ -66,5 +66,5 @@
 ^op_apple_universal_v[0-9]+(\.[0-9]+)+\.pkg$         # 1Password fixed-output download
 ^mise-[0-9]{4}\.[0-9]+\.[0-9]+$                      # installs the pinned mise binary
 ^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download
-^periphery-cli-[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?$                     # installs the pinned Periphery Pro binary
+^periphery-cli-[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?$ # installs the pinned Periphery Pro binary
 ^periphery-cli_[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?_macos_arm64\.zip$ # Periphery Pro fixed-output download
