@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #MISE description="Activate the previous system generation (sudo)"
 #MISE quiet=true
+#USAGE flag "--allow-cleanup" help="Run Homebrew cleanup without confirming removals"
 set -euo pipefail
 TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 . "$TASK_DIR/_lib"
 
+allow=${usage_allow_cleanup:-false}
 need_repo
 
 list_generations() {
@@ -21,4 +23,13 @@ list_generations() {
 say "generations:"
 list_generations
 say ""
+
+# darwin-rebuild --rollback runs the previous generation's activate, so name
+# that closure before the switch and inspect it instead of the working tree
+# ([#34]). A missing previous generation is an error (2), not a guess.
+target=$(previous_system_generation)
+[ -n "$target" ] || die "no previous system generation in $SYSTEM_PROFILE"
+read -r number closure <<<"$target"
+say "rollback target: generation $number -> $closure"
+cleanup_guard "$closure" "$allow"
 rebuild --rollback

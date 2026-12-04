@@ -36,6 +36,22 @@ nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
 is declared because nix-darwin puts a nixpkgs `mas` on the activation
 PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
 
+`mac diff`, `mac apply` and `mac rollback` read the removal set from the
+system closure they are about to activate
+([#34](https://github.com/ranokay/dotfiles/issues/34)). That closure's
+`activate` script names its Brewfile and cleanup flags, and
+`brew bundle cleanup --file=<Brewfile>` without `--force` is the dry run.
+`apply` checks the closure it just built before `switch`; `rollback` names the
+generation below the current one in `$SYSTEM_PROFILE` before
+`darwin-rebuild --rollback`, so it never reads the working tree's
+`expected.json`. A non-empty set is printed entry by entry and confirmed on a
+TTY; without a TTY, `apply` and `rollback` exit 1 unless `--allow-cleanup` is
+passed. A set the closure cannot answer for (no `brew`, no `mas`, `mas list`
+failing, or an activate script the helper does not recognise) refuses with
+exit 2 unless allowed, and is never read as empty. App Store removals come
+from the closure's `mas list` compared with the Brewfile's `mas` ids, so a
+missing dry-run section is never taken as an empty set.
+
 [#1](https://github.com/ranokay/dotfiles/issues/1) landed the rest of the
 inventory. Twenty-three apps join `homebrew.casks`, and the stable `t3-code`
 cask is dropped because T3 Code (Nightly) is the only copy in use. Each of
@@ -106,8 +122,9 @@ removed while `warp` stays declared; the runbook says to reinstall the TUI if
 that cask goes.
 
 Dropping a cask from `homebrew.casks` uninstalls it and deletes every path in
-its `zap` stanza at the next `mac apply`. Trying an app therefore means
-declaring its cask, or removing it before the next apply. Cleanup also
+its `zap` stanza at the next `mac apply`, after listing and confirming the
+removals. Trying an app therefore means declaring its cask, or removing it
+before the next apply. Cleanup also
 uninstalls undeclared formulae with `brew uninstall --formula --force` and
 untaps undeclared taps; on this machine both sets are empty, because the flake
 declares no formulae and the installed taps are the three it pins.
