@@ -18,7 +18,7 @@ jq -n --arg status "$declared_status_path" '{
   version: 1,
   defaults: [],
   casks: [],
-  homebrew: {setupScript: ""},
+  homebrew: {setupScript: "", masApps: {}},
   launchd: [],
   manualBinaries: [],
   spotlight: ["/nix", "/Users/fixture/Developer"],

@@ -149,9 +149,13 @@ write_script "$script" ""
 doctor_row "script without a Taps line" taps unknown "writes no Taps target"
 
 write_script "$script" "$taps_env"
-chmod 000 "$script"
-doctor_row "unreadable script" taps unknown "is unreadable"
-chmod 644 "$script"
+# Root reads a 000 file anyway, so the unreadable case only means something
+# for the ordinary user the task runs as.
+if [ "$(id -u)" -ne 0 ]; then
+  chmod 000 "$script"
+  doctor_row "unreadable script" taps unknown "is unreadable"
+  chmod 644 "$script"
+fi
 
 jq '.homebrew.setupScript = "/nonexistent/setup-homebrew"' "$MAC_EXPECTED" >"$scratch/next.json"
 mv "$scratch/next.json" "$MAC_EXPECTED"

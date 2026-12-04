@@ -40,6 +40,7 @@ check_expected() {
     (.defaults | type == "array")
     and (.casks | type == "array")
     and (.homebrew.setupScript | type == "string")
+    and (.homebrew.masApps | type == "object")
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
