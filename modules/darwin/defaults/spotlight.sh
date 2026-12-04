@@ -9,11 +9,11 @@
 # folder exclusion is the privacy list, the Exclusions array in the data
 # volume's VolumeConfiguration.plist. `mdutil -P` dumps this file and the
 # Apple macOS 27 guide exposes the list as System Settings > Spotlight >
-# Search Privacy; published root scripts edit Exclusions and restart mds.
-# `plutil` reads the array without depending on PlistBuddy's display format.
-# mds reads the list at startup, so restart it only when the list changed.
-# Full Disk Access is the user's decision: a TCC denial is recorded as failed,
-# never bypassed here.
+# Search Privacy; ADR 0017 names the scripts that edit Exclusions and restart
+# mds. `plutil` reads the array without depending on PlistBuddy's display
+# format. mds reads the list at startup, so restart it only when the list
+# changed. Full Disk Access is the user's decision: a TCC denial is recorded as
+# failed, never bypassed here.
 set -euo pipefail
 
 if (($# < 3)); then
@@ -31,7 +31,9 @@ records=$(mktemp)
 tmp=
 trap 'rm -f "$records" "$tmp"' EXIT
 
-install -d -m 0755 -o root -g wheel /var/db/mac
+install -d -m 0755 -o root -g wheel /var/db/mac 2>/dev/null || {
+  printf 'warning: cannot create /var/db/mac\n' >&2
+}
 
 changed=false
 apply_error=
@@ -158,16 +160,21 @@ for i in "${!paths[@]}"; do
   fi
 done
 
-tmp=$(mktemp /var/db/mac/spotlight.XXXXXX)
+# The exclusions are already applied; a failed status write must not fail the
+# switch. Doctor warns when the file is missing.
 # shellcheck disable=SC2016 # jq variables, not shell
-"$jq" -s --arg generation "$generation" --arg writtenAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
-  {
-    version: 1,
-    generation: $generation,
-    writtenAt: $writtenAt,
-    paths: (map({ key: .path, value: { state: .state, detail: .detail } }) | from_entries)
-  }
-' "$records" >"$tmp"
-chmod 0644 "$tmp"
-mv "$tmp" "$status"
-printf 'spotlight: recorded %s\n' "$status" >&2
+if tmp=$(mktemp /var/db/mac/spotlight.XXXXXX) \
+  && "$jq" -s --arg generation "$generation" --arg writtenAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+    {
+      version: 1,
+      generation: $generation,
+      writtenAt: $writtenAt,
+      paths: (map({ key: .path, value: { state: .state, detail: .detail } }) | from_entries)
+    }
+  ' "$records" >"$tmp" \
+  && chmod 0644 "$tmp" \
+  && mv "$tmp" "$status"; then
+  printf 'spotlight: recorded %s\n' "$status" >&2
+else
+  printf 'warning: cannot write %s; doctor will report the missing status\n' "$status" >&2
+fi

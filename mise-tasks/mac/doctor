@@ -474,10 +474,14 @@ check_generations() {
   fi
 }
 
-# MAC_ONLY names one check for the fixture tests; doctor runs every check by
-# default. `selected` strips the check_ prefix, so MAC_ONLY=spotlight selects
+# MAC_FIXTURE_ONLY names one check for the fixture tests; it is honored only
+# with MAC_FIXTURE=1 so an ambient variable cannot narrow a real doctor run.
+# `selected` strips the check_ prefix, so MAC_FIXTURE_ONLY=spotlight selects
 # check_spotlight.
-only=${MAC_ONLY:-}
+only=
+if [ "${MAC_FIXTURE:-0}" = 1 ]; then
+  only=${MAC_FIXTURE_ONLY:-}
+fi
 selected() { [ -z "$only" ] || [ "$only" = "${1#check_}" ]; }
 
 check_expected

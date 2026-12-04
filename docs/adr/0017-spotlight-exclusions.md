@@ -14,10 +14,15 @@ setting "the indexing status for the provided volumes". It resolves a path to
 its containing volume, so `mdutil -i off ~/Developer` would turn indexing off
 for every user file on `/System/Volumes/Data`. A folder needs Spotlight's
 privacy list instead: the `Exclusions` array in
-`/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist`, which Apple's
-macOS 27 guide exposes as System Settings → Spotlight → Search Privacy.
-`mdutil -P` dumps this file (`man mdutil`), and published root scripts for the
-folder exclusion edit `Exclusions` and restart `mds`.
+`/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist`, which
+[Apple's macOS 27 guide](https://support.apple.com/guide/mac-help/prevent-spotlight-searches-specific-folders-mchl1bb43b84/mac)
+exposes as System Settings → Spotlight → Search Privacy. `mdutil -P` dumps
+this file (`man mdutil`). The plist path and the
+`PlistBuddy -c "Add :Exclusions: string …"` / `killall mds` sequence are the
+ones in
+[sid-valecha's `spotlight-exclude.sh`](https://gist.github.com/sid-valecha/dcceb5a1758e4dbfc8b6d942cde92028)
+and
+[kdeldycke's `macos-config.sh`](https://github.com/kdeldycke/dotfiles/blob/main/macos-config.sh).
 Putting `.metadata_never_index` in a folder stopped working in recent macOS,
 and renaming the folder with a `.noindex` suffix would change its path.
 

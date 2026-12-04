@@ -65,7 +65,7 @@ expect() { # name want pattern
 
 doctor_row() { # name want pattern
   local name=$1 want=$2 pattern=$3 out code=0 state detail
-  out=$(usage_json=true MAC_ONLY=spotlight MAC_EXPECTED="$MAC_EXPECTED" \
+  out=$(usage_json=true MAC_FIXTURE=1 MAC_FIXTURE_ONLY=spotlight MAC_EXPECTED="$MAC_EXPECTED" \
     MAC_SPOTLIGHT_STATUS="$MAC_SPOTLIGHT_STATUS" MAC_SYSTEM_GENERATION=gen-current \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
   state=$(printf '%s\n' "$out" | jq -r '.[] | select(.id == "spotlight") | .status')

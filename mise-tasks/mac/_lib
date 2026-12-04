@@ -122,7 +122,7 @@ spotlight_status() {
   if [ -n "${MAC_SPOTLIGHT_STATUS:-}" ]; then
     printf '%s' "$MAC_SPOTLIGHT_STATUS"
   else
-    expected '.spotlightStatus'
+    expected '.spotlightStatus // empty'
   fi
 }
 
