@@ -9,26 +9,34 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 json=${usage_json:-false}
 
+# All git reads go through one place so -C and DOTFILES are written once.
+git_dotfiles() { git -C "$DOTFILES" "$@"; }
+
 # The lock's age is the committer time of the last commit that touched it: a
-# checkout, rebase or `git restore` resets the file mtime but not the commit.
-# A lock with uncommitted changes is 0 days old, and a machine without git, or
-# a checkout with no commit touching the lock, has no age (JSON null). [#37]
+# checkout or `git restore` resets the file mtime but not the commit. A lock
+# with uncommitted changes is 0 days old, and a missing lock, a machine
+# without git, or a checkout with no commit touching the lock has no age (JSON
+# null). [#37]
 lock_age_days() {
-  local stamp
-  git -C "$DOTFILES" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+  local commit_time
+  [ -e "$DOTFILES/flake.lock" ] || {
     echo null
     return
   }
-  if [ -n "$(git -C "$DOTFILES" status --porcelain -- flake.lock 2>/dev/null)" ]; then
+  git_dotfiles rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+    echo null
+    return
+  }
+  if [ -n "$(git_dotfiles status --porcelain -- flake.lock 2>/dev/null)" ]; then
     echo 0
     return
   fi
-  stamp=$(git -C "$DOTFILES" log -1 --format=%ct -- flake.lock 2>/dev/null) || stamp=
-  if [ -z "$stamp" ]; then
+  commit_time=$(git_dotfiles log -1 --format=%ct -- flake.lock 2>/dev/null) || commit_time=
+  if [ -z "$commit_time" ]; then
     echo null
     return
   fi
-  echo $((($(date +%s) - stamp) / 86400))
+  echo $((($(date +%s) - commit_time) / 86400))
 }
 
 agent_version() {
@@ -45,7 +53,7 @@ gen=${gen:-unknown}
 age=$(lock_age_days)
 # A checkout without git is still worth reporting: an unreadable dirty count
 # is clean rather than a reason to fail the whole document.
-dirty=$(git -C "$DOTFILES" status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
+dirty=$(git_dotfiles status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
 disk=$(free_gib)
 
 if [ "$json" = true ]; then

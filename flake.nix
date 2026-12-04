@@ -170,6 +170,7 @@
                 pkgs.bash
                 pkgs.coreutils
                 pkgs.gawk
+                pkgs.gnugrep
               ];
             }
             ''

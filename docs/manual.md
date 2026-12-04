@@ -41,6 +41,11 @@ or write is denied:
       `mac apply` again;
 - [ ] or add `~/Developer` in System Settings → Spotlight → Search Privacy,
       then `mac apply` again so activation can confirm membership.
+- [ ] After a major macOS upgrade, re-run
+      [ADR 0017](adr/0017-spotlight-exclusions.md)'s probe: one fresh unique
+      file in `~/Downloads`, one in `~/Developer`, then
+      `mdfind -name <token>` returns the first within seconds and never the
+      second.
 
 ## Applications
 

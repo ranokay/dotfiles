@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # mac status reads the lock age from the committer time of the last commit
-# that touched flake.lock, not the file mtime: a checkout, rebase or
-# `git restore` resets the mtime. A dirty lock is 0 days old; a machine
-# without git, or a directory that is not a repository, is JSON null. The
+# that touched flake.lock, not the file mtime: a checkout or `git restore`
+# resets the mtime. A dirty lock is 0 days old; a missing lock, a machine
+# without git, and a directory that is not a repository are JSON null. The
 # real task runs against fixtures through MAC_DOTFILES, so the machine's own
 # checkout is never read. [#37]
 set -euo pipefail
@@ -25,8 +25,16 @@ fail() {
 }
 
 lock_age() { # bin-prefix dotfiles
-  PATH="$1:$PATH" MAC_DOTFILES="$2" usage_json=true bash "$task" |
-    jq -c '.flake_lock_age_days'
+  local out status=0
+  out=$(PATH="$1:$PATH" MAC_DOTFILES="$2" usage_json=true bash "$task") || status=$?
+  [ "$status" -eq 0 ] || fail "task" "exit $status, want 0"
+  printf '%s\n' "$out" | jq -c '.flake_lock_age_days'
+}
+
+expect() { # name want bin-prefix dotfiles
+  local got
+  got=$(lock_age "$3" "$4")
+  [ "$got" = "$2" ] || fail "$1" "age $got, want $2"
 }
 
 repo=$scratch/repo
@@ -39,31 +47,32 @@ GIT_AUTHOR_DATE="@$stamp +0000" GIT_COMMITTER_DATE="@$stamp +0000" \
   git -C "$repo" -c user.name=test -c user.email=test@example.com \
     -c commit.gpgsign=false commit -q -m lock
 
-got=$(lock_age "$stub" "$repo")
-[ "$got" = 3 ] || fail "committed" "age $got, want 3"
+expect "committed" 3 "$stub" "$repo"
 
 # A touched file is still three days old: the age is the commit's, not the
 # mtime's.
 touch "$repo/flake.lock"
-got=$(lock_age "$stub" "$repo")
-[ "$got" = 3 ] || fail "touched" "age $got, want 3"
+expect "touched" 3 "$stub" "$repo"
 
 printf '{"nodes":{}}\n' >"$repo/flake.lock"
-got=$(lock_age "$stub" "$repo")
-[ "$got" = 0 ] || fail "dirty" "age $got, want 0"
+expect "dirty" 0 "$stub" "$repo"
 
+# No repository, no commit, or no lock: JSON null.
 plain=$scratch/plain
 mkdir -p "$plain"
 printf '{}\n' >"$plain/flake.lock"
-got=$(lock_age "$stub" "$plain")
-[ "$got" = null ] || fail "not a repository" "age $got, want null"
+expect "not a repository" null "$stub" "$plain"
+
+empty=$scratch/empty
+mkdir -p "$empty"
+git -C "$empty" init -q
+expect "no commit touches the lock" null "$stub" "$empty"
 
 # A machine without git: a git that exits 127, ahead of the real one.
 nogit=$scratch/nogit
 mkdir -p "$nogit"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$nogit/git"
 chmod +x "$nogit/git"
-got=$(lock_age "$nogit:$stub" "$repo")
-[ "$got" = null ] || fail "no git" "age $got, want null"
+expect "no git" null "$nogit:$stub" "$repo"
 
 printf 'ok mac status lock age\n'

@@ -71,7 +71,7 @@ fi
 say "drift: $next"
 say "casks to $verb: $casks"
 say "App Store apps to uninstall: $app_store"
-nix store diff-closures /run/current-system "$next" 2>/dev/null | closure_diff_head
+closure_diff "$next"
 if [ "$unknown" = true ]; then
   exit 2
 fi
