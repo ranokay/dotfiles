@@ -26,8 +26,8 @@ built yet links the issue that lands it.
 `~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
 repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read
 `~/.config/mac/expected.json`, which Home Manager writes from the evaluated
-configuration; `doctor` also reads the root-owned
-`/var/db/mac/spotlight.json` that activation writes.
+configuration; `doctor` also reads the root-owned status file declared by
+`vars.spotlightStatus` that activation writes.
 
 Git hooks come from `hk.pkl`: pre-commit lints staged files with the flake's
 `lintTools`, pre-push runs `mise run check`. The global `hook.hk-*` entries

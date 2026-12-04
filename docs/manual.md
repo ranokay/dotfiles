@@ -31,8 +31,8 @@ so this repo does not rely on it.
 ## Spotlight exclusions
 
 Activation excludes `/nix` with `mdutil -i off` and `~/Developer` through
-Spotlight's privacy list, then records the result in
-`/var/db/mac/spotlight.json` for `mac doctor`. Activation never changes or
+Spotlight's privacy list, then records the result in the status file declared
+by `vars.spotlightStatus` for `mac doctor`. Activation never changes or
 weakens TCC itself ([AGENTS.md](../AGENTS.md) rule 5). If the privacy-list read
 or write is denied:
 

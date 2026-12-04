@@ -107,7 +107,7 @@ status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current off off
 expect "indexing off" ok "indexing off"
 
 # The status path is normally read from expected.json, not the fixture
-# override; this case proves activation and doctor share that one declaration.
+# override; this case proves doctor reads the declared path.
 status_fixture "$declared_status_path" gen-current off off
 unset MAC_SPOTLIGHT_STATUS
 expect "expected status path" ok "indexing off"
@@ -124,5 +124,12 @@ expect "path missing from status" warn "/nix=missing"
 jq '.spotlight = []' "$MAC_EXPECTED" >"$scratch/empty.json"
 mv "$scratch/empty.json" "$MAC_EXPECTED"
 expect "no spotlight paths" warn "no Spotlight paths"
+
+jq '.spotlight = ["/nix", "/Users/fixture/Developer"] | .spotlightStatus = ""' \
+  "$MAC_EXPECTED" >"$scratch/no-status-path.json"
+mv "$scratch/no-status-path.json" "$MAC_EXPECTED"
+unset MAC_SPOTLIGHT_STATUS
+expect "empty status path" warn "no Spotlight status path"
+export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
 
 printf 'ok spotlight\n'

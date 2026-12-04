@@ -85,10 +85,10 @@ record() {
 }
 
 fail_path() {
-  local error=$apply_error
-  failed_paths+=("$1")
+  local path=$1 error=$2
+  failed_paths+=("$path")
   failed_errors+=("$error")
-  printf 'warning: %s: %s\n' "$1" "$error" >&2
+  printf 'warning: %s: %s\n' "$path" "$error" >&2
 }
 
 measure_volume() {
@@ -130,11 +130,11 @@ for i in "${!paths[@]}"; do
   path=${paths[$i]}
   if [ "${kinds[$i]}" = volume ]; then
     if ! apply_volume "$path"; then
-      fail_path "$path"
+      fail_path "$path" "$apply_error"
     fi
   else
     if ! apply_folder "$path"; then
-      fail_path "$path"
+      fail_path "$path" "$apply_error"
     fi
   fi
 done
