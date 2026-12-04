@@ -182,8 +182,9 @@ check_brew() {
 }
 
 # Every declared App Store id must appear in `mas list`. Undeclared installed
-# apps are `mac diff`'s report, the same split check_brew uses for casks.
-# Without mas the row cannot answer, and an unknown must never read as ok.
+# apps are `mac diff`'s report, the same split check_brew uses for casks. The
+# row needs mas whether or not apps are declared: without it the answer is
+# unknown, never ok.
 check_mas() {
   local mas declared installed missing total
   mas=$(mas_command)
