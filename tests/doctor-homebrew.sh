@@ -133,6 +133,21 @@ doctor_row "running generation names no bundle line" mas unknown "has no mas"
 unset MAC_RUNNING_SYSTEM
 export MAC_MAS="$mas"
 
+# A malformed masApps is a configuration error (2) with the "run mac apply"
+# instruction, not a jq error halfway through the row.
+jq '.homebrew.masApps = []' "$MAC_EXPECTED" >"$scratch/next.json"
+mv "$scratch/next.json" "$MAC_EXPECTED"
+code=0
+out=$(env MAC_FIXTURE=1 MAC_FIXTURE_ONLY=mas MAC_EXPECTED="$MAC_EXPECTED" \
+  bash "$here/../mise-tasks/mac/doctor" 2>&1) || code=$?
+[ "$code" -eq 2 ] || fail "malformed masApps" "exit $code, want 2 ($out)"
+case "$out" in
+  *"incomplete"*) ;;
+  *) fail "malformed masApps" "output lacks the incomplete instruction: $out" ;;
+esac
+printf 'ok malformed masApps\n'
+write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
+
 # --- taps ---
 
 write_script "$script" "$taps_env"
