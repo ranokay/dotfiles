@@ -67,8 +67,9 @@ in
     # which keeps the existing bundle (docs/runbook.md has the one-time
     # commands). Ardia, BetterAudio and Droppy stay manual because the cask
     # ships a stable build while the installed app is a nightly or beta, and
-    # Glance and Fedora Media Writer because their pinned casks are disabled by
-    # the tap; docs/manual.md lists them with the rest.
+    # Glance and Fedora Media Writer because their pinned casks
+    # (`glance-chamburr`, `fedora-media-writer`) are disabled by the tap;
+    # docs/manual.md lists them with the rest.
     casks = [
       "1password"
       "aldente"

@@ -49,8 +49,9 @@ not a path: a real `Taps` directory blocks the next activation.
 
 ### Adopt the casks already installed
 
-`brew bundle` adopts an existing app instead of downloading over it. The rules
-are in [ADR 0007](adr/0007-homebrew.md): a cask without `auto_updates` refuses a
+`brew bundle` adopts an existing app instead of downloading over it
+(`Library/Homebrew/bundle/installer.rb`). The rules are in
+[ADR 0007](adr/0007-homebrew.md): a cask without `auto_updates` refuses a
 version mismatch, a `pkg` or `installer` cask runs its vendor installer, and
 `--adopt` conflicts with `--force`.
 

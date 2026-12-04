@@ -49,7 +49,7 @@ the `homebrew.casks` list in
 | Droppy Playground | No cask. |
 | Fedora Media Writer | The pinned cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
 | Feel My Mac | No cask. |
-| Glance | The pinned cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
+| Glance | The pinned `glance-chamburr` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
 | IDA Free 9.3 | No cask. |
 | Kiri | No cask. |
 | PrefEdit | No cask. |

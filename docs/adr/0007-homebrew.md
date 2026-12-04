@@ -42,11 +42,13 @@ those casks was checked against the installed bundle: the `app` artifact name,
 the `CFBundleIdentifier`, and the TeamIdentifier against the vendor on the
 cask homepage. Five proposal apps stay manual: Ardia, BetterAudio and Droppy
 are nightly or beta copies, and Glance's and Fedora Media Writer's pinned
-casks are disabled by the tap because they fail Gatekeeper. `docs/manual.md`
-carries every manual app with its reason.
+casks (`glance-chamburr`, `fedora-media-writer`) are disabled by the tap
+because they fail Gatekeeper. `docs/manual.md` carries every manual app with
+its reason.
 
-Adoption is not a reinstall. `brew bundle` passes `--adopt`, which keeps the
-existing app bundle and discards the download. For a cask without
+Adoption is not a reinstall. `brew bundle` passes `--adopt` to the install it
+runs (`Library/Homebrew/bundle/installer.rb`), which keeps the existing app
+bundle and discards the download. For a cask without
 `auto_updates`, Homebrew refuses when the installed and staged bundle versions
 differ, and a `pkg` or `installer` artifact ignores adoption and runs the
 vendor installer; those casks get one ordered pre-install before `mac apply`
