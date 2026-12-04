@@ -153,6 +153,31 @@ Homebrew formula, so the check works on a machine that has no formulae.
 This is a one-time migration, not a task: after it runs the block is a no-op
 and `mac diff` reports `casks to remove: none`.
 
+### Remove the retired app leftovers
+
+The [#1](https://github.com/ranokay/dotfiles/issues/1) inventory retires Glaze
+and Threadbear Runner. Their two launch agents and the Threadbear `tb` launcher
+are no longer tolerated by `modules/home/launchd-exceptions.nix` or
+`modules/home/manual-binaries.nix`, so `mac doctor` reports the `launchd` and
+`installers` rows until they go. After the apps are removed (the removal step
+in the [#1](https://github.com/ranokay/dotfiles/issues/1) cutover), run this
+once:
+
+```sh
+launchctl bootout gui/$(id -u)/app.glaze.macos.main.cross-app-broker 2>/dev/null || true
+launchctl bootout gui/$(id -u)/com.mikerosoft.threadbear.runner 2>/dev/null || true
+for file in \
+  "$HOME/Library/LaunchAgents/app.glaze.macos.main.cross-app-broker.plist" \
+  "$HOME/Library/LaunchAgents/com.mikerosoft.threadbear.runner.plist" \
+  "$HOME/.local/bin/tb"; do
+  [ -e "$file" ] && mv "$file" "$HOME/.Trash/"
+done
+```
+
+`launchctl bootout` stops a loaded job; the files are what keep doctor
+warning. On a fresh machine the jobs and files do not exist, so the block is a
+no-op.
+
 ### Removing pre-Nix mise state
 
 A machine that predates this configuration still has global mise installs and
