@@ -46,9 +46,9 @@ flowchart TD
 ```
 
 Home Manager writes `expected.json` from the evaluated configuration, so
-`mac doctor` audits the machine against what activation wrote. `mac diff`
-builds the next closure from the flake and compares it with the running
-system.
+`mac doctor` audits the machine against the last activated configuration.
+`mac diff` builds the next closure from the flake and compares it with the
+running system.
 
 ## What's managed
 
@@ -64,8 +64,7 @@ system.
   ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md)).
 - launchd jobs the flake declares, and the installer-owned exceptions that
   `mac doctor` tolerates by label.
-- The `mac` tasks, and the `expected.json` that `mac doctor` and `mac clean`
-  read.
+- The `mac` tasks.
 
 Deliberately not managed: TCC grants, licences, sign-ins, the App Store
 account, app-owned state, apps outside both Nix and Homebrew and launchd jobs
@@ -80,15 +79,15 @@ owned by their installers. They are rebuilt by hand after a restore; see
 | `mac diff` | Drift and removals the next activation would apply. |
 | `mac apply` | Build and activate (sudo, Touch ID). |
 | `mac doctor` | Audit the machine against the generated expectations. |
-| `mac clean` | Clean caches, generations, mise state or backups. |
+| `mac clean` | Clean caches, generations, pre-Nix state or backups. |
 | `mac rollback` | Activate the previous generation (sudo). |
 
 When there is a removal set, `mac apply` and `mac rollback` print it for the
-closure they are about to activate and wait for confirmation. Because cleanup
-is `zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
+closure they are about to activate. Unless `--allow-cleanup` is passed, they
+wait for confirmation and exit 1 outside a terminal. Because cleanup is
+`zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
 and any App Store app missing from `homebrew.masApps` is uninstalled while
-that list is non-empty. In that case they exit 1 outside a terminal unless
-`--allow-cleanup` is passed
+that list is non-empty
 ([ADR 0007](docs/adr/0007-homebrew.md)).
 
 ## Updates
