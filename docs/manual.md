@@ -21,6 +21,19 @@ proprietary tools" below: those are Nix-owned, listed for provenance.
 - [ ] Accessibility: only what needs it.
 - [ ] No security feature disabled to make a tool work.
 
+## Spotlight exclusions
+
+Activation excludes `/nix` with `mdutil -i off` and `~/Developer` through
+Spotlight's privacy list, then records the result in
+`/var/db/mac/spotlight.json` for `mac doctor`. Activation never changes TCC
+itself ([AGENTS.md](../AGENTS.md) rule 5). If the privacy-list read or write is
+denied:
+
+- [ ] Either grant the terminal that runs `mac apply` Full Disk Access, then
+      `mac apply` again;
+- [ ] or add `~/Developer` in System Settings → Spotlight → Search Privacy,
+      then `mac apply` again so activation can confirm membership.
+
 ## Applications
 
 - [ ] App Store signed in before activation; `homebrew.masApps` declares the

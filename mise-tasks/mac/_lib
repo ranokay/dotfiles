@@ -10,6 +10,7 @@ export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 
 DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
+SPOTLIGHT_STATUS=${MAC_SPOTLIGHT_STATUS:-/var/db/mac/spotlight.json}
 
 SYSTEM_PROFILE=/nix/var/nix/profiles/system
 HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
@@ -100,6 +101,57 @@ need_expected() {
 }
 
 expected() { jq -r "$1" "$EXPECTED"; }
+
+# Activation records what it measured in a root-owned file. Doctor reads it
+# because mdutil cannot report a folder's privacy-list state and reports
+# "unknown" for the /nix volume as a user. The system generation in the file
+# is the freshness key: a rebuild or rollback that did not run the step warns
+# instead of claiming the exclusions are current.
+spotlight_generation() {
+  if [ -n "${MAC_SYSTEM_GENERATION:-}" ]; then
+    printf '%s' "$MAC_SYSTEM_GENERATION"
+  else
+    readlink /run/current-system 2>/dev/null || true
+  fi
+}
+
+# Print ok<TAB>detail or warn<TAB>detail; never unknown, because the file
+# either proves the measured state or doctor must warn.
+spotlight_verdict() {
+  local generation recorded path state detail findings=()
+  if [ ! -f "$SPOTLIGHT_STATUS" ]; then
+    printf 'warn\tno Spotlight status at %s; run mac apply\n' "$SPOTLIGHT_STATUS"
+    return 0
+  fi
+  if ! jq -e '.version == 1 and (.paths | type == "object")' "$SPOTLIGHT_STATUS" >/dev/null 2>&1; then
+    printf 'warn\tSpotlight status at %s is unreadable; run mac apply\n' "$SPOTLIGHT_STATUS"
+    return 0
+  fi
+  generation=$(spotlight_generation)
+  if [ -z "$generation" ]; then
+    printf 'warn\tcannot read the running system generation; run mac apply\n'
+    return 0
+  fi
+  recorded=$(jq -r '.generation // empty' "$SPOTLIGHT_STATUS" 2>/dev/null || true)
+  if [ "$recorded" != "$generation" ]; then
+    printf 'warn\tSpotlight status is from %s, not the running %s; run mac apply\n' "${recorded:-unknown}" "$generation"
+    return 0
+  fi
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    state=$(jq -r --arg path "$path" '.paths[$path].state // empty' "$SPOTLIGHT_STATUS" 2>/dev/null || true)
+    detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$SPOTLIGHT_STATUS" 2>/dev/null || true)
+    if [ "$state" != off ]; then
+      findings+=("$path=${state:-missing}${detail:+ ($detail)}")
+    fi
+  done < <(jq -r '.spotlight[]' "$EXPECTED")
+  if [ ${#findings[@]} -gt 0 ]; then
+    printf 'warn\t%s; run mac apply\n' "$(printf '%s\n' "${findings[@]}" | paste -sd ';' -)"
+  else
+    printf 'ok\tindexing off for %s (recorded at %s)\n' "$(jq -r '.spotlight | join(", ")' "$EXPECTED")" "$generation"
+  fi
+  return 0
+}
 
 # Homebrew's launcher is on PATH but its bin directory is not (rule 2), and
 # nix-homebrew fixes the prefix, so tasks reach brew by absolute path. Both

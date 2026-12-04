@@ -140,7 +140,8 @@
         shellcheck =
           pkgs.runCommandLocal "check-shellcheck" { nativeBuildInputs = [ lintTools.shellcheck ]; }
             ''
-              shellcheck ${self}/scripts/*.sh ${self}/tests/*.sh
+              shellcheck ${self}/scripts/*.sh ${self}/tests/*.sh \
+                ${self}/modules/darwin/defaults/spotlight.sh
               find ${self}/mise-tasks -type f -print0 | xargs -0 shellcheck
               touch $out
             '';
@@ -165,6 +166,20 @@
           bash ${self}/tests/taps.sh
           touch $out
         '';
+
+        spotlight =
+          pkgs.runCommandLocal "check-spotlight"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/spotlight.sh
+              touch $out
+            '';
 
         # The membership helper is pure evaluation, so its fixture asserts
         # there and the failed check stops the gate before activation.

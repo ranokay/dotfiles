@@ -2,8 +2,9 @@
 {
   system.defaults = {
     NSGlobalDomain = {
-      # Function keys send F1–F12 without holding fn.
-      "com.apple.keyboard.fnState" = true;
+      # Media keys by default; hold fn for F1–F12. The value is live after
+      # activation; the key behavior applies at the next login.
+      "com.apple.keyboard.fnState" = false;
       # Fast key repeat; holding a key repeats instead of opening the accent picker.
       KeyRepeat = 2;
       InitialKeyRepeat = 15;
@@ -91,7 +92,10 @@
       AutoHide = false;
       StandardHideDesktopIcons = false;
       StageManagerHideWidgets = false;
-      EnableStandardClickToShowDesktop = true;
+      # A wallpaper click is not a button; showing the desktop is deliberate,
+      # not an accidental click on the background. WindowManager applies it at
+      # login, or after `killall WindowManager`.
+      EnableStandardClickToShowDesktop = false;
     };
 
     desktopservices = {

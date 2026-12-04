@@ -1,0 +1,16 @@
+# Spotlight exclusions run as root at the end of activation, after Home
+# Manager and before /run/current-system moves, and record what they measured
+# in /var/db/mac/spotlight.json for `mac doctor`. The paths are data in vars,
+# shared with the expectation `mac doctor` uses.
+{
+  lib,
+  pkgs,
+  vars,
+  ...
+}:
+{
+  system.activationScripts.postActivation.text = lib.mkAfter ''
+    echo >&2 "spotlight exclusions..."
+    JQ=${pkgs.jq}/bin/jq /bin/bash ${./spotlight.sh} "$(readlink -f "$systemConfig")" ${lib.escapeShellArgs vars.spotlightPaths}
+  '';
+}

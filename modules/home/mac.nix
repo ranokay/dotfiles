@@ -8,6 +8,7 @@
   lib,
   inputs,
   osConfig,
+  vars,
   ...
 }:
 let
@@ -264,11 +265,8 @@ let
       installerAgeDays = 30;
     };
     # The store is immutable and huge, and the source tree is churn; indexing
-    # either buys Spotlight nothing.
-    spotlight = [
-      "/nix"
-      "${home}/Developer"
-    ];
+    # either buys Spotlight nothing. The activation step reads the same list.
+    spotlight = vars.spotlightPaths;
   };
 
   taskDir = ../../mise-tasks/mac;

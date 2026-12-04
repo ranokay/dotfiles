@@ -16,6 +16,8 @@
       };
 
       keyboard = {
+        # On by choice: macOS then draws a focus ring on a dialog's first
+        # button before any key is pressed.
         keyboardNavigation = true;
         textInput = {
           addPeriodWithDoubleSpace = false;

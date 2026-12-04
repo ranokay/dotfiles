@@ -443,31 +443,17 @@ check_startup() {
   fi
 }
 
+# Activation records the measured exclusion in a root-owned, world-readable
+# file; doctor only reads it. mdutil reports "unknown" for the /nix volume to
+# a user and cannot report a folder's privacy-list membership, and a sudo
+# prompt is exactly what this row must not need.
 check_spotlight() {
-  local path out results=() enabled=() unknown_paths=()
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    out=$(sudo -n /usr/bin/mdutil -s "$path" 2>&1) || true
-    case "$out" in
-      *"Indexing disabled"*)
-        results+=("$path=off")
-        ;;
-      *"Indexing enabled"*)
-        results+=("$path=on")
-        enabled+=("$path")
-        ;;
-      *)
-        results+=("$path=unknown")
-        unknown_paths+=("$path")
-        ;;
-    esac
-  done < <(jq -r '.spotlight[]' "$EXPECTED")
-  if [ ${#enabled[@]} -gt 0 ]; then
-    warn spotlight "indexing on for ${enabled[*]}; measured: ${results[*]}"
-  elif [ ${#unknown_paths[@]} -gt 0 ]; then
-    unknown spotlight "${unknown_paths[*]}: mdutil needs root and sudo -n has no cached credential; run mac doctor right after mac apply"
+  local verdict detail
+  IFS=$'\t' read -r verdict detail < <(spotlight_verdict)
+  if [ "$verdict" = ok ]; then
+    ok spotlight "$detail"
   else
-    ok spotlight "indexing off for ${results[*]}"
+    warn spotlight "$detail"
   fi
 }
 
