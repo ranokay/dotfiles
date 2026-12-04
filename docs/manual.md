@@ -81,7 +81,7 @@ the `homebrew.casks` list in
 | VeraVox | No cask. |
 | WallBe | No cask. |
 | WheelClick | No cask. |
-| Xcode | App Store app installed by hand; it is not in `masApps`. |
+| Xcode | Installed by hand from Apple's developer download; it has no App Store receipt, so `mas list` does not see it and `masApps` cleanup cannot remove it. |
 | Claude Code URL Handler | Installed by the Claude Code CLI into `~/Applications`. |
 
 `Activation Tool` (Screen Studio), `Factory` (the agent host installer),
@@ -117,6 +117,8 @@ binaries. The names it tolerates are data in
 - Ardia CLI, Cua, and the CuaDriver CLI link: the `cuadriver` cask owns the
   app, while `~/.local/bin/cua-driver` is the link Cua's installer left.
 - Warp TUI: a separate binary under `~/.warp/tui`, not the `warp` cask's app.
+  The cask's `zap` list covers `~/.warp`, so removing that cask deletes the
+  TUI too; reinstall it afterward.
 - Serena, Lume and droppykit.
 - `N_m3u8DL-RE` and Poetry in `~/.local/bin`; the Bun-global Codacy/OCR/Oxc
   tools are no longer on PATH.

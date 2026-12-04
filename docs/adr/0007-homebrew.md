@@ -24,13 +24,14 @@ explicit trust, so the CompressO cask is declared in
 `nix-homebrew.trust.casks`. Cask versions then move only when the weekly
 update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 
-`onActivation.cleanup` is `"zap"` only when `vars.homebrewZap` is true, and
-that boolean stays false until the [#1](https://github.com/ranokay/dotfiles/issues/1)
-cutover is verified. `mac diff`
-lists the installed casks the declaration does not contain, which is the set
-a zap would remove; `mac doctor` reports declared-but-missing casks, formula
-leaves and a mutable Taps directory, so the two never repeat each other. Fonts
-come from
+`onActivation.cleanup` is `"zap"` (`vars.homebrewZap`). It was flipped for
+[#25](https://github.com/ranokay/dotfiles/issues/25) after the inventory
+landed and the zap audit found nothing installed that cleanup would remove.
+`mac diff` lists installed casks the declaration does not contain as
+`casks to zap`, and App Store apps whose ids are not in `homebrew.masApps` as
+`App Store apps to uninstall`; `mac doctor` reports declared-but-missing
+casks, formula leaves and a mutable Taps directory, so the two never repeat
+each other. Fonts come from
 nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
 is declared because nix-darwin puts a nixpkgs `mas` on the activation
 PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.
@@ -84,7 +85,7 @@ them, `periphery-pro/tap/periphery-cli`, is replaced by the pinned release
 binary in [ADR 0016](0016-pinned-release-binaries.md) and removed by the
 one-time formula cleanup in [docs/runbook.md](../runbook.md). The
 four font casks are gone from `homebrew.casks`; `fonts.packages` provides the
-same families. `mac diff` prints `casks to remove` from the
+same families. `mac diff` prints `casks to zap` from the
 generated expectations versus `brew list --cask`, and `mac doctor` no longer
 repeats that list. `mac apply` and `mac update` preflight the Taps directory
 and print the move command instead of failing activation halfway; the same
@@ -94,8 +95,32 @@ The runbook also carries the one-time removal of the font casks that
 `cleanup = "none"` leaves installed, and the ordered adoption commands for the
 [#1](https://github.com/ranokay/dotfiles/issues/1) cutover.
 
-The `zap` cleanup is not enabled yet. Flipping it needs `t3-code` absent from
-`brew list --cask` first: the stable cask's `zap` list shares
-`com.t3tools.t3code` paths with T3 Code (Nightly), which is the running agent
-host. The flip waits for `mac doctor` to exit 0 and `mac diff` to report no
-drift and no casks to remove.
+The `zap` cleanup is on ([#25](https://github.com/ranokay/dotfiles/issues/25)).
+All four preconditions held: `t3-code` was absent from `brew list --cask`,
+`mac diff` reported no drift and no casks to remove, `mac doctor` exited 0,
+and the zap audit on the pinned `homebrew-cask` revision found no declared
+cask whose `zap` stanza reaches a manual app's bundle or data. The audit did
+find one latent overlap with a manual tool: `warp`'s `zap` list includes
+`~/.warp`, which also holds the Warp TUI (`docs/manual.md`). Nothing is
+removed while `warp` stays declared; the runbook says to reinstall the TUI if
+that cask goes.
+
+Dropping a cask from `homebrew.casks` uninstalls it and deletes every path in
+its `zap` stanza at the next `mac apply`. Trying an app therefore means
+declaring its cask, or removing it before the next apply. Cleanup also
+uninstalls undeclared formulae with `brew uninstall --formula --force` and
+untaps undeclared taps; on this machine both sets are empty, because the flake
+declares no formulae and the installed taps are the three it pins.
+
+App Store apps follow the same rule while at least one is declared:
+Homebrew's `mac_app_store` bundle extension uninstalls every `mas list` app
+whose id is not a Brewfile `mas` entry, contrary to nix-darwin's
+`homebrew.masApps` option documentation, which still says removed apps are
+not uninstalled. With an empty `masApps` the extension returns no cleanup
+items and nothing is uninstalled. In the pinned brew (`brew-src` 7.0.15,
+the `nix-homebrew` input), `Library/Homebrew/bundle/extensions/mac_app_store.rb:145`
+(`cleanup_items`) returns every `mas list` app whose id is not a Brewfile
+`mas` entry, and `:158` (`uninstall_package!`) runs `mas uninstall`.
+nix-darwin puts that `mas` on the activation PATH, so cleanup runs it.
+`mac diff` reports the set as `App Store apps to uninstall`, and `mas list`
+on this machine is exactly the eight declared ids.

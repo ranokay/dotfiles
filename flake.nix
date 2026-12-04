@@ -167,6 +167,22 @@
           touch $out
         '';
 
+        homebrew-cleanup =
+          pkgs.runCommandLocal "check-homebrew-cleanup"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.coreutils
+                pkgs.gawk
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/homebrew-cleanup.sh
+              touch $out
+            '';
+
         spotlight =
           pkgs.runCommandLocal "check-spotlight"
             {

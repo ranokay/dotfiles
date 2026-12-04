@@ -215,6 +215,13 @@ let
     };
     # nix-homebrew exposes each cask as an attrset with its name.
     casks = map (cask: if builtins.isAttrs cask then cask.name else cask) osConfig.homebrew.casks;
+    homebrew = {
+      # The next activation's cleanup mode, so `mac diff` can say whether a
+      # removal zaps data (ADR 0007).
+      inherit (osConfig.homebrew.onActivation) cleanup;
+      # App Store ids by display name; `mac diff` compares them with `mas list`.
+      inherit (osConfig.homebrew) masApps;
+    };
     firewall = {
       enable = osConfig.networking.applicationFirewall.enable;
       stealth = osConfig.networking.applicationFirewall.enableStealthMode;
