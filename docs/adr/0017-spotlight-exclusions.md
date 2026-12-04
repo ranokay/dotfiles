@@ -32,8 +32,8 @@ Activation turns indexing off for `/nix` with `mdutil -i off` and adds
 `~/Developer` to the privacy list with `PlistBuddy`, restarting `mds` only when
 that list changed. The step runs as root from
 `system.activationScripts.postActivation`, is idempotent, and never changes
-TCC. It records the measured state and the new system generation in a
-root-owned, world-readable `/var/db/mac/spotlight.json`.
+TCC. It records the measured state and the new system generation in the
+root-owned, world-readable status file declared by `vars.spotlightStatus`.
 
 `mac doctor` reads that file, never `sudo`. It reports `ok` only when every
 expected path is `off` for the running generation; a missing or stale file, an
@@ -59,8 +59,9 @@ are the one enforcement owner.
 
 ## Consequences
 
-Built: `spotlight.nix`, `spotlight.sh`, `/var/db/mac/spotlight.json`, the
-`spotlight` doctor row, `tests/spotlight.sh` and the flake check. If TCC
-denies the privacy-list read or write, activation records `failed` and doctor
-warns; `docs/manual.md` gives the two user remedies (grant the terminal Full
-Disk Access and re-apply, or add the folder by hand and re-apply).
+Built: `spotlight.nix`, `spotlight.sh`, the status file from
+`vars.spotlightStatus`, the `spotlight` doctor row, `tests/spotlight.sh` and
+the flake check. If TCC denies the privacy-list read or write, activation
+records `failed` and doctor warns; `docs/manual.md` gives the two user
+remedies (grant the terminal Full Disk Access and re-apply, or add the folder
+by hand and re-apply).

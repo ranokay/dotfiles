@@ -19,7 +19,7 @@ in
     "/nix"
     "${home}/Developer"
   ];
-  # Activation records the measured Spotlight state here; doctor reads it.
+  # The status path is machine policy so activation and doctor cannot drift.
   spotlightStatus = "/var/db/mac/spotlight.json";
 
   # Homebrew cleanup. `zap` uninstalls every cask that homebrew.casks does

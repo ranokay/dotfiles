@@ -7,14 +7,14 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
-expected_status="$scratch/status.json"
+declared_status_path="$scratch/status.json"
 trap 'rm -rf "$scratch"' EXIT
 
 export MAC_EXPECTED="$scratch/expected.json"
 export MAC_SYSTEM_GENERATION=gen-current
 export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
 
-jq -n --arg status "$expected_status" '{
+jq -n --arg status "$declared_status_path" '{
   version: 1,
   defaults: [],
   casks: [],
@@ -68,6 +68,7 @@ doctor_row() { # name want pattern
   local name=$1 want=$2 pattern=$3 out code=0 state detail
   local args=(
     usage_json=true
+    MAC_FIXTURE=1
     MAC_FIXTURE_ONLY=spotlight
     MAC_EXPECTED="$MAC_EXPECTED"
     MAC_SYSTEM_GENERATION=gen-current
@@ -107,7 +108,7 @@ expect "indexing off" ok "indexing off"
 
 # The status path is normally read from expected.json, not the fixture
 # override; this case proves activation and doctor share that one declaration.
-status_fixture "$expected_status" gen-current off off
+status_fixture "$declared_status_path" gen-current off off
 unset MAC_SPOTLIGHT_STATUS
 expect "expected status path" ok "indexing off"
 export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"

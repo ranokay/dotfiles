@@ -85,9 +85,10 @@ record() {
 }
 
 fail_path() {
+  local error=$apply_error
   failed_paths+=("$1")
-  failed_errors+=("$apply_error")
-  printf 'warning: %s: %s\n' "$1" "$apply_error" >&2
+  failed_errors+=("$error")
+  printf 'warning: %s: %s\n' "$1" "$error" >&2
 }
 
 measure_volume() {
