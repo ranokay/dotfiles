@@ -35,7 +35,9 @@ nix run .#darwin-rebuild -- switch --flake .#mac
 
 The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
 and every package, cask and App Store app declared by the flake. Licences and
-manual exceptions remain on the checklist.
+manual exceptions remain on the checklist. On a machine that already has the
+apps, run [Adopt the casks already installed](#adopt-the-casks-already-installed)
+before that switch: a cask whose installed bundle cannot be adopted stops it.
 
 ### Existing Homebrew taps
 
@@ -103,11 +105,9 @@ for cask in aldente android-studio expo-orbit helium-browser jetbrains-toolbox \
     printf 'adopt failed for %s; stop and check why before continuing\n' "$cask"
 done
 
-# These casks do not declare auto_updates and do not adopt cleanly: four are
-# older than the pinned cask, and Fedora Media Writer has no
-# CFBundleShortVersionString, so Homebrew falls back to a byte diff. Install
-# the cask build over the app once.
-for cask in easyfind fedora-media-writer mp3tag musicbrainz-picard rustdesk; do
+# These casks are older than the pinned cask and do not declare auto_updates,
+# so adoption refuses; install the cask build over the app once.
+for cask in easyfind mp3tag musicbrainz-picard rustdesk; do
   /opt/homebrew/bin/brew install --cask --force "$cask" ||
     printf 'reinstall failed for %s; fix it before continuing\n' "$cask"
 done
@@ -159,8 +159,8 @@ The [#1](https://github.com/ranokay/dotfiles/issues/1) inventory retires Glaze
 and Threadbear Runner. Their two launch agents and the Threadbear `tb` launcher
 are no longer tolerated by `modules/home/launchd-exceptions.nix` or
 `modules/home/manual-binaries.nix`, so `mac doctor` reports the `launchd` and
-`installers` rows until they go. After the apps are removed (the removal step
-in the [#1](https://github.com/ranokay/dotfiles/issues/1) cutover), run this
+`installers` rows until they go. After the apps are removed (the removal list
+in the [#1](https://github.com/ranokay/dotfiles/issues/1) decision), run this
 once:
 
 ```sh
@@ -170,13 +170,13 @@ for file in \
   "$HOME/Library/LaunchAgents/app.glaze.macos.main.cross-app-broker.plist" \
   "$HOME/Library/LaunchAgents/com.mikerosoft.threadbear.runner.plist" \
   "$HOME/.local/bin/tb"; do
-  [ -e "$file" ] && mv "$file" "$HOME/.Trash/"
+  if [ -e "$file" ] || [ -L "$file" ]; then mv "$file" "$HOME/.Trash/"; fi
 done
 ```
 
-`launchctl bootout` stops a loaded job; the files are what keep doctor
-warning. On a fresh machine the jobs and files do not exist, so the block is a
-no-op.
+`launchctl bootout` stops a loaded job; the files are what make `mac doctor`
+keep warning. On a fresh machine the jobs and files do not exist, so the block
+is a no-op.
 
 ### Removing pre-Nix mise state
 
