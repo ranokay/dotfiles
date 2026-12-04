@@ -23,10 +23,17 @@ current=$(readlink /run/current-system 2>/dev/null || true)
 # exit code (ADR 0007).
 declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")
 cleanup=$(jq -r '.homebrew.cleanup // "none"' "$declared")
+declared_mas_apps "$declared" >"$work/declared-mas"
 casks="unknown (no $BREW)"
 casks_json=null
 app_store="unknown (no $BREW)"
 app_store_json=null
+if [ ! -s "$work/declared-mas" ]; then
+  # Homebrew skips the mac_app_store extension when the Brewfile declares no
+  # mas entry, so there is nothing to uninstall even if mas is missing.
+  app_store="none (no masApps declared)"
+  app_store_json='[]'
+fi
 if [ -x "$BREW" ]; then
   # Files, not process substitution: a failing brew or jq must stop the task
   # (2) instead of leaving an empty list that reads as "none".
@@ -37,24 +44,20 @@ if [ -x "$BREW" ]; then
   casks=${casks:-none}
   casks_json=$(printf '%s' "$removals" | jq -R 'select(length > 0)' | jq -s .)
 
-  mas=$(activation_mas "$next")
-  if [ "$(jq -r '.homebrew.masApps // {} | length' "$declared")" -eq 0 ]; then
-    # Homebrew skips App Store cleanup when the Brewfile declares no mas
-    # entry, so there is nothing to uninstall even if mas is missing.
-    app_store="none (no masApps declared)"
-    app_store_json='[]'
-  elif [ -z "$mas" ]; then
-    app_store="unknown (no mas in the next activation)"
-  elif "$mas" list >"$work/mas-list" 2>/dev/null; then
-    declared_mas_apps "$declared" >"$work/declared-mas"
-    installed_mas_apps <"$work/mas-list" >"$work/installed-mas"
-    removals=$(mas_removals "$work/declared-mas" "$work/installed-mas")
-    app_store=$(printf '%s\n' "$removals" | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
-    app_store=${app_store:-none}
-    app_store_json=$(printf '%s\n' "$removals" | jq -R -s '
-      split("\n") | map(select(length > 0) | split("\t") | { id: (.[0] | tonumber), name: .[1] })')
-  else
-    app_store="unknown (mas list failed; not signed in?)"
+  if [ -s "$work/declared-mas" ]; then
+    mas=$(activation_mas "$next")
+    if [ -z "$mas" ]; then
+      app_store="unknown (no mas in the next activation)"
+    elif "$mas" list >"$work/mas-list" 2>/dev/null; then
+      installed_mas_apps <"$work/mas-list" >"$work/installed-mas"
+      removals=$(mas_removals "$work/declared-mas" "$work/installed-mas")
+      app_store=$(printf '%s\n' "$removals" | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
+      app_store=${app_store:-none}
+      app_store_json=$(printf '%s\n' "$removals" | jq -R -s '
+        split("\n") | map(select(length > 0) | split("\t") | { id: (.[0] | tonumber), name: .[1] })')
+    else
+      app_store="unknown (mas list failed; not signed in?)"
+    fi
   fi
 fi
 

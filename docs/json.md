@@ -31,7 +31,7 @@ document; stderr says what failed.
 ```
 
 ```json
-{ "drift": true, "next": "store path", "current": "store path", "cleanup": "zap", "casks_to_remove": ["font-geist"], "app_store_apps_to_uninstall": [{ "id": 497799835, "name": "Xcode" }] }
+{ "drift": true, "next": "store path", "current": "store path", "cleanup": "zap", "casks_to_remove": ["font-geist"], "app_store_apps_to_uninstall": [{ "id": 1234567890, "name": "Example App" }] }
 ```
 
 `drift` is true when the built system differs from `/run/current-system`; the
@@ -42,10 +42,10 @@ expectations; when `cleanup` is `"zap"` they are removed with their data.
 `app_store_apps_to_uninstall` lists `mas list` ids that `homebrew.masApps`
 does not declare, which cleanup uninstalls while at least one is declared;
 when `masApps` is empty, Homebrew skips App Store cleanup and this is `[]`.
-Both are reporting only: they
-not affect `drift` or the exit code. `casks_to_remove` is `null` when
+Both are reporting only: they do not affect `drift` or the exit code.
+`casks_to_remove` is `null` when
 `/opt/homebrew/bin/brew` is missing; `app_store_apps_to_uninstall` is `null`
-when `mas` or its `mas list` is unavailable.
+when `masApps` is non-empty and brew, `mas` or its `mas list` is unavailable.
 
 ## doctor
 

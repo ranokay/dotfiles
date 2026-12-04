@@ -165,8 +165,8 @@ list, run `mac diff` to see it under `casks to zap`, then `mac apply`. A cask
 installed by hand with `brew install --cask` is in the same set even without a
 list change. To try an app, declare its cask instead. Cleanup also removes an
 undeclared formula (`brew uninstall --formula --force`) and untaps an
-undeclared tap; the flake declares no formulae and pins every tap, so neither
-can appear here.
+undeclared tap; the flake declares no formulae and pins every tap, so cleanup
+has nothing to remove there today.
 
 App Store apps follow the same rule while `homebrew.masApps` is non-empty: an
 App Store app whose id is not in it is uninstalled at the next apply, and
