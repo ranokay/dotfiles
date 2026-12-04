@@ -2,10 +2,10 @@
 
 ## What this is
 
-This repository is the entire configuration of one Apple Silicon Mac (host
-`mac`, `aarch64-darwin`): nix-darwin for the system and Home Manager for the
-user, on `nixpkgs-unstable` and pinned by `flake.lock`. Determinate Nix owns
-the daemon, store and Nix upgrades; Homebrew is reduced to a cask runner.
+This repository declares one Apple Silicon Mac (host `mac`,
+`aarch64-darwin`): nix-darwin for the system and Home Manager for the user, on
+`nixpkgs-unstable` and pinned by `flake.lock`. Determinate Nix owns the
+daemon, store and Nix upgrades; Homebrew is reduced to a cask runner.
 
 It is not a portable template, on purpose. The host, user, casks and App Store
 apps are one machine's, the flake stays small enough to read, and every
@@ -39,23 +39,25 @@ flowchart TD
     darwin --> machine["this Mac"]
     home --> machine
     home --> expected["~/.config/mac/expected.json"]
-    expected --> checks["mac doctor / mac diff"]
-    checks --> machine
+    expected --> doctor["mac doctor"]
+    doctor --> machine
+    flake -. builds .-> diff["mac diff"]
+    diff -. compares .-> machine
 ```
 
 Home Manager writes `expected.json` from the evaluated configuration, so
-`mac doctor` and `mac diff` compare the machine with what activation will
-write, not with a second copy of the values.
+`mac doctor` audits the machine against what activation wrote. `mac diff`
+builds the next closure from the flake and compares it with the running
+system.
 
 ## What's managed
 
-- System settings and defaults, each key in exactly one file
-  ([ADR 0012](docs/adr/0012-preferences.md)), and Spotlight exclusions at
-  activation ([ADR 0017](docs/adr/0017-spotlight-exclusions.md)).
+- System settings and defaults, and Spotlight exclusions at activation
+  ([ADR 0017](docs/adr/0017-spotlight-exclusions.md)).
 - CLI and TUI tools from nixpkgs, plus `mise` and Periphery Pro from pinned
   upstream releases ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
 - Homebrew casks from pinned taps, and the App Store apps.
-- Fonts, from nixpkgs through nix-darwin, never from a cask.
+- Fonts, from nixpkgs through nix-darwin.
 - zsh and git.
 - Claude Code, Codex and OpenCode from the `llm-agents` input, with MCP
   servers declared once for all three
@@ -65,8 +67,8 @@ write, not with a second copy of the values.
 - The `mac` tasks, and the expectations they read.
 
 Deliberately not managed: TCC grants, licences, sign-ins, the App Store
-account, app-owned state, apps with no cask and launchd jobs owned by their
-installers. They are rebuilt by hand after a restore; see
+account, app-owned state, apps outside both Nix and Homebrew and launchd jobs
+owned by their installers. They are rebuilt by hand after a restore; see
 [`docs/manual.md`](docs/manual.md).
 
 ## Daily workflow
@@ -80,8 +82,8 @@ installers. They are rebuilt by hand after a restore; see
 | `mac clean` | Clean caches, generations, mise state or backups. |
 | `mac rollback` | Activate the previous generation (sudo). |
 
-`mac apply` and `mac rollback` list the Homebrew removal set of the closure
-they are about to activate, then ask before continuing. Because cleanup is
+`mac apply` and `mac rollback` print the Homebrew removal set for the closure
+they are about to activate and wait for confirmation. Because cleanup is
 `zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
 and any App Store app missing from `homebrew.masApps` is uninstalled while
 that list is non-empty. Outside a terminal they exit 1 unless
@@ -94,12 +96,12 @@ first.
 Two scheduled workflows open the only PRs that move `flake.lock`
 ([ADR 0005](docs/adr/0005-updates.md)):
 
-- [`.github/workflows/update-llm-agents.yml`](.github/workflows/update-llm-agents.yml)
-  runs daily and moves the `llm-agents` input, the pinned mise release and the
+- [`update-llm-agents.yml`](.github/workflows/update-llm-agents.yml) runs
+  daily and moves the `llm-agents` input, the pinned mise release and the
   pinned Periphery Pro release
   ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
-- [`.github/workflows/update-flake-inputs.yml`](.github/workflows/update-flake-inputs.yml)
-  runs weekly (Monday) and moves every other root input, including nixpkgs,
+- [`update-flake-inputs.yml`](.github/workflows/update-flake-inputs.yml) runs
+  weekly (Monday) and moves every other root input, including nixpkgs,
   nix-darwin, Home Manager and the Homebrew taps; the list comes from
   `flake.lock`.
 
