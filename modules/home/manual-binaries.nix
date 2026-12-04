@@ -10,7 +10,7 @@
   "command-code" = "Command Code";
   commandcode = "Command Code";
   cua = "Cua";
-  cua-driver = "CuaDriver";
+  cua-driver = "CuaDriver CLI link; the cuadriver cask owns the app";
   cua-microvm-init = "Cua";
   cua-spacesd-linux-aarch64 = "Cua";
   cua-vz = "Cua";
@@ -24,6 +24,5 @@
   serena = "Serena";
   serena-agent = "Serena";
   serena-hooks = "Serena";
-  tb = "Threadbear runner launcher";
-  warp = "Warp TUI";
+  warp = "Warp TUI, a separate binary from the warp cask's app";
 }

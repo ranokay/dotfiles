@@ -5,8 +5,6 @@
 # expected.json carries this list as data. Add a label and a reason instead
 # of letting doctor warn forever.
 {
-  "app.glaze.macos.main.cross-app-broker" = "Glaze app helper";
-  "com.mikerosoft.threadbear.runner" = "Threadbear runner, a manual tool exception";
   "com.trycua.lume_daemon" = "Lume daemon, a manual tool exception";
   "dev.factory.gc" = "Factory maintenance job";
   "dev.factory.promotion-consolidate" = "Factory maintenance job";

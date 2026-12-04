@@ -20,18 +20,12 @@ else is expected to survive.
    ```
 
 4. Open a new shell and check `nix --version`.
+5. Sign in to the App Store (System Settings → Apple Account, then the App
+   Store) before the first switch. nix-darwin installs `homebrew.masApps`
+   through `mas` from the nixpkgs path it adds for activation, so no Homebrew
+   formula is involved.
 
 ## 3. Configuration
-
-```sh
-git clone https://github.com/ranokay/dotfiles.git ~/dotfiles
-cd ~/dotfiles
-nix run .#darwin-rebuild -- switch --flake .#mac
-```
-
-The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
-and every package and cask declared by the flake. App Store apps, licences and
-manual exceptions remain on the checklist.
 
 ### Existing Homebrew taps
 
@@ -52,6 +46,69 @@ needed. The one installed formula from a tap the flake does not pin,
 ([ADR 0016](adr/0016-pinned-release-binaries.md)); the one-time formula
 cleanup below removes the Cellar copy. Restoring the old directory in place is
 not a path: a real `Taps` directory blocks the next activation.
+
+### Adopt the casks already installed
+
+`brew bundle` adopts an existing app instead of downloading over it
+(`Library/Homebrew/bundle/installer.rb`). The rules are in
+[ADR 0007](adr/0007-homebrew.md): a cask without `auto_updates` refuses a
+version mismatch, a `pkg` or `installer` cask runs its vendor installer, and
+`--adopt` conflicts with `--force`.
+
+Run this once on a machine that already has the apps, before `mac apply`:
+
+```sh
+# Android Studio is installed in ~/Applications; the cask targets
+# /Applications, so move it into place first.
+[ -d "$HOME/Applications/Android Studio.app" ] &&
+  mv "$HOME/Applications/Android Studio.app" /Applications/
+
+# Adopt in place: the app stays where it is and its data is untouched.
+for cask in aldente android-studio expo-orbit helium-browser jetbrains-toolbox \
+  macusb mole-app movist-pro obsidian raycast recordly transmission \
+  visual-studio-code warp zed zen; do
+  /opt/homebrew/bin/brew install --cask --adopt "$cask" ||
+    printf 'adopt failed for %s; stop and check why before continuing\n' "$cask"
+done
+
+# These casks are older than the pinned cask and do not declare auto_updates,
+# so adoption refuses; install the cask build over the app once.
+for cask in easyfind mp3tag musicbrainz-picard rustdesk; do
+  /opt/homebrew/bin/brew install --cask --force "$cask" ||
+    printf 'reinstall failed for %s; fix it before continuing\n' "$cask"
+done
+
+# CuaDriver backs the running cua-driver MCP server: quit the agent host
+# first, because --force replaces the app the server was launched from. The
+# last two are pkg and installer casks and run their vendor installer with
+# sudo.
+/opt/homebrew/bin/brew install --cask --force cuadriver
+/opt/homebrew/bin/brew install --cask tailscale-app
+/opt/homebrew/bin/brew install --cask logi-options+
+
+# Retire the stable T3 Code cask. Never add --zap: its zap list shares
+# com.t3tools.t3code data with T3 Code (Nightly).
+/opt/homebrew/bin/brew uninstall --cask --force t3-code
+```
+
+Then run the first switch below. Re-running an adopt loop is safe: a token
+already in the Caskroom is skipped. If an adopt reports a version mismatch (two
+bundles of the same version can still differ in build metadata), install that
+one cask with `--force`. `--force` replaces the app bundle only; it does not
+run a cask's `uninstall` stanza, so the reinstall neither quits an app nor
+deletes its data.
+
+### First switch
+
+```sh
+git clone https://github.com/ranokay/dotfiles.git ~/dotfiles
+cd ~/dotfiles
+nix run .#darwin-rebuild -- switch --flake .#mac
+```
+
+The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
+and every package, cask and App Store app declared by the flake. Licences and
+manual exceptions remain on the checklist.
 
 ### Remove the formula leaves
 
@@ -97,6 +154,31 @@ Homebrew formula, so the check works on a machine that has no formulae.
 This is a one-time migration, not a task: after it runs the block is a no-op
 and `mac diff` reports `casks to remove: none`.
 
+### Remove the retired app leftovers
+
+The [#1](https://github.com/ranokay/dotfiles/issues/1) inventory retires Glaze
+and Threadbear Runner. Their two launch agents and the Threadbear `tb` launcher
+are no longer tolerated by `modules/home/launchd-exceptions.nix` or
+`modules/home/manual-binaries.nix`, so `mac doctor` reports the `launchd` and
+`installers` rows until they go. After the apps are removed (the removal list
+in the [#1](https://github.com/ranokay/dotfiles/issues/1) decision), run this
+once:
+
+```sh
+launchctl bootout gui/$(id -u)/app.glaze.macos.main.cross-app-broker 2>/dev/null || true
+launchctl bootout gui/$(id -u)/com.mikerosoft.threadbear.runner 2>/dev/null || true
+for file in \
+  "$HOME/Library/LaunchAgents/app.glaze.macos.main.cross-app-broker.plist" \
+  "$HOME/Library/LaunchAgents/com.mikerosoft.threadbear.runner.plist" \
+  "$HOME/.local/bin/tb"; do
+  if [ -e "$file" ] || [ -L "$file" ]; then mv "$file" "$HOME/.Trash/"; fi
+done
+```
+
+`launchctl bootout` stops a loaded job; the files are what make `mac doctor`
+keep warning. On a fresh machine the jobs and files do not exist, so the block
+is a no-op.
+
 ### Removing pre-Nix mise state
 
 A machine that predates this configuration still has global mise installs and
@@ -128,9 +210,6 @@ declare tools; run `exec zsh` in any shell that predates the purge.
 3. `gh auth login` — HTTPS, so agents and unattended pushes work.
 4. Let Factory bootstrap store its service-account token in Keychain. Do not
    create a token file or export the token into the global environment.
-5. Sign in to the App Store before `mac apply` when `homebrew.masApps` is not
-   empty: nix-darwin installs those apps through `mas` from the nixpkgs path
-   it adds for activation, so no Homebrew formula is involved.
 
 ### Repository secrets
 
@@ -156,8 +235,8 @@ revoked token makes both workflows fail with an error naming the secret.
 ## 5. Manual checklist
 
 Work through `docs/manual.md`. The short version: TCC permissions, Login Items
-and Background Items for the Nix daemons, App Store apps, licences, iCloud,
-Touch ID, VS Code sign-in.
+and Background Items for the Nix daemons, licences, iCloud, Touch ID, VS Code
+sign-in.
 
 macOS gates the Nix daemons in System Settings → General → Login Items &
 Extensions after the first boot. Approve them, or the daemon will not start on

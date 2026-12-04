@@ -166,6 +166,51 @@
           touch $out
         '';
 
+        # The membership helper is pure evaluation, so its fixture asserts
+        # there and the failed check stops the gate before activation.
+        cask-membership =
+          let
+            caskLib = import ./lib/cask-membership.nix { inherit (pkgs) lib; };
+            tokens = {
+              "homebrew/homebrew-cask" = caskLib.tokensAt ./tests/fixtures/cask-tap/homebrew-cask;
+              "codeforreal1/homebrew-tap" = caskLib.tokensAt ./tests/fixtures/cask-tap/compresso-tap;
+            };
+            got = map (caskLib.missing tokens) [
+              [ "aldente" ]
+              [ "compresso" ]
+              [ "homebrew/cask/aldente" ]
+              [ "homebrew/homebrew-cask/aldente" ]
+              [ "font-fixture" ]
+              [ "codeforreal1/tap/compresso" ]
+              [ "codeforreal1/homebrew-tap/compresso" ]
+              [ "homebrew/homebrew-cask/compresso" ]
+              [
+                "no-such-cask"
+                "codeforreal1/tap/no-such-cask"
+              ]
+            ];
+            want = [
+              [ ]
+              [ ]
+              [ ]
+              [ ]
+              [ ]
+              [ ]
+              [ ]
+              [ "homebrew/homebrew-cask/compresso" ]
+              [
+                "no-such-cask"
+                "codeforreal1/tap/no-such-cask"
+              ]
+            ];
+          in
+          if got == want then
+            pkgs.runCommandLocal "check-cask-membership" { } ''
+              touch $out
+            ''
+          else
+            throw "cask-membership fixture: got ${builtins.toJSON got}";
+
         # ADR 0008's mise invariant as generated: activation on, shims off.
         # It takes only the generated Home Manager files, so it never builds
         # the system closure.
