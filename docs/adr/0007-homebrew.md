@@ -41,9 +41,9 @@ cask is dropped because T3 Code (Nightly) is the only copy in use. Each of
 those casks was checked against the installed bundle: the `app` artifact name,
 the `CFBundleIdentifier`, and the TeamIdentifier against the vendor on the
 cask homepage. Five proposal apps stay manual: Ardia, BetterAudio and Droppy
-are nightly or beta copies, Glance's pinned cask is older than the installed
-app, and Fedora Media Writer's cask is disabled by the tap because it fails
-Gatekeeper. `docs/manual.md` carries every manual app with its reason.
+are nightly or beta copies, and Glance's and Fedora Media Writer's pinned
+casks are disabled by the tap because they fail Gatekeeper. `docs/manual.md`
+carries every manual app with its reason.
 
 Adoption is not a reinstall. `brew bundle` passes `--adopt`, which keeps the
 existing app bundle and discards the download. For a cask without

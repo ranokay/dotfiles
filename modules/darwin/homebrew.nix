@@ -66,9 +66,9 @@ in
     # the apps already on the machine in place: `brew bundle` passes `--adopt`,
     # which keeps the existing bundle (docs/runbook.md has the one-time
     # commands). Ardia, BetterAudio and Droppy stay manual because the cask
-    # ships a stable build while the installed app is a nightly or beta, Glance
-    # because the pinned cask is older than the installed app, and Fedora Media
-    # Writer's cask is disabled by the tap; docs/manual.md lists them with the rest.
+    # ships a stable build while the installed app is a nightly or beta, and
+    # Glance and Fedora Media Writer because their pinned casks are disabled by
+    # the tap; docs/manual.md lists them with the rest.
     casks = [
       "1password"
       "aldente"

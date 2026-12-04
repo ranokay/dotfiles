@@ -27,18 +27,6 @@ else is expected to survive.
 
 ## 3. Configuration
 
-```sh
-git clone https://github.com/ranokay/dotfiles.git ~/dotfiles
-cd ~/dotfiles
-nix run .#darwin-rebuild -- switch --flake .#mac
-```
-
-The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
-and every package, cask and App Store app declared by the flake. Licences and
-manual exceptions remain on the checklist. On a machine that already has the
-apps, run [Adopt the casks already installed](#adopt-the-casks-already-installed)
-before that switch: a cask whose installed bundle cannot be adopted stops it.
-
 ### Existing Homebrew taps
 
 A machine that already has Homebrew keeps its taps as mutable git checkouts.
@@ -58,29 +46,6 @@ needed. The one installed formula from a tap the flake does not pin,
 ([ADR 0016](adr/0016-pinned-release-binaries.md)); the one-time formula
 cleanup below removes the Cellar copy. Restoring the old directory in place is
 not a path: a real `Taps` directory blocks the next activation.
-
-### Remove the formula leaves
-
-`brew` is not on PATH by design, so the removal uses its absolute path. Run it
-only after the first activation that installs the Nix replacements (`rtk`,
-`periphery`, `exiftool`, `tesseract`, `mpv`), and only after each of those
-resolves in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never
-be the last owner. The first command is the replaced set, the second is
-everything the verdicts dropped, and the last two finish the survivors.
-
-```sh
-/opt/homebrew/bin/brew uninstall --formula rtk periphery-cli exiftool tesseract-lang mpv
-/opt/homebrew/bin/brew uninstall --formula autoconf-archive automake cmake cocoapods dylibbundler gnupg gpac libtool media-info meson mole nasm pkgconf protobuf python@3.13 qemu sqlcipher wavpack wimlib
-/opt/homebrew/bin/brew autoremove
-/opt/homebrew/bin/brew uninstall --formula autoconf ffmpeg libyaml tesseract
-/opt/homebrew/bin/brew autoremove
-```
-
-`brew autoremove` never removes formulae installed on request, so after the
-first pass four remain as leaves: `autoconf`, `ffmpeg`, `libyaml` and
-`tesseract` (all their users are removed above). The second pass removes them
-too and the last `autoremove` clears the dependency trees they kept. `mac
-doctor` then reports `0 formula leaf(s)` and the `brew` row is `ok`.
 
 ### Adopt the casks already installed
 
@@ -125,12 +90,47 @@ done
 /opt/homebrew/bin/brew uninstall --cask --force t3-code
 ```
 
-Then `mac apply`. Re-running an adopt loop is safe: a token already in the
-Caskroom is skipped. If an adopt reports a version mismatch (two bundles of
-the same version can still differ in build metadata), install that one cask
-with `--force`. `--force` replaces the app bundle only; it does not run a
-cask's `uninstall` stanza, so the reinstall neither quits an app nor deletes
-its data.
+Then run the first switch below. Re-running an adopt loop is safe: a token
+already in the Caskroom is skipped. If an adopt reports a version mismatch (two
+bundles of the same version can still differ in build metadata), install that
+one cask with `--force`. `--force` replaces the app bundle only; it does not
+run a cask's `uninstall` stanza, so the reinstall neither quits an app nor
+deletes its data.
+
+### First switch
+
+```sh
+git clone https://github.com/ranokay/dotfiles.git ~/dotfiles
+cd ~/dotfiles
+nix run .#darwin-rebuild -- switch --flake .#mac
+```
+
+The first switch installs Home Manager, Homebrew, the shell, the `mac` tasks,
+and every package, cask and App Store app declared by the flake. Licences and
+manual exceptions remain on the checklist.
+
+### Remove the formula leaves
+
+`brew` is not on PATH by design, so the removal uses its absolute path. Run it
+only after the first activation that installs the Nix replacements (`rtk`,
+`periphery`, `exiftool`, `tesseract`, `mpv`), and only after each of those
+resolves in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never
+be the last owner. The first command is the replaced set, the second is
+everything the verdicts dropped, and the last two finish the survivors.
+
+```sh
+/opt/homebrew/bin/brew uninstall --formula rtk periphery-cli exiftool tesseract-lang mpv
+/opt/homebrew/bin/brew uninstall --formula autoconf-archive automake cmake cocoapods dylibbundler gnupg gpac libtool media-info meson mole nasm pkgconf protobuf python@3.13 qemu sqlcipher wavpack wimlib
+/opt/homebrew/bin/brew autoremove
+/opt/homebrew/bin/brew uninstall --formula autoconf ffmpeg libyaml tesseract
+/opt/homebrew/bin/brew autoremove
+```
+
+`brew autoremove` never removes formulae installed on request, so after the
+first pass four remain as leaves: `autoconf`, `ffmpeg`, `libyaml` and
+`tesseract` (all their users are removed above). The second pass removes them
+too and the last `autoremove` clears the dependency trees they kept. `mac
+doctor` then reports `0 formula leaf(s)` and the `brew` row is `ok`.
 
 ### Remove the font casks
 
