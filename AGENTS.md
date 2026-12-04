@@ -24,9 +24,10 @@ built yet links the issue that lands it.
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in
 `mise-tasks/mac/`; Home Manager links those files to
 `~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
-repo copy wins inside `~/dotfiles`. `mac doctor`, `mac clean` and `mac diff`
-read `~/.config/mac/expected.json`, which Home Manager writes from the evaluated
-configuration; `doctor` also reads the root-owned status file declared by
+repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read
+`~/.config/mac/expected.json`, which Home Manager writes from the evaluated
+configuration; `mac diff` builds the same expectations for the next
+configuration. `doctor` also reads the root-owned status file declared by
 `vars.spotlightStatus` that activation writes.
 
 Git hooks come from `hk.pkl`: pre-commit lints staged files with the flake's
