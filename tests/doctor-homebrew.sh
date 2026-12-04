@@ -112,16 +112,24 @@ unset MAC_MAS
 mkdir -p "$scratch/mas-bin" "$scratch/system"
 ln -s "$mas" "$scratch/mas-bin/mas"
 # shellcheck disable=SC2016
-printf 'PATH="%s" HOMEBREW_NO_UPDATE=1 brew bundle --file="/Brewfile"\n' \
+printf "PATH=\"%s\" HOMEBREW_NO_UPDATE=1 brew bundle --file='/Brewfile'\n" \
   "$scratch/mas-bin" >"$scratch/system/activate"
 export MAC_RUNNING_SYSTEM="$scratch/system"
 export MAC_MAS_LIST="$scratch/mas-all"
 doctor_row "mas from the running generation" mas ok "all 2 declared App Store apps are installed"
 
+# A bundle line whose PATH holds no mas is unknown, not a pass.
+mkdir -p "$scratch/empty-bin" "$scratch/system-no-mas"
+# shellcheck disable=SC2016
+printf "PATH=\"%s\" HOMEBREW_NO_UPDATE=1 brew bundle --file='/Brewfile'\n" \
+  "$scratch/empty-bin" >"$scratch/system-no-mas/activate"
+export MAC_RUNNING_SYSTEM="$scratch/system-no-mas"
+doctor_row "running generation has no mas" mas unknown "has no mas"
+
 mkdir "$scratch/system-empty"
 printf 'echo no bundle\n' >"$scratch/system-empty/activate"
 export MAC_RUNNING_SYSTEM="$scratch/system-empty"
-doctor_row "running generation names no mas" mas unknown "has no mas"
+doctor_row "running generation names no bundle line" mas unknown "has no mas"
 unset MAC_RUNNING_SYSTEM
 export MAC_MAS="$mas"
 
