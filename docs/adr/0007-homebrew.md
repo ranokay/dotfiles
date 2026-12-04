@@ -30,8 +30,9 @@ landed and the zap audit found nothing installed that cleanup would remove.
 When the target closure cleans up, `mac diff` lists the removal set as
 `casks to zap` or `casks to remove` according to the mode, plus
 `App Store apps to uninstall`; `mac doctor` reports declared-but-missing
-casks, formula leaves and a mutable Taps directory, so the two never repeat
-each other. Fonts come from
+casks, formula leaves, declared-but-missing App Store apps and a Taps link
+left on another generation's store path, so the two never repeat each other.
+Fonts come from
 nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
 is declared because nix-darwin puts a nixpkgs `mas` on the activation
 PATH and writes only `mas "Name", id:` lines, never a `brew "mas"` formula.

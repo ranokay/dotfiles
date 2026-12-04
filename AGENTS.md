@@ -50,7 +50,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
 | `scripts/` | `bump-mise.sh`, `bump-periphery.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations and the Spotlight status |
-| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, cask membership, Homebrew cleanup, mise activation, build budget, diff truncation, lock age, Spotlight status and volumes) |
+| `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, cask membership, Homebrew cleanup, doctor Homebrew rows, mise activation, build budget, diff truncation, lock age, Spotlight status and volumes) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
 
 ## Rules
