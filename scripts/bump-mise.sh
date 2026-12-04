@@ -56,6 +56,6 @@ sed -i '' -E "s|^([[:space:]]*version = )\"[^\"]*\";$|\1\"$version\";|" "$file"
 sed -i '' -E "s|^([[:space:]]*hash = )\"sha256-[^\"]*\";$|\1\"$hash\";|" "$file"
 
 out=$(nix build --no-link --print-out-paths "$root#mise")
-restore=
 printf 'bump-mise: %s -> %s\n' "$old" "$version"
 "$out/bin/mise" --version
+restore=
