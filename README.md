@@ -8,8 +8,7 @@ This repository declares one Apple Silicon Mac (host `mac`,
 daemon, store and Nix upgrades; Homebrew is reduced to a cask runner.
 
 It is not a portable template, on purpose. The host, user, casks and App Store
-apps are one machine's, the flake stays small enough to read, and every
-artifact has one owner.
+apps are one machine's, and the flake stays small enough to read.
 
 ## Principles
 
@@ -19,15 +18,16 @@ artifact has one owner.
 - **Homebrew is a cask runner.** No formulae; the cask taps are pinned in
   `flake.lock`, and activation cleans up to exactly the declared list
   ([ADR 0007](docs/adr/0007-homebrew.md)).
-- **No global runtime managers.** PATH is Nix first; mise exists per project,
-  not as a shim layer ([ADR 0008](docs/adr/0008-runtimes-and-path.md)).
+- **No global runtime managers or shims.** PATH is Nix first; mise exists per
+  project, not as a shim layer
+  ([ADR 0008](docs/adr/0008-runtimes-and-path.md)).
 - **Routine updates are reviewed CI PRs.** The scheduled workflows move
   `flake.lock` and the pinned binaries under a build budget
   ([ADR 0005](docs/adr/0005-updates.md),
   [ADR 0011](docs/adr/0011-build-time.md)).
-- **Opaque state stays mutable.** Agents keep their own settings and sessions,
-  and app state is rebuilt by hand, never snapshotted
-  ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md),
+- **Opaque state stays mutable.** Declared agent keys are merged in; app-owned
+  settings and sessions stay mutable, and app state is rebuilt by hand, never
+  snapshotted ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md),
   [ADR 0013](docs/adr/0013-app-state.md)).
 
 ## Architecture
@@ -64,7 +64,8 @@ system.
   ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md)).
 - launchd jobs the flake declares, and the installer-owned exceptions that
   `mac doctor` tolerates by label.
-- The `mac` tasks, and the expectations they read.
+- The `mac` tasks, and the `expected.json` that `mac doctor` and `mac clean`
+  read.
 
 Deliberately not managed: TCC grants, licences, sign-ins, the App Store
 account, app-owned state, apps outside both Nix and Homebrew and launchd jobs
@@ -76,20 +77,19 @@ owned by their installers. They are rebuilt by hand after a restore; see
 | Command | What it does |
 | --- | --- |
 | `mac status` | Current generation, lock age, agent versions and disk. |
-| `mac diff` | Build the flake and diff it against the running system. |
+| `mac diff` | Drift and removals the next activation would apply. |
 | `mac apply` | Build and activate (sudo, Touch ID). |
 | `mac doctor` | Audit the machine against the generated expectations. |
 | `mac clean` | Clean caches, generations, mise state or backups. |
 | `mac rollback` | Activate the previous generation (sudo). |
 
-`mac apply` and `mac rollback` print the Homebrew removal set for the closure
-they are about to activate and wait for confirmation. Because cleanup is
-`zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
+When there is a removal set, `mac apply` and `mac rollback` print it for the
+closure they are about to activate and wait for confirmation. Because cleanup
+is `zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
 and any App Store app missing from `homebrew.masApps` is uninstalled while
-that list is non-empty. Outside a terminal they exit 1 unless
+that list is non-empty. In that case they exit 1 outside a terminal unless
 `--allow-cleanup` is passed
-([ADR 0007](docs/adr/0007-homebrew.md)). `mac diff` prints the same sets
-first.
+([ADR 0007](docs/adr/0007-homebrew.md)).
 
 ## Updates
 
