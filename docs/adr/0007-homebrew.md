@@ -95,5 +95,5 @@ The runbook also carries the one-time removal of the font casks that
 The `zap` cleanup is not enabled yet. Flipping it needs `t3-code` absent from
 `brew list --cask` first: the stable cask's `zap` list shares
 `com.t3tools.t3code` paths with T3 Code (Nightly), which is the running agent
-host. The flip is follow-up work once `mac doctor` exits 0 and `mac diff`
-reports no drift and no casks to remove.
+host. The flip waits for `mac doctor` to exit 0 and `mac diff` to report no
+drift and no casks to remove.
