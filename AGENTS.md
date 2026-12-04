@@ -17,8 +17,8 @@ built yet links the issue that lands it.
 - `scripts/bump-periphery.sh` — the same for the pinned Periphery Pro binary.
 - `.github/workflows/update-*.yml` — the only path that commits `flake.lock`
   ([ADR 0005](docs/adr/0005-updates.md)); the daily workflow also runs
-  `scripts/bump-mise.sh`. `mac update` may move the lock in the working tree
-  for a manual commit and stays manual.
+  `scripts/bump-mise.sh` and `scripts/bump-periphery.sh`. `mac update` may move
+  the lock in the working tree for a manual commit and stays manual.
 
 `mac` is a zsh function that forwards `mac <sub> …` to
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in

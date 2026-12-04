@@ -243,7 +243,8 @@ Two repository secrets live in GitHub, never in this repo:
 - `GH_TOKEN_FOR_UPDATES`, the fine-grained personal access token the two
   update workflows use. It is scoped to `ranokay/dotfiles` with Contents and
   Pull requests write. A `GITHUB_TOKEN`-authored PR would not run `check`, so
-  the workflows refuse to run without it and never fall back.
+  the workflows refuse to run without it and never fall back to `GITHUB_TOKEN`
+  to author the PR.
 
 Fine-grained PATs expire (90 days or one year). Rotate before the expiry date:
 create the new token at
