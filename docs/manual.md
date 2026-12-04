@@ -47,7 +47,7 @@ the `homebrew.casks` list in
 | Codenotch | No cask. |
 | Droppy | The cask ships stable 16.0.1; the installed 17.0.0-nightly is a nightly build. |
 | Droppy Playground | No cask. |
-| Fedora Media Writer | The pinned cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
+| Fedora Media Writer | The pinned `fedora-media-writer` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
 | Feel My Mac | No cask. |
 | Glance | The pinned `glance-chamburr` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
 | IDA Free 9.3 | No cask. |
