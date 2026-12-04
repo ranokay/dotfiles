@@ -34,6 +34,9 @@ that list changed. The step runs as root from
 `system.activationScripts.postActivation`, is idempotent, and never changes
 TCC. It records the measured state and the new system generation in the
 root-owned, world-readable status file declared by `vars.spotlightStatus`.
+The `spotlight.nix` call site wraps the script with `||`, so an unexpected
+non-zero exit prints a warning and activation continues; `mac doctor` then
+warns on the missing or stale status file.
 
 `mac doctor` reads that file, never `sudo`. It reports `ok` only when every
 expected path is `off` for the running generation; a missing or stale file, an
