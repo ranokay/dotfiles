@@ -76,6 +76,56 @@ first pass four remain as leaves: `autoconf`, `ffmpeg`, `libyaml` and
 too and the last `autoremove` clears the dependency trees they kept. `mac
 doctor` then reports `0 formula leaf(s)` and the `brew` row is `ok`.
 
+### Adopt the casks already installed
+
+`brew bundle` passes `--adopt` when it installs a cask, so activation keeps an
+existing app instead of downloading over it. Homebrew only adopts when the
+cask declares `auto_updates`, or when the staged and installed Info.plists
+report the same short version and version; otherwise it refuses with "the
+existing … is different from the one being installed". A `pkg` or `installer`
+cask ignores adoption and runs the vendor installer, and `--adopt` conflicts
+with `--force`, so a version mismatch needs a one-time forced install.
+
+Run this once on a machine that already has the apps, before `mac apply`:
+
+```sh
+# The cask installs to /Applications; JetBrains Toolbox keeps it in
+# ~/Applications.
+mv "$HOME/Applications/Android Studio.app" /Applications/
+
+# Adopt in place: the app stays where it is and its data is untouched.
+for cask in aldente android-studio expo-orbit helium-browser jetbrains-toolbox \
+  macusb mole-app movist-pro obsidian raycast recordly transmission \
+  visual-studio-code warp zed zen; do
+  /opt/homebrew/bin/brew install --cask --adopt "$cask" || break
+done
+
+# These casks are newer and do not declare auto_updates, so adoption refuses;
+# install the cask build over the app once.
+for cask in easyfind fedora-media-writer mp3tag musicbrainz-picard rustdesk; do
+  /opt/homebrew/bin/brew install --cask --force "$cask" || break
+done
+
+# CuaDriver backs the running cua-driver MCP server: quit the agent host
+# first, because --force replaces the app the server was launched from. The
+# last two are pkg and installer casks and run their vendor installer with
+# sudo.
+/opt/homebrew/bin/brew install --cask --force cuadriver
+/opt/homebrew/bin/brew install --cask tailscale-app
+/opt/homebrew/bin/brew install --cask logi-options+
+
+# Retire the stable T3 Code cask. Never add --zap: its zap list shares
+# com.t3tools.t3code data with T3 Code (Nightly).
+/opt/homebrew/bin/brew uninstall --cask --force t3-code
+```
+
+Then `mac apply`. Re-running an adopt loop is safe: a token already in the
+Caskroom is skipped. If an adopt reports a version mismatch (two bundles of
+the same version can still differ in build metadata), install that one cask
+with `--force` and move on. `--force` replaces the app bundle only; it does not
+run a cask's `uninstall` stanza, so the reinstall neither quits an app nor
+deletes its data.
+
 ### Remove the font casks
 
 The four font casks the flake used to declare stay installed because cleanup

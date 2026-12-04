@@ -23,14 +23,47 @@ proprietary tools" below: those are Nix-owned, listed for provenance.
 
 ## Applications
 
-- [ ] App Store signed in before activation if `homebrew.masApps` is not
-      empty; the app list lands with
-      [#1](https://github.com/ranokay/dotfiles/issues/1) (see `docs/runbook.md`).
+- [ ] App Store signed in before activation; `homebrew.masApps` declares the
+      eight kept App Store apps (`docs/runbook.md`).
 - [ ] Licences activated (1Password, any paid editor, Periphery Pro).
 - [ ] VS Code signed in so Settings Sync restores extensions.
-- [ ] T3 Code Nightly signed in; it remains a manual exception because the
-      current cask installs Alpha.
+- [ ] T3 Code (Nightly) signed in; it stays manual (see below).
 - [ ] 1Password CLI integration enabled (`op signin` works).
+
+### Application exceptions
+
+Every app here stays outside Homebrew: no cask exists, the cask is pinned to a
+different build, or the app installs itself. The cask inventory is in
+[#1](https://github.com/ranokay/dotfiles/issues/1); `mac doctor`'s `bundles`
+check only looks for duplicate bundle IDs, not for this list.
+
+| App | Why it stays manual |
+| --- | --- |
+| Air Live Drive | No cask. |
+| Ardia | The cask ships stable 0.2.49; the installed 0.2.50-nightly.4 is a nightly build. |
+| BetterAudio | The cask ships 26.6.2; the installed 26.7-beta.4 is a beta. |
+| Bounce | No cask. |
+| Codenotch | No cask. |
+| Droppy | The cask ships stable 16.0.1; the installed 17.0.0-nightly is a nightly build. |
+| Droppy Playground | No cask. |
+| Feel My Mac | No cask. |
+| Glance | The pinned cask (1.5.4) is older than the installed 1.9.1; declaring it would downgrade. |
+| IDA Free 9.3 | No cask. |
+| Kiri | No cask. |
+| PrefEdit | No cask. |
+| Qt Maintenance Tool | No cask; it is the installer wrapper, not the Qt SDK. |
+| Rex Beta | The `rex-app` cask ships Rex 1.0.0, not the 0.1.0 beta. |
+| Screen Studio | The cask ships 4.2.1; the installed 3.7.3 is a different major build. |
+| T3 Code (Nightly) | The running agent host; `t3-code` ships Beta and `t3-code@nightly` would let activation replace this copy. |
+| VeraVox | No cask. |
+| WallBe | No cask. |
+| WheelClick | No cask. |
+| Xcode | App Store app installed by hand; it is not in `masApps`. |
+| Claude Code URL Handler | Installed by the Claude Code CLI into `~/Applications`. |
+
+`Activation Tool` (Screen Studio), `Factory` (the agent host installer),
+`Homebrew` (the `homebrew-app` cask) and `Nix Apps` (the Nix profile) are
+helper bundles, not separately installed apps.
 
 ## Agents
 
