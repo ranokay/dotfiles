@@ -57,16 +57,24 @@ expect "touched" 3 "$stub" "$repo"
 printf '{"nodes":{}}\n' >"$repo/flake.lock"
 expect "dirty" 0 "$stub" "$repo"
 
-# No repository, no commit, or no lock: JSON null.
+# A missing lock, a checkout that never committed the lock, and a directory
+# that is not a repository are JSON null.
+missing=$scratch/missing
+mkdir -p "$missing"
+git -C "$missing" init -q
+expect "missing lock" null "$stub" "$missing"
+
+never=$scratch/never
+mkdir -p "$never"
+git -C "$never" init -q
+printf 'flake.lock\n' >"$never/.git/info/exclude"
+printf '{}\n' >"$never/flake.lock"
+expect "no commit touches the lock" null "$stub" "$never"
+
 plain=$scratch/plain
 mkdir -p "$plain"
 printf '{}\n' >"$plain/flake.lock"
 expect "not a repository" null "$stub" "$plain"
-
-empty=$scratch/empty
-mkdir -p "$empty"
-git -C "$empty" init -q
-expect "no commit touches the lock" null "$stub" "$empty"
 
 # A machine without git: a git that exits 127, ahead of the real one.
 nogit=$scratch/nogit
