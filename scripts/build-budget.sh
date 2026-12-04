@@ -57,6 +57,8 @@ if ! awk '
       p = substr(p, 1, length(p) - 1)
     if (p !~ /^\/nix\/store\/.*\.drv$/) {
       # Derivation-looking but unreadable is a format change, never ignorable.
+      # A dot after .drv stays allowed because a trailing one was trimmed
+      # above; any other non-name character means the token is glued.
       if (p ~ /\.drv[^A-Za-z0-9+._?=-]/) format_changed("unreadable derivation path: " p)
       return ""
     }

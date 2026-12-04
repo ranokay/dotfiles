@@ -118,6 +118,13 @@ these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
 EOF
 expect_status period 2
 
+# Under a build heading the dot is trimmed and the path still counts.
+cat >"$work/period-built" <<'EOF'
+this derivation will be built:
+  /nix/store/00000000000000000000000000000000-etc.drv.
+EOF
+expect_status period-built 0
+
 cat >"$work/quote-glue" <<'EOF'
 these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
   '/nix/store/44444444444444444444444444444444-openssl-3.5.0.drv'/nix/store/33333333333333333333333333333333-jq-1.8.2
