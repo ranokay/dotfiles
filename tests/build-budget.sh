@@ -62,7 +62,7 @@ if ! grep -q 'format changed' "$work/reworded.err"; then
 fi
 
 # A heading that counts more derivations than it lists no longer parses. The
-# fetch heading closes the section, so the mismatch is caught there.
+# next unindented line closes the section, so the mismatch is caught there.
 cat >"$work/miscount" <<'EOF'
 these 3 derivations will be built:
   /nix/store/00000000000000000000000000000000-etc.drv
@@ -91,6 +91,21 @@ these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
   '/nix/store/44444444444444444444444444444444-openssl-3.5.0.drv'
 EOF
 expect_status stray-drv 2
+
+# Quotes around a path under a heading are punctuation, not part of the path.
+cat >"$work/quoted" <<'EOF'
+these 2 derivations will be built:
+  '/nix/store/00000000000000000000000000000000-etc.drv'
+  "/nix/store/11111111111111111111111111111111-hm_..zshrc.drv"
+EOF
+expect_status quoted 0
+
+# A name that merely contains ".drv" is not a derivation, so it passes by.
+cat >"$work/suffix" <<'EOF'
+these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  /nix/store/66666666666666666666666666666666-jq-1.8.2.drvx
+EOF
+expect_status suffix 0
 
 # A fully substituted closure fetches paths and builds nothing.
 cat >"$work/fetch-only" <<'EOF'

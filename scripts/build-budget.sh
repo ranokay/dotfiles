@@ -45,11 +45,14 @@ if ! awk '
     close_section()
     building = 1; expected = count; found = 0
   }
-  function store_path(field) {
-    if (field !~ /\/nix\/store\/.*\.drv/) return ""
+  function store_path(field,  p) {
+    if (field !~ /\/nix\/store\//) return ""
     p = field
     sub(/^.*\/nix\/store\//, "/nix/store/", p)
-    sub(/\.drv.*$/, ".drv", p)
+    # Quoting and list punctuation surround a path; they are not part of it.
+    while (p != "" && p ~ /[^A-Za-z0-9+._?=-]$/)
+      p = substr(p, 1, length(p) - 1)
+    if (p !~ /^\/nix\/store\/.*\.drv$/) return ""
     return p
   }
   /^these [0-9]+ derivations will be built:$/ {
