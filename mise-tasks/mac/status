@@ -9,13 +9,48 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 json=${usage_json:-false}
 
+# All git reads go through one place so -C and DOTFILES are written once.
+git_dotfiles() { git -C "$DOTFILES" "$@"; }
+
+# A plain subdirectory of another checkout must not lend that repository's
+# lock history or dirty count; only $DOTFILES as the repository root counts.
+at_repo_root() {
+  local top dir
+  top=$(git_dotfiles rev-parse --show-toplevel 2>/dev/null) || top=
+  dir=$(cd "$DOTFILES" 2>/dev/null && pwd -P) || dir=
+  [ -n "$top" ] && [ "$top" = "$dir" ]
+}
+
+# The lock's age is computed from the committer time of the last commit that
+# touched it: a checkout or `git restore` resets the file mtime but not the
+# commit. A lock with uncommitted changes is 0 days old, and a missing lock, a
+# checkout that is not its repository root, a machine without git, or a
+# checkout with no commit touching the lock has no age (JSON null). [#37]
 lock_age_days() {
-  local stamp
-  stamp=$(/usr/bin/stat -f %m "$DOTFILES/flake.lock" 2>/dev/null) || {
+  local age commit_time
+  [ -e "$DOTFILES/flake.lock" ] || {
     echo null
     return
   }
-  echo $((($(date +%s) - stamp) / 86400))
+  at_repo_root || {
+    echo null
+    return
+  }
+  if [ -n "$(git_dotfiles status --porcelain -- flake.lock 2>/dev/null)" ]; then
+    echo 0
+    return
+  fi
+  commit_time=$(git_dotfiles log -1 --format=%ct -- flake.lock 2>/dev/null) || commit_time=
+  case $commit_time in
+    '' | *[!0-9]*) commit_time= ;;
+  esac
+  if [ -z "$commit_time" ]; then
+    echo null
+    return
+  fi
+  age=$((($(date +%s) - commit_time) / 86400))
+  [ "$age" -ge 0 ] || age=0
+  echo "$age"
 }
 
 agent_version() {
@@ -30,7 +65,10 @@ agent_version() {
 gen=$(active_system_generation)
 gen=${gen:-unknown}
 age=$(lock_age_days)
-dirty=$(git -C "$DOTFILES" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+dirty=0
+if at_repo_root; then
+  dirty=$(git_dotfiles status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
+fi
 disk=$(free_gib)
 
 if [ "$json" = true ]; then
@@ -49,7 +87,9 @@ if [ "$json" = true ]; then
       host: $host,
       generation: $generation,
       system: $system,
-      flake_lock_age_days: ($lock_age_days | tonumber?),
+      # tonumber? is empty for the string "null"; // null keeps the field in
+      # the document instead of dropping the whole object.
+      flake_lock_age_days: ($lock_age_days | tonumber? // null),
       dirty_files: ($dirty_files | tonumber),
       free_gib: ($free_gib | tonumber),
       nix_store: $nix_store,
@@ -61,7 +101,11 @@ fi
 say "host        $(scutil --get LocalHostName 2>/dev/null || hostname)"
 say "generation  $gen"
 say "system      $(readlink /run/current-system)"
-say "flake.lock  ${age} day(s) old"
+if [ "$age" = null ]; then
+  say "flake.lock  unknown age"
+else
+  say "flake.lock  ${age} day(s) old"
+fi
 say "repo        ${dirty} uncommitted file(s)"
 say "disk        ${disk} GiB free, /nix/store $(nix_size)"
 say "agents      claude $(agent_version claude) · codex $(agent_version codex) · opencode $(agent_version opencode)"

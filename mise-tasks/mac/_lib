@@ -5,8 +5,11 @@
 #MISE hide=true
 
 # A terminal or Home Manager's activation may start a task without Nix on
-# PATH; the Nix client lives here.
-export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+# PATH; the Nix client lives here. The status fixture supplies its own PATH
+# and sets MAC_NO_PROFILE_PATH so no real nix, du or git shadows its stubs.
+if [ -z "${MAC_NO_PROFILE_PATH:-}" ]; then
+  export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+fi
 
 DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
@@ -99,6 +102,15 @@ build_system_closure() {
     die "nix build did not return a single system closure"
   [ -d "$out" ] || die "nix build returned no closure at $out"
   printf '%s' "$out"
+}
+
+# The closure diff is longer than anyone reads, so print only its first 80
+# lines. awk reads all input: head would close the pipe, and pipefail would
+# turn the writer's SIGPIPE (141) into neither drift (1) nor an error (2).
+# The caller passes the current closure it printed, so both sides agree.
+# tests/mac-diff.sh runs a fake NIX through this pipeline. [#37]
+closure_diff() { # next closure [current closure]
+  "$NIX" store diff-closures "${2-/run/current-system}" "$1" 2>/dev/null | awk 'NR <= 80'
 }
 
 # The one list of agent cache directories clean removes and doctor sizes.

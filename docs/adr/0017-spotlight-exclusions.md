@@ -26,6 +26,20 @@ and
 Putting `.metadata_never_index` in a folder stopped working in recent macOS,
 and renaming the folder with a `.noindex` suffix would change its path.
 
+The reason to exclude the two paths is the comment on the `spotlight` key in
+`modules/home/mac.nix`: the store is immutable and huge, and the source tree
+is churn, so indexing either buys Spotlight nothing. The cost is that Finder
+search, Spotlight and Raycast's file search (Raycast runs on the Spotlight
+index) never return anything under `~/Developer`.
+
+The plist route works, not just records. A review claimed that editing
+`Exclusions` changed the recorded list without changing indexing; a probe on
+2026-12-04, macOS 27.2.1 (26B131), disproved that. One uniquely named file in
+`~/Downloads` and one in `~/Developer`, then `mdfind -name <token>`, returned
+the Downloads file within 5 s and never returned the Developer file. That
+probe — a fresh unique name in each folder, then `mdfind -name <token>` — is
+the manual re-check after a major macOS upgrade.
+
 `/nix` is not like the data volume. The Determinate Nix installer mounts the
 store with `nobrowse`: `/etc/fstab` lists it alongside
 `rw,noatime,noauto,nosuid,owners`, and `mount` prints

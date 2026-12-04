@@ -34,8 +34,15 @@ Activation turns indexing off for `/nix` when Spotlight manages that volume,
 excludes `~/Developer` through Spotlight's privacy list, then records the
 measured result in the status file declared by `vars.spotlightStatus` for
 `mac doctor`. Activation never changes or
-weakens TCC itself ([AGENTS.md](../AGENTS.md) rule 5). If the privacy-list read
-or write is denied:
+weakens TCC itself ([AGENTS.md](../AGENTS.md) rule 5).
+
+- [ ] After a major macOS upgrade, re-run
+      [ADR 0017](adr/0017-spotlight-exclusions.md)'s probe: one fresh unique
+      file in `~/Downloads`, one in `~/Developer`, then
+      `mdfind -name <token>` returns the first within seconds and never the
+      second.
+
+If the privacy-list read or write is denied:
 
 - [ ] Either grant the terminal that runs `mac apply` Full Disk Access, then
       `mac apply` again;

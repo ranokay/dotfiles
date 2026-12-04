@@ -23,7 +23,13 @@ says what failed otherwise.
 ```
 
 `generation` is `unknown` when the running system is not a generation link.
-`flake_lock_age_days` is `null` when `flake.lock` is missing.
+`flake_lock_age_days` is the age, in days, of the committer time of the last
+commit that touched `flake.lock`: a checkout or `git restore` does not reset
+it (a rebase that replays that commit does). It is `0` while `flake.lock` has
+uncommitted changes, and `null` when `flake.lock` is missing, git is
+unavailable, the directory is not the repository root, or no commit touches
+`flake.lock`. `dirty_files` counts the working-tree changes when the directory
+is the repository root, and is `0` otherwise.
 
 ## diff
 
