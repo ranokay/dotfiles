@@ -77,6 +77,21 @@ if [ "$(grep -c 'heading says' "$work/miscount.err")" -ne 1 ]; then
   exit 1
 fi
 
+# More paths than the heading promises is the other direction of the mismatch.
+cat >"$work/overcount" <<'EOF'
+these 1 derivation will be built:
+  /nix/store/00000000000000000000000000000000-etc.drv
+  /nix/store/11111111111111111111111111111111-hm_..zshrc.drv
+EOF
+expect_status overcount 2
+
+# A derivation under a recognized non-build heading is the format change.
+cat >"$work/stray-drv" <<'EOF'
+these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  '/nix/store/44444444444444444444444444444444-openssl-3.5.0.drv'
+EOF
+expect_status stray-drv 2
+
 # A fully substituted closure fetches paths and builds nothing.
 cat >"$work/fetch-only" <<'EOF'
 these 2 paths will be fetched (1.0 MiB download, 2.0 MiB unpacked):

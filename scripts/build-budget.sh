@@ -45,6 +45,13 @@ if ! awk '
     close_section()
     building = 1; expected = count; found = 0
   }
+  function store_path(field) {
+    if (field !~ /\/nix\/store\/.*\.drv/) return ""
+    p = field
+    sub(/^.*\/nix\/store\//, "/nix/store/", p)
+    sub(/\.drv.*$/, ".drv", p)
+    return p
+  }
   /^these [0-9]+ derivations will be built:$/ {
     begin_section($2 + 0)
     next
@@ -56,10 +63,11 @@ if ! awk '
   /^[^[:space:]]/ { close_section() }
   {
     for (i = 1; i <= NF; i++) {
-      if ($i !~ /^\/nix\/store\/.*\.drv$/) continue
-      if (!building) format_changed("derivation path outside a \"will be built\" heading: " $i)
+      path = store_path($i)
+      if (path == "") continue
+      if (!building) format_changed("derivation path outside a \"will be built\" heading: " path)
       found++
-      print $i
+      print path
     }
   }
   END { close_section() }
