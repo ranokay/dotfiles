@@ -60,6 +60,7 @@ doctor_row() { # name check want pattern
   out=$(env usage_json=true MAC_FIXTURE=1 MAC_FIXTURE_ONLY="$check" \
     MAC_EXPECTED="$MAC_EXPECTED" MAC_HOMEBREW_TAPS="$MAC_HOMEBREW_TAPS" \
     MAC_MAS="${MAC_MAS:-}" MAC_MAS_LIST="${MAC_MAS_LIST:-}" \
+    MAC_RUNNING_SYSTEM="${MAC_RUNNING_SYSTEM:-}" \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
   state=$(printf '%s\n' "$out" | jq -r --arg id "$check" '.[] | select(.id == $id) | .status')
   detail=$(printf '%s\n' "$out" | jq -r --arg id "$check" '.[] | select(.id == $id) | .detail')
@@ -103,8 +104,26 @@ write_expected "$script" '{}'
 doctor_row "no declarations" mas ok "no App Store apps are declared"
 export MAC_MAS="$scratch/no-such-mas"
 doctor_row "no declarations, no mas" mas unknown "not executable"
-export MAC_MAS="$mas"
 write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
+
+# Without MAC_MAS, doctor reads the mas the running generation's bundle line
+# names; an activate script with no such line is unknown, never ok.
+unset MAC_MAS
+mkdir -p "$scratch/mas-bin" "$scratch/system"
+ln -s "$mas" "$scratch/mas-bin/mas"
+# shellcheck disable=SC2016
+printf 'PATH="%s" HOMEBREW_NO_UPDATE=1 brew bundle --file="/Brewfile"\n' \
+  "$scratch/mas-bin" >"$scratch/system/activate"
+export MAC_RUNNING_SYSTEM="$scratch/system"
+export MAC_MAS_LIST="$scratch/mas-all"
+doctor_row "mas from the running generation" mas ok "all 2 declared App Store apps are installed"
+
+mkdir "$scratch/system-empty"
+printf 'echo no bundle\n' >"$scratch/system-empty/activate"
+export MAC_RUNNING_SYSTEM="$scratch/system-empty"
+doctor_row "running generation names no mas" mas unknown "has no mas"
+unset MAC_RUNNING_SYSTEM
+export MAC_MAS="$mas"
 
 # --- taps ---
 
