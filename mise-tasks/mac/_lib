@@ -95,11 +95,8 @@ build_system_closure() {
   local out status=0
   out=$("$NIX" build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system") || status=$?
   [ "$status" -eq 0 ] || die "nix build failed with exit $status"
-  case $(printf '%s\n' "$out" | awk 'NF { n++ } END { print n+0 }') in
-    1) ;;
-    *) die "nix build did not return a single system closure: $out" ;;
-  esac
-  out=$(printf '%s\n' "$out" | awk 'NF { print; exit }')
+  out=$(printf '%s\n' "$out" | awk 'NF { n++; v=$0 } END { if (n == 1) print v; else exit 1 }') ||
+    die "nix build did not return a single system closure"
   [ -d "$out" ] || die "nix build returned no closure at $out"
   printf '%s' "$out"
 }
@@ -374,14 +371,19 @@ report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
 # apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
 # confirms; no cleanup, empty sets and --allow-cleanup return 0.
 cleanup_guard() { # system store path, allow (true|false)
-  local closure=$1 allow=${2:-false} report mode reason casks mas_names answer=
+  local closure=$1 allow=${2:-false} report mode reason="" casks mas_names answer=
   report=$(cleanup_sets "$closure")
   mode=$(printf '%s\n' "$report" | report_mode)
-  [ -n "$mode" ] || die "cannot read the cleanup mode for $closure"
+  if [ -z "$mode" ]; then
+    mode=unknown
+    reason="cleanup mode missing from the closure report"
+  fi
   case $mode in
     none) return 0 ;;
     unknown)
-      reason=$(printf '%s\n' "$report" | report_reason)
+      if [ -z "$reason" ]; then
+        reason=$(printf '%s\n' "$report" | report_reason)
+      fi
       if [ "$allow" = true ]; then
         warning "cannot determine Homebrew removals for $closure: ${reason:-unknown}; continuing because --allow-cleanup was passed"
         return 0
@@ -428,6 +430,19 @@ cleanup_guard() { # system store path, allow (true|false)
   esac
 }
 
+# The store path a generation link names; a relative target resolves against
+# the profile directory. One level only: rollback and the guard must name the
+# literal generation `nix-env --rollback` will run.
+generation_target() {
+  local link=$1 target
+  target=$(readlink "$link") || return 0
+  case $target in
+    /*) ;;
+    *) target=$(dirname "$link")/$target ;;
+  esac
+  printf '%s' "$target"
+}
+
 # The generation `darwin-rebuild --rollback` will activate: `nix-env
 # --rollback` decrements the profile's current generation, so read that link
 # and take the highest existing generation below it ([#34]). Prints
@@ -455,11 +470,8 @@ previous_system_generation() {
     # then reports the missing closure as unknown instead of inspecting a
     # different generation and letting rollback run another one.
     if [ -z "$best" ] || [ "$n" -gt "$best" ]; then
-      candidate=$(readlink "$link") || continue
-      case $candidate in
-        /*) ;;
-        *) candidate=$(dirname "$link")/$candidate ;;
-      esac
+      candidate=$(generation_target "$link")
+      [ -n "$candidate" ] || continue
       best=$n
       best_target=$candidate
     fi

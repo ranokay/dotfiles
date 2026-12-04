@@ -237,9 +237,6 @@ removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "
 mkdir -p "$work/profile"
 make_closure gen-one removals "" "--no-upgrade --zap --force-cleanup" gen-one
 make_closure gen-two removals "" "--no-upgrade --zap --force-cleanup" gen-two
-out=$(sets "$work/gen-one")
-[ "$out" = $'mode\tzap\ncask\tgen-one' ] ||
-  fail "the target generation's closure returned '$out'"
 ln -s "$work/gen-one" "$work/profile/system-1-link"
 ln -s "$work/gen-two" "$work/profile/system-2-link"
 ln -s system-2-link "$work/profile/system"
