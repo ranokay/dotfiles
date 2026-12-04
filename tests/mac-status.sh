@@ -2,9 +2,10 @@
 # mac status reads the lock age from the committer time of the last commit
 # that touched flake.lock, not the file mtime: a checkout or `git restore`
 # resets the mtime. A dirty lock is 0 days old; a missing lock, a repository
-# with no commit touching the lock, a git that cannot answer, and a directory
-# that is not a repository are JSON null. The real task runs against fixtures
-# through MAC_DOTFILES, so the machine's own checkout is never read. [#37]
+# with no commit touching the lock, a lock in a subdirectory of another
+# repository, a git that cannot answer, and a directory that is not a
+# repository are JSON null. The real task runs against fixtures through
+# MAC_DOTFILES, so the machine's own checkout is never read. [#37]
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,9 +27,9 @@ fail() {
 }
 
 task_env() { # bin-prefix dotfiles
-  # MAC_NO_NIX_PATH keeps _lib from prepending the real Nix profile ahead of
-  # the stubs; the ceiling keeps git from seeing a repository above $scratch.
-  MAC_NO_NIX_PATH=1 GIT_CEILING_DIRECTORIES="$scratch" \
+  # MAC_NO_PROFILE_PATH keeps _lib from prepending the real Nix profile ahead
+  # of the stubs; the ceiling keeps git from seeing a repository above $scratch.
+  MAC_NO_PROFILE_PATH=1 GIT_CEILING_DIRECTORIES="$scratch" \
     PATH="$1:$PATH" MAC_DOTFILES="$2" bash "$task"
 }
 
@@ -95,11 +96,49 @@ mkdir -p "$plain"
 printf '{}\n' >"$plain/flake.lock"
 expect "not a repository" null "$stub" "$plain"
 
+# A lock in a subdirectory of another repository is not that repository's.
+nested=$scratch/nested
+mkdir -p "$nested/sub"
+git -C "$nested" init -q
+printf '{}\n' >"$nested/flake.lock"
+git -C "$nested" add flake.lock
+GIT_AUTHOR_DATE="@$stamp +0000" GIT_COMMITTER_DATE="@$stamp +0000" \
+  git -C "$nested" -c user.name=test -c user.email=test@example.com \
+    -c commit.gpgsign=false commit -q -m lock
+printf '{}\n' >"$nested/sub/flake.lock"
+expect "subdirectory of a repository" null "$stub" "$nested/sub"
+
+# A committer date in the future clamps to 0, like the generation ages.
+future=$scratch/future
+mkdir -p "$future"
+git -C "$future" init -q
+printf '{}\n' >"$future/flake.lock"
+git -C "$future" add flake.lock
+ahead=$(($(date +%s) + 5 * 86400))
+GIT_AUTHOR_DATE="@$ahead +0000" GIT_COMMITTER_DATE="@$ahead +0000" \
+  git -C "$future" -c user.name=test -c user.email=test@example.com \
+    -c commit.gpgsign=false commit -q -m future
+expect "future commit clamps to zero" 0 "$stub" "$future"
+
 # A git that cannot answer: a stub that exits 127, ahead of the real one.
 nogit=$scratch/nogit
 mkdir -p "$nogit"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$nogit/git"
 chmod +x "$nogit/git"
 expect "git unavailable (127)" null "$nogit:$stub" "$repo"
+
+# A git that answers with junk must not crash the age arithmetic.
+badgit=$scratch/badgit
+mkdir -p "$badgit"
+cat >"$badgit/git" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *rev-parse*) printf '%s\n' "$(cd "$repo" && pwd -P)" ;;
+  *status*) ;;
+  *log*) printf 'not-a-timestamp\n' ;;
+esac
+EOF
+chmod +x "$badgit/git"
+expect "non-numeric git output" null "$badgit:$stub" "$repo"
 
 printf 'ok mac status lock age\n'

@@ -12,18 +12,27 @@ json=${usage_json:-false}
 # All git reads go through one place so -C and DOTFILES are written once.
 git_dotfiles() { git -C "$DOTFILES" "$@"; }
 
+# A plain subdirectory of another checkout must not lend that repository's
+# lock history or dirty count; only $DOTFILES as the repository root counts.
+at_repo_root() {
+  local top dir
+  top=$(git_dotfiles rev-parse --show-toplevel 2>/dev/null) || top=
+  dir=$(cd "$DOTFILES" 2>/dev/null && pwd -P) || dir=
+  [ -n "$top" ] && [ "$top" = "$dir" ]
+}
+
 # The lock's age is computed from the committer time of the last commit that
 # touched it: a checkout or `git restore` resets the file mtime but not the
 # commit. A lock with uncommitted changes is 0 days old, and a missing lock, a
-# machine without git, or a checkout with no commit touching the lock has no
-# age (JSON null). [#37]
+# checkout that is not its repository root, a machine without git, or a
+# checkout with no commit touching the lock has no age (JSON null). [#37]
 lock_age_days() {
   local age commit_time
   [ -e "$DOTFILES/flake.lock" ] || {
     echo null
     return
   }
-  [ "$(git_dotfiles rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$DOTFILES" 2>/dev/null && pwd -P)" ] || {
+  at_repo_root || {
     echo null
     return
   }
@@ -32,6 +41,9 @@ lock_age_days() {
     return
   fi
   commit_time=$(git_dotfiles log -1 --format=%ct -- flake.lock 2>/dev/null) || commit_time=
+  case $commit_time in
+    '' | *[!0-9]*) commit_time= ;;
+  esac
   if [ -z "$commit_time" ]; then
     echo null
     return
@@ -53,9 +65,10 @@ agent_version() {
 gen=$(active_system_generation)
 gen=${gen:-unknown}
 age=$(lock_age_days)
-# A checkout without git is still worth reporting: an unreadable dirty count
-# is clean rather than a reason to fail the whole document.
-dirty=$(git_dotfiles status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
+dirty=0
+if at_repo_root; then
+  dirty=$(git_dotfiles status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
+fi
 disk=$(free_gib)
 
 if [ "$json" = true ]; then

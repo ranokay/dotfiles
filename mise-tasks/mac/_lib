@@ -6,8 +6,8 @@
 
 # A terminal or Home Manager's activation may start a task without Nix on
 # PATH; the Nix client lives here. The status fixture supplies its own PATH
-# and sets MAC_NO_NIX_PATH so no real nix, du or git shadows its stubs.
-if [ -z "${MAC_NO_NIX_PATH:-}" ]; then
+# and sets MAC_NO_PROFILE_PATH so no real nix, du or git shadows its stubs.
+if [ -z "${MAC_NO_PROFILE_PATH:-}" ]; then
   export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 fi
 
@@ -110,7 +110,7 @@ build_system_closure() {
 # The caller passes the current closure it printed, so both sides agree.
 # tests/mac-diff.sh runs a fake NIX through this pipeline. [#37]
 closure_diff() { # next closure [current closure]
-  "$NIX" store diff-closures "${2:-/run/current-system}" "$1" 2>/dev/null | awk 'NR <= 80'
+  "$NIX" store diff-closures "${2-/run/current-system}" "$1" 2>/dev/null | awk 'NR <= 80'
 }
 
 # The one list of agent cache directories clean removes and doctor sizes.

@@ -44,9 +44,9 @@ if [ "$first" -ne 1 ] || [ "$last" -ne 80 ]; then
   fail "contents" "first $first last $last, want 1..80"
 fi
 
-# The pattern allows ${next} as well as $next; it is literal task text.
+# The pattern allows ${next}/${current} as well as $next/$current.
 # shellcheck disable=SC2016
-grep -Eq 'closure_diff[[:space:]]+"?[$][{]?next[}]?"?' "$task" ||
-  fail "call site" "mac diff does not call closure_diff"
+grep -Eq 'closure_diff[[:space:]]+"?[$][{]?next[}]?"?[[:space:]]+"?[$][{]?current[}]?"?' "$task" ||
+  fail "call site" "mac diff does not pass the current closure to closure_diff"
 
 printf 'ok mac diff truncation\n'
