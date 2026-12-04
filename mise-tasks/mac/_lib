@@ -101,6 +101,82 @@ need_expected() {
 
 expected() { jq -r "$1" "$EXPECTED"; }
 
+# Activation records what it measured in a root-owned file. Doctor reads it
+# because mdutil cannot report a folder's privacy-list state and reports
+# "unknown" for the /nix volume as a user. The system generation in the file
+# is the freshness key: a rebuild or rollback that did not run the step warns
+# instead of claiming the exclusions are current. Both sides fully resolve
+# /run/current-system, so the recorded and running strings compare.
+spotlight_generation() {
+  if [ -n "${MAC_SYSTEM_GENERATION:-}" ]; then
+    printf '%s' "$MAC_SYSTEM_GENERATION"
+  else
+    readlink -f /run/current-system 2>/dev/null || true
+  fi
+}
+
+# The status path is declared once in vars and carried in expected.json, so
+# activation and doctor agree; MAC_SPOTLIGHT_STATUS is the fixture override.
+spotlight_status() {
+  if [ -n "${MAC_SPOTLIGHT_STATUS:-}" ]; then
+    printf '%s' "$MAC_SPOTLIGHT_STATUS"
+  else
+    expected '.spotlightStatus // empty'
+  fi
+}
+
+# Set spotlight_state to ok or warn and spotlight_detail to the explanation;
+# never unknown, because the file either proves the measured state or doctor
+# must warn. Doctor and the fixture read the variables.
+# shellcheck disable=SC2034 # doctor and the fixture test read these
+spotlight_check() {
+  local status generation recorded path state detail findings=()
+  spotlight_state=warn
+  spotlight_detail=
+  status=$(spotlight_status)
+  if [ -z "$status" ]; then
+    spotlight_detail="no Spotlight status path in $EXPECTED; run mac apply"
+    return 0
+  fi
+  if ! jq -e '.spotlight | length > 0' "$EXPECTED" >/dev/null 2>&1; then
+    spotlight_detail="no Spotlight paths in $EXPECTED; run mac apply"
+    return 0
+  fi
+  if [ ! -f "$status" ]; then
+    spotlight_detail="no Spotlight status at $status; run mac apply"
+    return 0
+  fi
+  if ! jq -e '.version == 1 and (.paths | type == "object")' "$status" >/dev/null 2>&1; then
+    spotlight_detail="Spotlight status at $status is unreadable; run mac apply"
+    return 0
+  fi
+  generation=$(spotlight_generation)
+  if [ -z "$generation" ]; then
+    spotlight_detail="cannot read the running system generation; run mac apply"
+    return 0
+  fi
+  recorded=$(jq -r '.generation // empty' "$status" 2>/dev/null || true)
+  if [ "$recorded" != "$generation" ]; then
+    spotlight_detail="Spotlight status is from ${recorded:-unknown}, not the running $generation; run mac apply"
+    return 0
+  fi
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    state=$(jq -r --arg path "$path" '.paths[$path].state // empty' "$status" 2>/dev/null || true)
+    detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$status" 2>/dev/null || true)
+    if [ "$state" != off ]; then
+      findings+=("$path=${state:-missing}${detail:+ ($detail)}")
+    fi
+  done < <(jq -r '.spotlight[]' "$EXPECTED")
+  if [ ${#findings[@]} -gt 0 ]; then
+    spotlight_detail="$(printf '%s\n' "${findings[@]}" | paste -sd ';' -); run mac apply"
+  else
+    spotlight_state=ok
+    spotlight_detail="indexing off for $(jq -r '.spotlight | join(", ")' "$EXPECTED") (recorded at $generation)"
+  fi
+  return 0
+}
+
 # Homebrew's launcher is on PATH but its bin directory is not (rule 2), and
 # nix-homebrew fixes the prefix, so tasks reach brew by absolute path. Both
 # the declared and installed cask lists come from here: one source for diff

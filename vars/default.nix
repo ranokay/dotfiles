@@ -1,12 +1,27 @@
 # Machine identity and policy switches. Every module reads these values; no
 # other file holds a literal username, full name, email, home directory or
 # hostname, and a switch that flips one line of a module lives here too.
+let
+  home = "/Users/ranokay";
+in
 {
   username = "ranokay";
   fullName = "Yuuta";
   email = "github@ranokay.com";
-  homeDirectory = "/Users/ranokay";
+  homeDirectory = home;
   hostname = "mac";
+
+  # Spotlight exclusions enforced at activation: /nix is its own APFS volume,
+  # so mdutil can turn indexing off for it; ~/Developer is a folder, so it
+  # goes through Spotlight's privacy list. Activation and `mac doctor` read
+  # this one list.
+  spotlightPaths = [
+    "/nix"
+    "${home}/Developer"
+  ];
+  # The status path is machine policy so activation and doctor cannot drift.
+  # The generation key is `readlink -f /run/current-system` on both sides.
+  spotlightStatus = "/var/db/mac/spotlight.json";
 
   # Homebrew cleanup. `zap` uninstalls every cask that homebrew.casks does
   # not declare and deletes its data, so flip it only after the inventory in

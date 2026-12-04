@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# The Spotlight doctor row reads the status activation wrote. These fixtures
+# drive both the helper and the doctor task itself: missing, stale, on, off,
+# failed, malformed, a path the status does not mention, the expected.json
+# status path, an empty path list, and an empty status path.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+scratch=$(mktemp -d)
+declared_status_path="$scratch/status.json"
+trap 'rm -rf "$scratch"' EXIT
+
+export MAC_EXPECTED="$scratch/expected.json"
+export MAC_SYSTEM_GENERATION=gen-current
+export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
+
+jq -n --arg status "$declared_status_path" '{
+  version: 1,
+  defaults: [],
+  casks: [],
+  launchd: [],
+  manualBinaries: [],
+  spotlight: ["/nix", "/Users/fixture/Developer"],
+  spotlightStatus: $status,
+  path: {allowed: [], nixDirs: [], nixPrefixes: []},
+  budgets: {
+    zshStartupMs: 1,
+    maxGenerations: 1,
+    keepGenerations: 1,
+    generationAgeDays: 1,
+    installerAgeDays: 1
+  },
+  nix: {determinateVersion: "0.0.0"}
+}' >"$MAC_EXPECTED"
+
+# shellcheck disable=SC1091
+. "$here/../mise-tasks/mac/_lib"
+
+fail() {
+  printf 'FAIL %s: %s\n' "$1" "$2" >&2
+  exit 1
+}
+
+status_fixture() { # file generation nix-state developer-state
+  local file=$1 generation=$2 nix=$3 developer=$4
+  jq -n --arg generation "$generation" --arg nix "$nix" --arg developer "$developer" '
+    {version: 1, generation: $generation, writtenAt: "2026-12-04T00:00:00Z",
+     paths: {
+       "/nix": {state: $nix, detail: "fixture"},
+       "/Users/fixture/Developer": {state: $developer, detail: "fixture"}
+     }}' >"$file"
+}
+
+# shellcheck disable=SC2154 # spotlight_check assigns these
+expect() { # name want pattern
+  local name=$1 want=$2 pattern=$3
+  spotlight_check
+  [ "$spotlight_state" = "$want" ] || fail "$name helper" "state [$spotlight_state], want [$want]"
+  case "$spotlight_detail" in
+    *"$pattern"*) ;;
+    *) fail "$name helper" "detail [$spotlight_detail] lacks [$pattern]" ;;
+  esac
+  doctor_row "$name" "$want" "$pattern"
+  printf 'ok %s\n' "$name"
+}
+
+doctor_row() { # name want pattern
+  local name=$1 want=$2 pattern=$3 out code=0 state detail
+  local args=(
+    usage_json=true
+    MAC_FIXTURE=1
+    MAC_FIXTURE_ONLY=spotlight
+    MAC_EXPECTED="$MAC_EXPECTED"
+    MAC_SYSTEM_GENERATION=gen-current
+  )
+  if [ -n "${MAC_SPOTLIGHT_STATUS:-}" ]; then
+    args+=(MAC_SPOTLIGHT_STATUS="$MAC_SPOTLIGHT_STATUS")
+  fi
+  out=$(env "${args[@]}" bash "$here/../mise-tasks/mac/doctor") || code=$?
+  state=$(printf '%s\n' "$out" | jq -r '.[] | select(.id == "spotlight") | .status')
+  detail=$(printf '%s\n' "$out" | jq -r '.[] | select(.id == "spotlight") | .detail')
+  [ "$state" = "$want" ] || fail "$name doctor" "state [$state], want [$want] ($out)"
+  case "$detail" in
+    *"$pattern"*) ;;
+    *) fail "$name doctor" "detail [$detail] lacks [$pattern]" ;;
+  esac
+  if [ "$want" = ok ]; then
+    [ "$code" -eq 0 ] || fail "$name doctor" "exit $code, want 0"
+  else
+    [ "$code" -eq 1 ] || fail "$name doctor" "exit $code, want 1"
+  fi
+}
+
+rm -f "$MAC_SPOTLIGHT_STATUS"
+expect "missing status" warn "no Spotlight status"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-old off off
+expect "stale generation" warn "not the running"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current on off
+expect "indexing on" warn "/nix=on"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current failed off
+expect "activation failed" warn "/nix=failed"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current off off
+expect "indexing off" ok "indexing off"
+
+# The status path is normally read from expected.json, not the fixture
+# override; this case proves doctor reads the declared path.
+status_fixture "$declared_status_path" gen-current off off
+unset MAC_SPOTLIGHT_STATUS
+expect "expected status path" ok "indexing off"
+export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
+
+printf 'not json\n' >"$MAC_SPOTLIGHT_STATUS"
+expect "malformed status" warn "unreadable"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current off off
+jq 'del(.paths["/nix"])' "$MAC_SPOTLIGHT_STATUS" >"$scratch/trimmed.json"
+mv "$scratch/trimmed.json" "$MAC_SPOTLIGHT_STATUS"
+expect "path missing from status" warn "/nix=missing"
+
+cp "$MAC_EXPECTED" "$scratch/full-expected.json"
+jq '.spotlight = []' "$MAC_EXPECTED" >"$scratch/empty.json"
+mv "$scratch/empty.json" "$MAC_EXPECTED"
+expect "no spotlight paths" warn "no Spotlight paths"
+
+cp "$scratch/full-expected.json" "$MAC_EXPECTED"
+jq '.spotlightStatus = ""' "$MAC_EXPECTED" >"$scratch/no-status-path.json"
+mv "$scratch/no-status-path.json" "$MAC_EXPECTED"
+unset MAC_SPOTLIGHT_STATUS
+expect "empty status path" warn "no Spotlight status path"
+
+printf 'ok spotlight\n'

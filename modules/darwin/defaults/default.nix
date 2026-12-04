@@ -7,5 +7,6 @@
   imports = [
     ./system.nix
     ./plist.nix
+    ./spotlight.nix
   ];
 }

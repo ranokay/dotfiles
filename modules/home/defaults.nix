@@ -16,6 +16,8 @@
       };
 
       keyboard = {
+        # On by choice: keyboard navigation is worth the focus ring macOS
+        # draws on a dialog's first button before any key is pressed.
         keyboardNavigation = true;
         textInput = {
           addPeriodWithDoubleSpace = false;

@@ -42,6 +42,7 @@ check_expected() {
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
+    and (.spotlightStatus | type == "string")
     and (.path.allowed | type == "array")
     and (.path.nixDirs | type == "array")
     and (.path.nixPrefixes | type == "array")
@@ -443,31 +444,17 @@ check_startup() {
   fi
 }
 
+# Activation records the measured exclusion in a root-owned, world-readable
+# file; doctor only reads it. mdutil reports "unknown" for the /nix volume to
+# a user and cannot report a folder's privacy-list membership, and a sudo
+# prompt is exactly what this row must not need.
+# shellcheck disable=SC2154 # spotlight_check assigns these
 check_spotlight() {
-  local path out results=() enabled=() unknown_paths=()
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
-    out=$(sudo -n /usr/bin/mdutil -s "$path" 2>&1) || true
-    case "$out" in
-      *"Indexing disabled"*)
-        results+=("$path=off")
-        ;;
-      *"Indexing enabled"*)
-        results+=("$path=on")
-        enabled+=("$path")
-        ;;
-      *)
-        results+=("$path=unknown")
-        unknown_paths+=("$path")
-        ;;
-    esac
-  done < <(jq -r '.spotlight[]' "$EXPECTED")
-  if [ ${#enabled[@]} -gt 0 ]; then
-    warn spotlight "indexing on for ${enabled[*]}; measured: ${results[*]}"
-  elif [ ${#unknown_paths[@]} -gt 0 ]; then
-    unknown spotlight "${unknown_paths[*]}: mdutil needs root and sudo -n has no cached credential; run mac doctor right after mac apply"
+  spotlight_check
+  if [ "$spotlight_state" = ok ]; then
+    ok spotlight "$spotlight_detail"
   else
-    ok spotlight "indexing off for ${results[*]}"
+    warn spotlight "$spotlight_detail"
   fi
 }
 
@@ -485,24 +472,34 @@ check_generations() {
   fi
 }
 
+# MAC_FIXTURE_ONLY names one check for the fixture tests; it is honored only
+# with MAC_FIXTURE=1 so an exported selector cannot narrow a real doctor run.
+# `selected` strips the check_ prefix, so MAC_FIXTURE_ONLY=spotlight selects
+# check_spotlight.
+only=
+if [ "${MAC_FIXTURE:-0}" = 1 ]; then
+  only=${MAC_FIXTURE_ONLY:-}
+fi
+selected() { [ -z "$only" ] || [ "$only" = "${1#check_}" ]; }
+
 check_expected
-check_path
-check_pathdirs
-check_bundles
-check_brew
-check_taps
-check_rc
-check_defaults
-check_firewall
-check_agents
-check_nix
-check_disk
-check_manual
-check_installers
-check_launchd
-check_startup
-check_spotlight
-check_generations
+if selected check_path; then check_path; fi
+if selected check_pathdirs; then check_pathdirs; fi
+if selected check_bundles; then check_bundles; fi
+if selected check_brew; then check_brew; fi
+if selected check_taps; then check_taps; fi
+if selected check_rc; then check_rc; fi
+if selected check_defaults; then check_defaults; fi
+if selected check_firewall; then check_firewall; fi
+if selected check_agents; then check_agents; fi
+if selected check_nix; then check_nix; fi
+if selected check_disk; then check_disk; fi
+if selected check_manual; then check_manual; fi
+if selected check_installers; then check_installers; fi
+if selected check_launchd; then check_launchd; fi
+if selected check_startup; then check_startup; fi
+if selected check_spotlight; then check_spotlight; fi
+if selected check_generations; then check_generations; fi
 
 if [ "$json" = true ]; then
   jq -s '.' "$report"
