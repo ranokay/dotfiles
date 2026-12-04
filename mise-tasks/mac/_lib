@@ -197,7 +197,9 @@ installed_mas_apps() {
 # that reads as drift (1); the fixture drives them without Homebrew or mas.
 cask_removals() { comm -23 <(sort -u "$2") <(sort -u "$1"); }
 mas_removals() { # declared and installed "id<TAB>name"
-  awk -F '\t' 'NR == FNR { kept[$1] = 1; next } !($1 in kept)' "$1" "$2"
+  # FILENAME, not NR == FNR: an empty declared file must still keep the
+  # installed file out of the declaration branch.
+  awk -F '\t' 'FILENAME == ARGV[1] { kept[$1] = 1; next } !($1 in kept)' "$1" "$2"
 }
 
 # nix-darwin puts mas on the activation PATH only. The generated activate

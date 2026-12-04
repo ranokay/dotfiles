@@ -38,6 +38,16 @@ removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "
 [ "$(printf '%s' "$removed" | cut -f1)" = 3333333333 ] ||
   fail "mas_removals returned '$removed', want only id 3333333333"
 
+# An empty declaration must report every installed app, not swallow them:
+# `NR == FNR` would hold for the installed file too and return nothing.
+: >"$work/declared-mas-empty"
+removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "$work/declared-mas-empty" "$work/installed-mas")
+[ "$(printf '%s\n' "$removed" | wc -l | tr -d ' ')" = 2 ] ||
+  fail "mas_removals with an empty declaration returned '$removed', want both installed ids"
+if ! grep -q 1111111111 <<<"$removed" || ! grep -q 3333333333 <<<"$removed"; then
+  fail "mas_removals with an empty declaration lost an installed id: '$removed'"
+fi
+
 # A malformed expectations file must fail the declaration read, so `mac diff`
 # exits 2 (error) instead of reporting every installed item as drift.
 printf 'not json\n' >"$work/bad.json"
