@@ -181,6 +181,20 @@
               touch $out
             '';
 
+        spotlight-volumes =
+          pkgs.runCommandLocal "check-spotlight-volumes"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/spotlight-volumes.sh
+              touch $out
+            '';
+
         # The membership helper is pure evaluation, so its fixture asserts
         # there and the failed check stops the gate before activation.
         cask-membership =
