@@ -2,7 +2,7 @@
 # mac status reads the lock age from the committer time of the last commit
 # that touched flake.lock, not the file mtime: a checkout or `git restore`
 # resets the mtime. A dirty lock is 0 days old; a missing lock, a repository
-# with no commit touching the lock, a machine without git, and a directory
+# with no commit touching the lock, a git that cannot answer, and a directory
 # that is not a repository are JSON null. The real task runs against fixtures
 # through MAC_DOTFILES, so the machine's own checkout is never read. [#37]
 set -euo pipefail
@@ -13,10 +13,11 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
 # status also sizes /nix/store; the lock age is the only field under test, so
-# a stub keeps the check from walking the real store.
+# a stub keeps the check from walking the real store. The marker proves the
+# task used it instead of a du earlier on its own PATH.
 stub=$scratch/bin
 mkdir -p "$stub"
-printf '#!/usr/bin/env bash\nprintf "0B\\n"\n' >"$stub/du"
+printf '#!/usr/bin/env bash\ntouch "%s/du-used"\nprintf "0B\\n"\n' "$scratch" >"$stub/du"
 chmod +x "$stub/du"
 
 fail() {
@@ -24,9 +25,16 @@ fail() {
   exit 1
 }
 
+task_env() { # bin-prefix dotfiles
+  # MAC_NO_NIX_PATH keeps _lib from prepending the real Nix profile ahead of
+  # the stubs; the ceiling keeps git from seeing a repository above $scratch.
+  MAC_NO_NIX_PATH=1 GIT_CEILING_DIRECTORIES="$scratch" \
+    PATH="$1:$PATH" MAC_DOTFILES="$2" bash "$task"
+}
+
 lock_age() { # bin-prefix dotfiles
   local out status=0
-  out=$(PATH="$1:$PATH" MAC_DOTFILES="$2" usage_json=true bash "$task") || status=$?
+  out=$(usage_json=true task_env "$1" "$2") || status=$?
   [ "$status" -eq 0 ] || fail "task" "exit $status, want 0"
   printf '%s\n' "$out" | jq -c '.flake_lock_age_days'
 }
@@ -48,6 +56,11 @@ GIT_AUTHOR_DATE="@$stamp +0000" GIT_COMMITTER_DATE="@$stamp +0000" \
     -c commit.gpgsign=false commit -q -m lock
 
 expect "committed" 3 "$stub" "$repo"
+[ -f "$scratch/du-used" ] || fail "stub" "the fixture's du was shadowed"
+
+# The human row says the same age as the JSON field.
+line=$(task_env "$stub" "$repo" | sed -n 's/^flake\.lock  //p')
+[ "$line" = "3 day(s) old" ] || fail "human row" "[$line], want [3 day(s) old]"
 
 # A touched file is still three days old: the age is the commit's, not the
 # mtime's.
@@ -82,11 +95,11 @@ mkdir -p "$plain"
 printf '{}\n' >"$plain/flake.lock"
 expect "not a repository" null "$stub" "$plain"
 
-# A machine without git: a git that exits 127, ahead of the real one.
+# A git that cannot answer: a stub that exits 127, ahead of the real one.
 nogit=$scratch/nogit
 mkdir -p "$nogit"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$nogit/git"
 chmod +x "$nogit/git"
-expect "no git" null "$nogit:$stub" "$repo"
+expect "git unavailable (127)" null "$nogit:$stub" "$repo"
 
 printf 'ok mac status lock age\n'

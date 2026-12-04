@@ -18,12 +18,12 @@ git_dotfiles() { git -C "$DOTFILES" "$@"; }
 # machine without git, or a checkout with no commit touching the lock has no
 # age (JSON null). [#37]
 lock_age_days() {
-  local commit_time
+  local age commit_time
   [ -e "$DOTFILES/flake.lock" ] || {
     echo null
     return
   }
-  git_dotfiles rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
+  [ "$(git_dotfiles rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$DOTFILES" 2>/dev/null && pwd -P)" ] || {
     echo null
     return
   }
@@ -36,7 +36,9 @@ lock_age_days() {
     echo null
     return
   fi
-  echo $((($(date +%s) - commit_time) / 86400))
+  age=$((($(date +%s) - commit_time) / 86400))
+  [ "$age" -ge 0 ] || age=0
+  echo "$age"
 }
 
 agent_version() {
@@ -72,6 +74,8 @@ if [ "$json" = true ]; then
       host: $host,
       generation: $generation,
       system: $system,
+      # tonumber? is empty for the string "null"; // null keeps the field in
+      # the document instead of dropping the whole object.
       flake_lock_age_days: ($lock_age_days | tonumber? // null),
       dirty_files: ($dirty_files | tonumber),
       free_gib: ($free_gib | tonumber),

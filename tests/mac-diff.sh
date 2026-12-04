@@ -16,7 +16,11 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
 mkdir -p "$scratch/bin"
-printf '#!/usr/bin/env bash\nseq 200000\n' >"$scratch/bin/nix"
+cat >"$scratch/bin/nix" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >"$scratch/nix-args"
+seq 200000
+EOF
 chmod +x "$scratch/bin/nix"
 
 fail() {
@@ -25,10 +29,13 @@ fail() {
 }
 
 status=0
-out=$(PATH="$scratch/bin:$PATH" closure_diff next) || status=$?
+out=$(NIX="$scratch/bin/nix" closure_diff next current-closure) || status=$?
 [ "$status" -eq 0 ] || fail "long diff" "exit $status, want 0 (SIGPIPE)"
 
-got=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
+[ "$(cat "$scratch/nix-args")" = "store diff-closures current-closure next" ] ||
+  fail "nix call" "got [$(cat "$scratch/nix-args")]"
+
+got=$(printf '%s\n' "$out" | awk 'END { print NR }')
 [ "$got" -eq 80 ] || fail "line count" "$got lines, want 80"
 
 first=$(printf '%s\n' "$out" | sed -n '1p')
@@ -37,9 +44,9 @@ if [ "$first" -ne 1 ] || [ "$last" -ne 80 ]; then
   fail "contents" "first $first last $last, want 1..80"
 fi
 
-# The pattern is literal: $next is the variable name in the task.
+# The pattern allows ${next} as well as $next; it is literal task text.
 # shellcheck disable=SC2016
-grep -q 'closure_diff "$next"' "$task" ||
+grep -Eq 'closure_diff[[:space:]]+"?[$][{]?next[}]?"?' "$task" ||
   fail "call site" "mac diff does not call closure_diff"
 
 printf 'ok mac diff truncation\n'

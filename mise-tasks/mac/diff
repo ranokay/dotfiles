@@ -71,7 +71,7 @@ fi
 say "drift: $next"
 say "casks to $verb: $casks"
 say "App Store apps to uninstall: $app_store"
-closure_diff "$next"
+closure_diff "$next" "$current"
 if [ "$unknown" = true ]; then
   exit 2
 fi
