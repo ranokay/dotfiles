@@ -9,12 +9,25 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 json=${usage_json:-false}
 
+# The lock's age is the committer time of the last commit that touched it: a
+# checkout, rebase or `git restore` resets the file mtime but not the commit.
+# A lock with uncommitted changes is 0 days old, and a machine without git, or
+# a checkout with no commit touching the lock, has no age (JSON null). [#37]
 lock_age_days() {
   local stamp
-  stamp=$(/usr/bin/stat -f %m "$DOTFILES/flake.lock" 2>/dev/null) || {
+  git -C "$DOTFILES" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
     echo null
     return
   }
+  if [ -n "$(git -C "$DOTFILES" status --porcelain -- flake.lock 2>/dev/null)" ]; then
+    echo 0
+    return
+  fi
+  stamp=$(git -C "$DOTFILES" log -1 --format=%ct -- flake.lock 2>/dev/null) || stamp=
+  if [ -z "$stamp" ]; then
+    echo null
+    return
+  fi
   echo $((($(date +%s) - stamp) / 86400))
 }
 
@@ -30,7 +43,9 @@ agent_version() {
 gen=$(active_system_generation)
 gen=${gen:-unknown}
 age=$(lock_age_days)
-dirty=$(git -C "$DOTFILES" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+# A checkout without git is still worth reporting: an unreadable dirty count
+# is clean rather than a reason to fail the whole document.
+dirty=$(git -C "$DOTFILES" status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
 disk=$(free_gib)
 
 if [ "$json" = true ]; then
@@ -49,7 +64,7 @@ if [ "$json" = true ]; then
       host: $host,
       generation: $generation,
       system: $system,
-      flake_lock_age_days: ($lock_age_days | tonumber?),
+      flake_lock_age_days: ($lock_age_days | tonumber? // null),
       dirty_files: ($dirty_files | tonumber),
       free_gib: ($free_gib | tonumber),
       nix_store: $nix_store,
@@ -61,7 +76,11 @@ fi
 say "host        $(scutil --get LocalHostName 2>/dev/null || hostname)"
 say "generation  $gen"
 say "system      $(readlink /run/current-system)"
-say "flake.lock  ${age} day(s) old"
+if [ "$age" = null ]; then
+  say "flake.lock  unknown age"
+else
+  say "flake.lock  ${age} day(s) old"
+fi
 say "repo        ${dirty} uncommitted file(s)"
 say "disk        ${disk} GiB free, /nix/store $(nix_size)"
 say "agents      claude $(agent_version claude) · codex $(agent_version codex) · opencode $(agent_version opencode)"

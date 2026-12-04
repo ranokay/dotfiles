@@ -161,6 +161,40 @@
               touch $out
             '';
 
+        # The closure diff truncation and the lock age are shell logic with a
+        # regression each; fixtures drive the task's own helpers.
+        mac-diff =
+          pkgs.runCommandLocal "check-mac-diff"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.coreutils
+                pkgs.gawk
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/mac-diff.sh
+              touch $out
+            '';
+
+        mac-status =
+          pkgs.runCommandLocal "check-mac-status"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.coreutils
+                pkgs.gawk
+                pkgs.git
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/mac-status.sh
+              touch $out
+            '';
+
         taps = pkgs.runCommandLocal "check-taps" { nativeBuildInputs = [ pkgs.bash ]; } ''
           export HOME=$TMPDIR
           bash ${self}/tests/taps.sh

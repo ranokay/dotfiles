@@ -101,6 +101,12 @@ build_system_closure() {
   printf '%s' "$out"
 }
 
+# The closure diff is longer than anyone reads, so print only its first 80
+# lines. awk reads all input: head would close the pipe, and pipefail would
+# turn the writer's SIGPIPE (141) into neither drift (1) nor an error (2).
+# tests/mac-diff.sh feeds this function to keep that regression caught. [#37]
+closure_diff_head() { awk 'NR <= 80'; }
+
 # The one list of agent cache directories clean removes and doctor sizes.
 agent_cache_dirs() {
   printf '%s\n' \

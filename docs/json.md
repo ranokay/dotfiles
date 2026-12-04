@@ -23,7 +23,11 @@ says what failed otherwise.
 ```
 
 `generation` is `unknown` when the running system is not a generation link.
-`flake_lock_age_days` is `null` when `flake.lock` is missing.
+`flake_lock_age_days` is the age of the committer time of the last commit
+that touched `flake.lock`, so a checkout, rebase or `git restore` does not
+reset it. It is `0` while `flake.lock` has uncommitted changes, and `null`
+when git is unavailable, the directory is not a repository, or no commit
+touches `flake.lock`.
 
 ## diff
 
