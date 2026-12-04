@@ -110,6 +110,20 @@ these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
 EOF
 expect_status glued 2
 
+# Prose punctuation after a path is trimmed; a path glued to another token is
+# not, and must fail closed rather than vanish.
+cat >"$work/period" <<'EOF'
+these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  /nix/store/44444444444444444444444444444444-openssl-3.5.0.drv.
+EOF
+expect_status period 2
+
+cat >"$work/quote-glue" <<'EOF'
+these 1 path will be fetched (1.0 MiB download, 2.0 MiB unpacked):
+  '/nix/store/44444444444444444444444444444444-openssl-3.5.0.drv'/nix/store/33333333333333333333333333333333-jq-1.8.2
+EOF
+expect_status quote-glue 2
+
 # Quotes around a path under a heading are punctuation, not part of the path.
 cat >"$work/quoted" <<'EOF'
 these 2 derivations will be built:

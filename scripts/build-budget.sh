@@ -50,11 +50,16 @@ if ! awk '
     pos = index(token, "/nix/store/")
     if (pos == 0) return ""
     p = substr(token, pos)
-    # Nix store names use only [A-Za-z0-9+._?=-], so anything else at the end
-    # of a token is quoting or list punctuation around the path, not the path.
-    while (p != "" && p ~ /[^A-Za-z0-9+._?=-]$/)
+    # Nix store names use only [A-Za-z0-9+._?=-], but a derivation path never
+    # ends with '.', so a trailing dot (and anything outside the set) is prose
+    # punctuation around the path, not the path.
+    while (p != "" && p ~ /[^A-Za-z0-9+_?=-]$/)
       p = substr(p, 1, length(p) - 1)
-    if (p !~ /^\/nix\/store\/.*\.drv$/) return ""
+    if (p !~ /^\/nix\/store\/.*\.drv$/) {
+      # Derivation-looking but unreadable is a format change, never ignorable.
+      if (p ~ /\.drv[^A-Za-z0-9+._?=-]/) format_changed("unreadable derivation path: " p)
+      return ""
+    }
     return p
   }
   /^these [0-9]+ derivations will be built:$/ {
