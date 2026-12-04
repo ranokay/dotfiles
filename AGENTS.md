@@ -67,7 +67,8 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
    `modules/darwin/defaults/system.nix` (typed `system.defaults`),
    `modules/darwin/defaults/plist.nix` (system-level nix-plist-manager), or
    `modules/home/defaults.nix` (per-user nix-plist-manager), never two. Check
-   before adding.
+   before adding. Spotlight exclusions are system state, not preferences, and
+   [ADR 0017](docs/adr/0017-spotlight-exclusions.md) owns them.
 5. **Never disable a security feature** (SIP, FileVault, Gatekeeper, TCC) to
    make something work. File an issue instead.
 6. **No animation-killing defaults.** Do not set `NSWindowResizeTime`,

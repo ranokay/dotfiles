@@ -10,8 +10,6 @@ export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 
 DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
-# spotlight_check's outputs; doctor and the fixture test read them.
-export spotlight_state spotlight_detail
 
 SYSTEM_PROFILE=/nix/var/nix/profiles/system
 HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
@@ -128,12 +126,17 @@ spotlight_status() {
 
 # Set spotlight_state to ok or warn and spotlight_detail to the explanation;
 # never unknown, because the file either proves the measured state or doctor
-# must warn. Doctor and the fixture read the exported variables.
+# must warn. Doctor and the fixture read the variables.
+# shellcheck disable=SC2034 # doctor and the fixture test read these
 spotlight_check() {
   local status generation recorded path state detail findings=()
   spotlight_state=warn
   spotlight_detail=
   status=$(spotlight_status)
+  if [ -z "$status" ]; then
+    spotlight_detail="no Spotlight status path in $EXPECTED; run mac apply"
+    return 0
+  fi
   if ! jq -e '.spotlight | length > 0' "$EXPECTED" >/dev/null 2>&1; then
     spotlight_detail="no Spotlight paths in $EXPECTED; run mac apply"
     return 0

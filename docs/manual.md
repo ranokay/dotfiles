@@ -3,8 +3,9 @@
 Everything here is outside Nix's reach, either because macOS guards it (TCC,
 accounts) or because it needs a human decision (licences, sign-ins).
 `mac doctor` checks the parts it can. The exceptions are "Pinned and
-proprietary tools" and "Spotlight exclusions": those are Nix-owned, listed for
-provenance, and the Spotlight section also carries the TCC fallback.
+proprietary tools" (Nix-owned, listed for provenance) and "Spotlight
+exclusions" (enforced by activation; the section carries the TCC fallback and
+the login timing).
 
 ## System
 

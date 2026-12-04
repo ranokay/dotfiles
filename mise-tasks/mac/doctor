@@ -13,9 +13,6 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 json=${usage_json:-false}
-# check_spotlight reads these; spotlight_check assigns them.
-spotlight_state=warn
-spotlight_detail=
 work=$(mktemp -d)
 report="$work/report"
 trap 'rm -rf "$work"' EXIT
@@ -44,7 +41,7 @@ check_expected() {
     and (.casks | type == "array")
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
-    and (.spotlight | type == "array" and length > 0)
+    and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
     and (.path.allowed | type == "array")
     and (.path.nixDirs | type == "array")
@@ -451,6 +448,7 @@ check_startup() {
 # file; doctor only reads it. mdutil reports "unknown" for the /nix volume to
 # a user and cannot report a folder's privacy-list membership, and a sudo
 # prompt is exactly what this row must not need.
+# shellcheck disable=SC2154 # spotlight_check assigns these
 check_spotlight() {
   spotlight_check
   if [ "$spotlight_state" = ok ]; then
@@ -474,14 +472,11 @@ check_generations() {
   fi
 }
 
-# MAC_FIXTURE_ONLY names one check for the fixture tests; it is honored only
-# with MAC_FIXTURE=1 so an ambient variable cannot narrow a real doctor run.
+# MAC_FIXTURE_ONLY is the fixture-only check selector; its unique name keeps a
+# real doctor run from being narrowed by a generic environment variable.
 # `selected` strips the check_ prefix, so MAC_FIXTURE_ONLY=spotlight selects
 # check_spotlight.
-only=
-if [ "${MAC_FIXTURE:-0}" = 1 ]; then
-  only=${MAC_FIXTURE_ONLY:-}
-fi
+only=${MAC_FIXTURE_ONLY:-}
 selected() { [ -z "$only" ] || [ "$only" = "${1#check_}" ]; }
 
 check_expected

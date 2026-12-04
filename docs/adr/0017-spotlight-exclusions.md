@@ -40,8 +40,9 @@ expected path is `off` for the running generation; a missing or stale file, an
 `on` path, or a `failed` measurement is `warn`.
 
 [ADR 0012](0012-preferences.md)'s three-file rule owns preference keys. These
-exclusions are system state and have one owner:
-`modules/darwin/defaults/spotlight.nix` and its `spotlight.sh`.
+exclusions are system state: the paths and status path are machine policy in
+`vars`, and `modules/darwin/defaults/spotlight.nix` plus its `spotlight.sh`
+are the one enforcement owner.
 
 ## Alternatives considered
 

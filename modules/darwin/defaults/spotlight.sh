@@ -24,6 +24,7 @@ fi
 generation=$1
 status=$2
 shift 2
+status_dir=$(dirname "$status")
 jq=${JQ:?JQ must name a jq binary}
 plist=/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist
 pb=/usr/libexec/PlistBuddy
@@ -31,8 +32,8 @@ records=$(mktemp)
 tmp=
 trap 'rm -f "$records" "$tmp"' EXIT
 
-install -d -m 0755 -o root -g wheel /var/db/mac 2>/dev/null || {
-  printf 'warning: cannot create /var/db/mac\n' >&2
+install -d -m 0755 -o root -g wheel "$status_dir" 2>/dev/null || {
+  printf 'warning: cannot create %s\n' "$status_dir" >&2
 }
 
 changed=false
@@ -83,6 +84,12 @@ record() {
     '{path: $path, state: $state, detail: $detail}' >>"$records"
 }
 
+fail_path() {
+  failed_paths+=("$1")
+  failed_errors+=("$apply_error")
+  printf 'warning: %s: %s\n' "$1" "$apply_error" >&2
+}
+
 measure_volume() {
   local path=$1 out
   if out=$(/usr/bin/mdutil -s "$path" 2>&1) && grep -q "Indexing disabled" <<<"$out"; then
@@ -122,15 +129,11 @@ for i in "${!paths[@]}"; do
   path=${paths[$i]}
   if [ "${kinds[$i]}" = volume ]; then
     if ! apply_volume "$path"; then
-      failed_paths+=("$path")
-      failed_errors+=("$apply_error")
-      printf 'warning: %s: %s\n' "$path" "$apply_error" >&2
+      fail_path "$path"
     fi
   else
     if ! apply_folder "$path"; then
-      failed_paths+=("$path")
-      failed_errors+=("$apply_error")
-      printf 'warning: %s: %s\n' "$path" "$apply_error" >&2
+      fail_path "$path"
     fi
   fi
 done
@@ -163,7 +166,7 @@ done
 # The exclusions are already applied; a failed status write must not fail the
 # switch. Doctor warns when the file is missing.
 # shellcheck disable=SC2016 # jq variables, not shell
-if tmp=$(mktemp /var/db/mac/spotlight.XXXXXX) \
+if tmp=$(mktemp "$status_dir/spotlight.XXXXXX") \
   && "$jq" -s --arg generation "$generation" --arg writtenAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
     {
       version: 1,
@@ -176,5 +179,5 @@ if tmp=$(mktemp /var/db/mac/spotlight.XXXXXX) \
   && mv "$tmp" "$status"; then
   printf 'spotlight: recorded %s\n' "$status" >&2
 else
-  printf 'warning: cannot write %s; doctor will report the missing status\n' "$status" >&2
+  printf 'warning: cannot write %s; doctor will report a missing or stale status\n' "$status" >&2
 fi

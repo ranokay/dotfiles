@@ -17,7 +17,9 @@ A key is written by exactly one of three files:
 nix-plist-manager keys), or `modules/home/defaults.nix` (per-user
 nix-plist-manager keys). The split is documented here and in `AGENTS.md`
 rule 4. Nothing kills animation, changes a security or privacy switch, or
-guesses taste.
+guesses taste. Spotlight exclusions are the one privacy-related system state
+outside this rule; [ADR 0017](0017-spotlight-exclusions.md) owns them and each
+is an explicit user request, not a guessed default.
 
 ## Alternatives considered
 
