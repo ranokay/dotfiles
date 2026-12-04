@@ -16,41 +16,66 @@ trap 'rm -rf "$work"' EXIT
 next=$(nix build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system")
 current=$(readlink /run/current-system 2>/dev/null || true)
 
-# The declared casks are the ones Home Manager writes to expected.json, so
-# this list and doctor's cannot drift apart. The installed list is what a
-# `cleanup = "zap"` activation would remove; with the default "none" it is
-# reporting only and does not change the exit code ([ADR 0007](../../docs/adr/0007-homebrew.md)).
+# The declared casks and App Store ids are the ones Home Manager writes to
+# expected.json, so this list and doctor's cannot drift apart. The installed
+# lists are what the next activation's cleanup would remove; with cleanup
+# "none" they are reporting only and do not change the exit code (ADR 0007).
 casks="unknown (no $BREW)"
 casks_json=null
+app_store="unknown (no $BREW)"
+app_store_json=null
+cleanup=none
 if [ -x "$BREW" ]; then
   declared=$(nix build --no-link --print-out-paths "$DOTFILES#expected")
+  cleanup=$(jq -r '.homebrew.cleanup // "none"' "$declared")
   # Files, not process substitution: a failing brew must stop the task (2)
   # instead of leaving an empty list that reads as "none".
-  declared_casks "$declared" >"$work/declared-casks"
   installed_casks >"$work/installed-casks"
-  removals=$(comm -23 "$work/installed-casks" "$work/declared-casks" | sed '/^$/d')
+  removals=$(cask_removals "$declared" "$work/installed-casks" | sed '/^$/d')
   casks=$(printf '%s\n' "$removals" | sed '/^$/d' | paste -sd ' ' -)
   casks=${casks:-none}
   casks_json=$(printf '%s' "$removals" | jq -R 'select(length > 0)' | jq -s .)
+
+  mas=$(activation_mas "$next")
+  if [ -z "$mas" ]; then
+    app_store="unknown (no mas in the next activation)"
+  elif "$mas" list >"$work/mas-list" 2>/dev/null; then
+    installed_mas_apps <"$work/mas-list" >"$work/installed-mas"
+    removals=$(mas_removals "$declared" "$work/installed-mas" | sed '/^$/d')
+    app_store=$(printf '%s\n' "$removals" | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
+    app_store=${app_store:-none}
+    app_store_json=$(printf '%s\n' "$removals" | jq -R -s '
+      split("\n") | map(select(length > 0) | split("\t") | { id: (.[0] | tonumber), name: .[1] })')
+  else
+    app_store="unknown (mas list failed; not signed in?)"
+  fi
 fi
+
+# With cleanup = zap the casks lose their data too; name that in the output.
+verb=remove
+[ "$cleanup" = zap ] && verb=zap
 
 if [ "$next" = "$current" ]; then
   if [ "$json" = true ]; then
-    jq -n --argjson casks "$casks_json" '{ drift: false, casks_to_remove: $casks }'
+    jq -n --argjson casks "$casks_json" --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
+      '{ drift: false, cleanup: $cleanup, casks_to_remove: $casks, app_store_apps_to_uninstall: $apps }'
   else
     say "no drift"
-    say "casks to remove: $casks"
+    say "casks to $verb: $casks"
+    say "App Store apps to uninstall: $app_store"
   fi
   exit 0
 fi
 
 if [ "$json" = true ]; then
   jq -n --arg next "$next" --arg current "$current" --argjson casks "$casks_json" \
-    '{ drift: true, next: $next, current: $current, casks_to_remove: $casks }'
+    --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
+    '{ drift: true, next: $next, current: $current, cleanup: $cleanup, casks_to_remove: $casks, app_store_apps_to_uninstall: $apps }'
   exit 1
 fi
 
 say "drift: $next"
-say "casks to remove: $casks"
+say "casks to $verb: $casks"
+say "App Store apps to uninstall: $app_store"
 nix store diff-closures /run/current-system "$next" 2>/dev/null | head -n 80
 exit 1

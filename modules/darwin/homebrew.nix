@@ -52,8 +52,8 @@ in
     enable = true;
     global.autoUpdate = false;
     onActivation = {
-      # `zap` removes undeclared casks and their data. vars.homebrewZap carries
-      # the flip condition ([ADR 0007](../../docs/adr/0007-homebrew.md)).
+      # `zap` removes undeclared casks and their data, and undeclared App
+      # Store apps too. It is on ([ADR 0007](../../docs/adr/0007-homebrew.md)).
       cleanup = if vars.homebrewZap then "zap" else "none";
       autoUpdate = false;
       upgrade = false;

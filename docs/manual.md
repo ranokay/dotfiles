@@ -117,6 +117,8 @@ binaries. The names it tolerates are data in
 - Ardia CLI, Cua, and the CuaDriver CLI link: the `cuadriver` cask owns the
   app, while `~/.local/bin/cua-driver` is the link Cua's installer left.
 - Warp TUI: a separate binary under `~/.warp/tui`, not the `warp` cask's app.
+  The cask's `zap` list covers `~/.warp`, so removing that cask deletes the
+  TUI too; reinstall it afterward.
 - Serena, Lume and droppykit.
 - `N_m3u8DL-RE` and Poetry in `~/.local/bin`; the Bun-global Codacy/OCR/Oxc
   tools are no longer on PATH.

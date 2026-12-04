@@ -135,10 +135,12 @@ doctor` then reports `0 formula leaf(s)` and the `brew` row is `ok`.
 
 ### Remove the font casks
 
-The four font casks the flake used to declare stay installed because cleanup
-is `"none"`, and their files in `~/Library/Fonts` duplicate the families from
-`/Library/Fonts/Nix Fonts`. After the first switch that includes
-`fonts.packages`, remove them once:
+The four font casks the flake used to declare are gone from this machine. A
+machine still running the old generation with `cleanup = "none"` keeps them
+installed, and their files in `~/Library/Fonts` duplicate the families from
+`/Library/Fonts/Nix Fonts`. The first apply with zap on removes them, because
+they are no longer declared. The block below is the manual fallback for a
+machine that wants them gone before that apply:
 
 ```sh
 for cask in font-geist font-geist-mono font-jetbrains-mono font-jetbrains-mono-nerd-font; do
@@ -152,7 +154,24 @@ system_profiler SPFontsDataType | rg -i 'family: (geist|jetbrains)'
 Homebrew formula, so the check works on a machine that has no formulae.
 
 This is a one-time migration, not a task: after it runs the block is a no-op
-and `mac diff` reports `casks to remove: none`.
+and `mac diff` reports `casks to zap: none`.
+
+### Removing an app
+
+`homebrewZap = true` ([ADR 0007](adr/0007-homebrew.md)): cleanup at activation
+uninstalls every cask that `homebrew.casks` does not declare and deletes the
+paths in that cask's `zap` stanza. To remove an app, delete its cask from the
+list, run `mac diff` to see it under `casks to zap`, then `mac apply`. A cask
+installed by hand with `brew install --cask` is in the same set even without a
+list change. To try an app, declare its cask instead.
+
+App Store apps behave the same way: an App Store app whose id is not in
+`homebrew.masApps` is uninstalled at the next apply, and `mac diff` lists it
+under `App Store apps to uninstall`.
+
+The `warp` cask's `zap` list includes `~/.warp`, which also holds the manual
+Warp TUI (`docs/manual.md`). Removing that cask deletes the TUI; reinstall it
+afterward.
 
 ### Remove the retired app leftovers
 
@@ -246,7 +265,7 @@ the next boot.
 
 ```zsh
 mac doctor      # expect warnings for anything still manual
-mac diff        # expect no drift and "casks to remove: none"
+mac diff        # expect no drift, "casks to zap: none", "App Store apps to uninstall: none"
 ls -la /opt/homebrew/Library/Taps                     # store links, not git checkouts
 print -l $path | head -3                              # Nix first, no mise shims
 (cd ~/Developer/factory && print -l $path | head -3)  # project tools first
