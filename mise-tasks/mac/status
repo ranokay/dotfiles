@@ -12,11 +12,11 @@ json=${usage_json:-false}
 # All git reads go through one place so -C and DOTFILES are written once.
 git_dotfiles() { git -C "$DOTFILES" "$@"; }
 
-# The lock's age is the committer time of the last commit that touched it: a
-# checkout or `git restore` resets the file mtime but not the commit. A lock
-# with uncommitted changes is 0 days old, and a missing lock, a machine
-# without git, or a checkout with no commit touching the lock has no age (JSON
-# null). [#37]
+# The lock's age is computed from the committer time of the last commit that
+# touched it: a checkout or `git restore` resets the file mtime but not the
+# commit. A lock with uncommitted changes is 0 days old, and a missing lock, a
+# machine without git, or a checkout with no commit touching the lock has no
+# age (JSON null). [#37]
 lock_age_days() {
   local commit_time
   [ -e "$DOTFILES/flake.lock" ] || {

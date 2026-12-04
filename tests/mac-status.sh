@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # mac status reads the lock age from the committer time of the last commit
 # that touched flake.lock, not the file mtime: a checkout or `git restore`
-# resets the mtime. A dirty lock is 0 days old; a missing lock, a machine
-# without git, and a directory that is not a repository are JSON null. The
-# real task runs against fixtures through MAC_DOTFILES, so the machine's own
-# checkout is never read. [#37]
+# resets the mtime. A dirty lock is 0 days old; a missing lock, a repository
+# with no commit touching the lock, a machine without git, and a directory
+# that is not a repository are JSON null. The real task runs against fixtures
+# through MAC_DOTFILES, so the machine's own checkout is never read. [#37]
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -69,6 +69,12 @@ mkdir -p "$never"
 git -C "$never" init -q
 printf 'flake.lock\n' >"$never/.git/info/exclude"
 printf '{}\n' >"$never/flake.lock"
+# An unrelated commit proves the log is filtered to flake.lock: without the
+# pathspec, its age would come from this commit instead of staying null.
+printf 'unrelated\n' >"$never/other"
+git -C "$never" add other
+git -C "$never" -c user.name=test -c user.email=test@example.com \
+  -c commit.gpgsign=false commit -q -m other
 expect "no commit touches the lock" null "$stub" "$never"
 
 plain=$scratch/plain
