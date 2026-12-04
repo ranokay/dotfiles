@@ -35,8 +35,9 @@ that list changed. The step runs as root from
 TCC. It records the measured state and the new system generation in the
 root-owned, world-readable status file declared by `vars.spotlightStatus`.
 The `spotlight.nix` call site wraps the script with `||`, so an unexpected
-non-zero exit prints a warning and activation continues; `mac doctor` then
-warns on the missing or stale status file.
+non-zero exit prints a warning and activation continues; `mac doctor` reports
+a missing or stale status if no valid status file for the running generation
+remains.
 
 `mac doctor` reads that file, never `sudo`. It reports `ok` only when every
 expected path is `off` for the running generation; a missing or stale file, an
