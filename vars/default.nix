@@ -20,6 +20,7 @@ in
     "${home}/Developer"
   ];
   # The status path is machine policy so activation and doctor cannot drift.
+  # The generation key is `readlink -f /run/current-system` on both sides.
   spotlightStatus = "/var/db/mac/spotlight.json";
 
   # Homebrew cleanup. `zap` uninstalls every cask that homebrew.casks does

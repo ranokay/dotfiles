@@ -105,12 +105,13 @@ expected() { jq -r "$1" "$EXPECTED"; }
 # because mdutil cannot report a folder's privacy-list state and reports
 # "unknown" for the /nix volume as a user. The system generation in the file
 # is the freshness key: a rebuild or rollback that did not run the step warns
-# instead of claiming the exclusions are current.
+# instead of claiming the exclusions are current. Both sides fully resolve
+# /run/current-system, so the recorded and running strings compare.
 spotlight_generation() {
   if [ -n "${MAC_SYSTEM_GENERATION:-}" ]; then
     printf '%s' "$MAC_SYSTEM_GENERATION"
   else
-    readlink /run/current-system 2>/dev/null || true
+    readlink -f /run/current-system 2>/dev/null || true
   fi
 }
 
