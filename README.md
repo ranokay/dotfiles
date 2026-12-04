@@ -62,8 +62,7 @@ running system.
 - Claude Code, Codex and OpenCode from the `llm-agents` input, with MCP
   servers declared once for all three
   ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md)).
-- launchd jobs the flake declares, and the installer-owned exceptions that
-  `mac doctor` tolerates by label.
+- launchd jobs the flake declares.
 - The `mac` tasks.
 
 Deliberately not managed: TCC grants, licences, sign-ins, the App Store
