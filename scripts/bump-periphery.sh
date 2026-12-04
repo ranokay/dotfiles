@@ -22,7 +22,21 @@ if [[ -z "$old" ]]; then
   exit 2
 fi
 
-releases=$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=100")
+# Read the release list. The optional token lifts GitHub's anonymous rate
+# limit, which shared runner IPs can exhaust; local runs without one stay
+# unauthenticated. It goes in through curl's stdin config so it never appears
+# in argv, and xtrace is suspended so `bash -x` cannot print it.
+trace=0
+case $- in *x*) trace=1 ;; esac
+{ set +x; } 2>/dev/null
+url="https://api.github.com/repos/$repo/releases?per_page=100"
+if [[ -n ${GITHUB_TOKEN:-} ]]; then
+  releases=$(printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" |
+    curl -fsSL --config - "$url")
+else
+  releases=$(curl -fsSL "$url")
+fi
+if ((trace)); then set -x; fi
 if [[ $(jq -r 'type' <<<"$releases") != "array" ]]; then
   printf 'bump-periphery: unexpected release payload\n' >&2
   exit 2

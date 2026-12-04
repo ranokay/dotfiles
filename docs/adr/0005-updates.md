@@ -15,7 +15,7 @@ run `check`.
 
 `flake.lock`'s automated path is two scheduled workflows.
 `.github/workflows/update-llm-agents.yml` runs daily and moves only the
-`llm-agents` input together with the pinned mise release
+`llm-agents` input together with the pinned mise and Periphery Pro releases
 ([ADR 0016](0016-pinned-release-binaries.md)).
 `.github/workflows/update-flake-inputs.yml` runs weekly and moves every other
 root input in one PR; the input list is read from `flake.lock`, so a new input
@@ -33,8 +33,11 @@ and closing and reopening it is a manual step a scheduled job cannot do. A
 GitHub App token would also work, but needs an App, an installation and two
 secrets; one fine-grained PAT is smaller. The workflows fail with an error
 naming the secret when it is missing or rejected, and never fall back to
-`GITHUB_TOKEN`. A fine-grained PAT expires, so it is rotated before its expiry
-date: create a new token and run
+`GITHUB_TOKEN` to author the PR. The daily workflow does pass `github.token`
+to the Periphery bump as an environment variable, only to lift GitHub's
+anonymous API rate limit; `contents: read` is its whole permission and it
+never reaches `create-pull-request`. A fine-grained PAT expires, so it is
+rotated before its expiry date: create a new token and run
 `gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles`, then delete the old
 one ([docs/runbook.md](../runbook.md)).
 
