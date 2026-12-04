@@ -37,12 +37,13 @@ says what failed otherwise.
 
 `drift` is true when the built system differs from `/run/current-system`; the
 task then exits 1. `cleanup` is the removal mode of the closure the diff
-would activate: `none`, `cleanup` or `zap`, or `unknown` when its `activate`
-script cannot be read. `casks_to_remove` comes from that closure's
+would activate: `none`, `cleanup` or `zap`, or `unknown` when the helper
+cannot read the closure (for example no `brew` or `mas`, a failing
+`mas list` or dry run, or an unrecognised `activate` script). `casks_to_remove` comes from that closure's
 `brew bundle cleanup --file=<Brewfile>` dry run; `app_store_apps_to_uninstall`
 compares the closure's `mas list` with the Brewfile's `mas` ids. With `zap`
-the casks lose their data too; with `cleanup` `none` nothing is removed and
-both lists are `[]`.
+the casks lose their data too; with mode `none` nothing is removed and both
+lists are `[]`.
 Both lists are reporting only while known: a set the closure cannot answer
 for is `null`, never `[]`, and makes the task exit 2.
 
