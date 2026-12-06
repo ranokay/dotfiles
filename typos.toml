@@ -1,0 +1,6 @@
+[default.extend-words]
+# `bui`: the shell alias for `bun run dev:ui`.
+bui = "bui"
+
+[files]
+extend-exclude = ["flake.lock", "tests/fixtures/**"]

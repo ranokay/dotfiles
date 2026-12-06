@@ -11,7 +11,9 @@
     gitleaks # rule catalog for the Factory secret guard hook
     glab # GitLab CLI
     go
-    hk # git hooks; the pre-commit entries live in modules/home/git.nix
+    # git hooks; the pre-commit entries live in modules/home/git.nix, and
+    # packages/hk.nix pins the release nixpkgs does not carry yet.
+    inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.hk
     jq # mac tasks read the generated expectations with this, not Apple's jq
     just # command runner
     lazygit # terminal git UI, aliased as `lg`

@@ -3,8 +3,7 @@
 # ADR 0016): this fetches the official release asset with a fixed hash and
 # installs it unchanged, so nothing compiles.
 #
-# Bump with: scripts/bump-periphery.sh
-# It verifies the release asset's published digest before rewriting the pin.
+# Bump with: scripts/bump-release.sh periphery
 {
   fetchurl,
   lib,

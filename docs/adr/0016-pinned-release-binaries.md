@@ -23,14 +23,14 @@ derivation in `packages/` fetches the official asset with a fixed hash,
 verified against the release's published checksums, installs the binary and
 whatever documentation or shell integration the archive ships, and is exposed
 as a flake package (`packages.aarch64-darwin.mise`). Home Manager installs that
-output, so only the Nix closure changes. Version and hash move with one command
-per artifact: `scripts/bump-mise.sh` reads the latest release tag, checks the
-asset against the release's `SHASUMS256.txt` and rebuilds the package before
-printing the new version; `scripts/bump-periphery.sh` does the same against
-GitHub's published asset digest. The daily update workflow
-([#6](https://github.com/ranokay/dotfiles/issues/6),
-[#21](https://github.com/ranokay/dotfiles/issues/21)) runs both bump scripts
-next to the `llm-agents` bump; nothing updates on the Mac itself
+output, so only the Nix closure changes. Version and hash move with one command:
+`scripts/bump-release.sh <mise|hk|periphery|all>` picks the newest full
+release (the newest prerelease when a project publishes only prereleases),
+checks the asset against GitHub's published digest and rebuilds the package
+before printing the new version, restoring the old pin on any failure. The
+daily update workflow ([#6](https://github.com/ranokay/dotfiles/issues/6),
+[#21](https://github.com/ranokay/dotfiles/issues/21)) runs it next to the
+`llm-agents` bump; nothing updates on the Mac itself
 ([ADR 0005](0005-updates.md)).
 
 ## Alternatives considered
@@ -66,5 +66,10 @@ digest before rewriting the pin. The two bump scripts stay separate because
 the release channels (prerelease-only, no `releases/latest`) and checksum
 sources (`SHASUMS256.txt` versus an asset digest) differ;
 [#21](https://github.com/ranokay/dotfiles/issues/21) runs the Periphery bump
-in the same daily workflow. `hk` is the next candidate if nixpkgs
-falls behind a version the Factory requires; it stays in nixpkgs for now.
+in the same daily workflow. Changed by [#54](https://github.com/ranokay/dotfiles/issues/54): `hk` joined
+as `packages/hk.nix`. hk 2.15 serves its Pkl schema from the binary, which
+removes the version pin from `hk.pkl`, and nixpkgs still ships 2.14. The two
+bump scripts became `scripts/bump-release.sh`: GitHub now publishes a digest
+for every release asset, so one verification path and one release-selection
+rule (newest full release, else newest prerelease) cover all three
+artifacts.

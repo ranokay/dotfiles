@@ -15,9 +15,8 @@ nixpkgs provides the global runtimes: node LTS, bun, go, `uv` (which manages
 Python) and `rustup` (which honours a per-project `rust-toolchain.toml`). There
 is no global Python, Ruby, Java or Zig, and no global linter. Every other
 runtime and every linter or formatter is per project through mise and hk. mise
-itself comes from a pinned upstream release rather than nixpkgs
-([ADR 0016](0016-pinned-release-binaries.md)); hk remains a candidate for the
-same treatment if nixpkgs falls behind. PATH is Nix first, then only
+and hk come from pinned upstream releases rather than nixpkgs
+([ADR 0016](0016-pinned-release-binaries.md)). PATH is Nix first, then only
 `~/.local/bin` and `~/.kiri/bin`.
 
 ## Alternatives considered
@@ -37,7 +36,9 @@ Zig or linter remains; `mise activate` no longer prepends its shims dir
 `~/.kiri/bin`; and the orphaned installs and shims are purged with
 `mac clean --mise`. The hook linters come from this repository's flake
 devShell because mise cannot install `nixfmt`, `statix` or `deadnix`; the
-gate and the hook share one `lintTools` definition.
+gate and the hook share one `lintTools` definition, and since
+[#54](https://github.com/ranokay/dotfiles/issues/54) one `treefmt.nix`
+([ADR 0018](0018-formatting.md)).
 
 The invariant is gate-enforced rather than remembered:
 `checks.aarch64-darwin.mise-activation` reads the evaluated Home Manager

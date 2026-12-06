@@ -7,18 +7,22 @@ built yet links the issue that lands it.
 
 ## Commands
 
-- `mise run check` — format check, lint checks, full flake evaluation and a
-  build of the darwin closure. Must pass before any commit is pushed.
-- `mise run fmt` — format with `nixfmt`.
+- `mise run check` — `scripts/check.sh`: the build budget, then
+  `nix flake check` (formatting, lint, fixture checks and a build of the
+  darwin closure). CI and pre-push run the same script. Must pass before any
+  commit is pushed.
+- `mise run fmt` — `nix fmt`: every formatter in `treefmt.nix`
+  ([ADR 0018](docs/adr/0018-formatting.md)).
 - `mac diff` — what would change on this machine.
 - `mac apply` — build and activate (sudo, Touch ID). Never run this from CI.
-- `scripts/bump-mise.sh` — bump mise's pinned release binary to the latest
-  release ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
-- `scripts/bump-periphery.sh` — the same for the pinned Periphery Pro binary.
+- `scripts/bump-release.sh <mise|hk|periphery|all>` — move a pinned release
+  binary to its newest release
+  ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
 - `.github/workflows/update-*.yml` — the only path that commits `flake.lock`
-  ([ADR 0005](docs/adr/0005-updates.md)); the daily workflow also runs
-  `scripts/bump-mise.sh` and `scripts/bump-periphery.sh`. `mac update` may move
-  the lock in the working tree for a manual commit and stays manual.
+  updates ([ADR 0005](docs/adr/0005-updates.md)); the daily workflow also runs
+  `scripts/bump-release.sh all`. `mac update` may move the lock in the working
+  tree for a manual commit and stays manual. Adding or removing an input
+  changes the lock in the same commit.
 
 `mac` is a zsh function that forwards `mac <sub> …` to
 `mise run mac:<sub> -- …`. Every subcommand is a mise file task in
@@ -30,8 +34,8 @@ configuration; `mac diff` builds the same expectations for the next
 configuration. `doctor` also reads the root-owned status file declared by
 `vars.spotlightStatus` that activation writes.
 
-Git hooks come from `hk.pkl`: pre-commit lints staged files with the flake's
-`lintTools`, pre-push runs `mise run check`. The global `hook.hk-*` entries
+Git hooks come from `hk.pkl`: pre-commit runs the devShell's `treefmt` on
+staged files, pre-push runs `mise run check`. The global `hook.hk-*` entries
 are declared in `modules/home/git.nix`; `hk install` is not used.
 
 ## Layout
@@ -39,8 +43,9 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | Path | Owns |
 | --- | --- |
 | `flake.nix` | Inputs, the single `mac` host, `lintTools`, the devShell and the flake checks |
+| `treefmt.nix` | Every formatter and file linter: `nix fmt`, the `formatting` check and pre-commit ([ADR 0018](docs/adr/0018-formatting.md)) |
 | `vars/` | Machine identity: username, full name, email, home directory, hostname; and machine policy switches such as `homebrewZap`, `spotlightPaths` and `spotlightStatus` |
-| `packages/` | Pinned upstream release binaries: `mise` and Periphery Pro ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
+| `packages/` | Pinned upstream release binaries: `mise`, `hk` and Periphery Pro ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)) |
 | `lib/` | Evaluation helpers the flake checks use, such as cask membership |
 | `hosts/mac/` | nix-darwin settings, the user, Home Manager wiring |
 | `modules/darwin/` | Nix daemon, Homebrew, system defaults |
@@ -48,7 +53,7 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | `modules/home/` | Shell, git, per-user defaults, the `mac` tasks and expectations |
 | `modules/home/agents/` | Claude Code, Codex, OpenCode, MCP |
 | `.github/workflows/` | The `check` gate (budget, then `nix flake check`), the two update PR workflows, AI Review and the blocked notifier |
-| `scripts/` | `bump-mise.sh`, `bump-periphery.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
+| `scripts/` | `check.sh` (the gate), `bump-release.sh`, `build-budget.sh` with its allowlist, `check-update-token.sh`; shellcheck-clean bash |
 | `mise-tasks/mac/` | One mise file task per `mac` subcommand; `_lib` is shared code, `doctor` reads the generated expectations and the Spotlight status |
 | `tests/` | Fixture checks the flake gate runs (generation retention, tap preflight, cask membership, Homebrew cleanup, doctor Homebrew rows, mise activation, build budget, diff truncation, lock age, Spotlight status and volumes) |
 | `docs/` | Architecture decisions, restore runbook, manual checklist |
@@ -89,13 +94,13 @@ are declared in `modules/home/git.nix`; `hk install` is not used.
 | Font | Add to `fonts.packages` in `hosts/mac/default.nix`, from nixpkgs; never a cask |
 | App Store app | Add to `homebrew.masApps` after signing in to the App Store ([docs/runbook.md](docs/runbook.md)); no Homebrew formula is involved. While `masApps` is non-empty, an App Store app not in it is uninstalled at the next `mac apply`; `mac apply` and `mac rollback` list every removal and ask first, and outside a terminal they exit 1 unless `--allow-cleanup` is passed; to try one, declare it or remove it before then |
 | Agent CLI | Add to the `llm-agents` input usage in `modules/home/agents/` (this is also where `rtk`, the Claude Code hook binary, comes from) |
-| Linter or formatter for hooks | The flake's `lintTools`/devShell, never a global package ([ADR 0008](docs/adr/0008-runtimes-and-path.md)) |
+| Linter or formatter | `treefmt.nix` for anything that reads files; the flake's `lintTools` for the rest; never a global package ([ADR 0008](docs/adr/0008-runtimes-and-path.md), [ADR 0018](docs/adr/0018-formatting.md)) |
 | Preference | Decide the file by rule 4, then add it |
 | Secret | Never in this repo; see `docs/runbook.md` |
 
 ## Conventions
 
-- Nix files are `nixfmt`-formatted; bash is `shellcheck`-clean under
-  `set -euo pipefail`.
+- Every file is formatted by `nix fmt`; bash is `shfmt -i 2 -ci` and
+  `shellcheck`-clean under `set -euo pipefail`.
 - Tasks and scripts return `0` clean, `1` drift or findings, `2` error.
 - Every new preference gets a comment saying why, not what.

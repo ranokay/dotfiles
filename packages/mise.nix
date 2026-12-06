@@ -3,8 +3,7 @@
 # this fetches the official release asset with a fixed hash and installs it
 # unchanged, so nothing compiles.
 #
-# Bump with: scripts/bump-mise.sh
-# It verifies the release's SHASUMS256.txt before rewriting the pin.
+# Bump with: scripts/bump-release.sh mise
 {
   fetchurl,
   lib,

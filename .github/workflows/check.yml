@@ -20,13 +20,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+      - uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
         with:
           extra-conf: |
             extra-substituters = https://cache.numtide.com
             extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
-      # Before `nix flake check` builds the closure: an update that would
-      # compile anything outside the allowlist fails here and names it.
-      - name: Build budget
-        run: ./scripts/build-budget.sh
-      - run: nix flake check
+      # The same gate as `mise run check` and pre-push: the build budget,
+      # then every flake check.
+      - run: ./scripts/check.sh
