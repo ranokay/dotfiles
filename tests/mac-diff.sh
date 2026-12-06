@@ -26,16 +26,16 @@ fail() {
   exit 1
 }
 
-# The truncation fixture emits more than the 64 KiB pipe buffer.
+# The truncation fixture emits more than the 64 KiB pipe buffer: a reader that
+# exits early really kills the writer. [#37]
 cat >"$scratch/bin/nix-long" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >"$scratch/nix-args"
 seq 200000
 EOF
 
-# The mac diff fixture: `build` answers with the closure named by FAKE_CLOSURE
-# and `store diff-closures` prints a short diff, so the whole output stays
-# assertable.
+# The mac diff fixture keeps the closure diff short so the task's whole stdout
+# stays assertable.
 cat >"$scratch/bin/nix" <<EOF
 #!/usr/bin/env bash
 case \${1:-} in
@@ -53,7 +53,6 @@ case \${1:-} in
 esac
 EOF
 
-# The canned `brew bundle cleanup` dry run; the Brewfile picks the case.
 cat >"$scratch/bin/brew" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >"$scratch/brew-args"
@@ -101,8 +100,7 @@ fi
 grep -Eq 'closure_diff[[:space:]]+"?[$][{]?next[}]?"?[[:space:]]+"?[$][{]?current[}]?"?' "$task" ||
   fail "call site" "mac diff does not pass the current closure to closure_diff"
 
-# A system closure is a directory whose activate script names a Brewfile; the
-# task reads the cleanup mode and removal set from that script.
+# The closure shape mac diff reads: an activate script naming a Brewfile.
 make_closure() { # name, Brewfile case marker
   local dir=$scratch/$1
   mkdir -p "$dir"
@@ -111,11 +109,11 @@ make_closure() { # name, Brewfile case marker
     "$dir/Brewfile" >"$dir/activate"
 }
 
-run_diff() { # closure, json (true|false), stdout file
+run_diff() { # closure, json (true|false), stdout file; returns the task's exit
   local status=0
   MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DOTFILES="$here/.." \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
-  printf '%s' "$status"
+  return "$status"
 }
 
 expect_text() { # label, expected file, actual file
@@ -136,7 +134,7 @@ unknown=$scratch/closure-unknown
 make_closure closure-known known
 make_closure closure-unknown unknown
 
-# A known removal set: every text line and every JSON field is the task's.
+# The known set is the task's own text and JSON contract. [#49]
 cat >"$scratch/known.expected" <<EOF
 drift: $known
 casks to zap: alpha beta
@@ -146,7 +144,8 @@ App Store apps to uninstall: none
 clang: 1.0 -> 1.1
 foo: 2 -> 3
 EOF
-status=$(run_diff "$known" false "$scratch/known.out")
+status=0
+run_diff "$known" false "$scratch/known.out" || status=$?
 [ "$status" -eq 1 ] ||
   fail "known text" "exit $status, want 1: $(cat "$scratch/known.out" "$scratch/known.out.err")"
 expect_text "known text" "$scratch/known.expected" "$scratch/known.out"
@@ -155,7 +154,8 @@ expect_text "known text" "$scratch/known.expected" "$scratch/known.out"
 [ "$(cat "$scratch/brew-args")" = "bundle cleanup --file=$known/Brewfile" ] ||
   fail "brew args" "got [$(cat "$scratch/brew-args")]"
 
-status=$(run_diff "$known" true "$scratch/known.json")
+status=0
+run_diff "$known" true "$scratch/known.json" || status=$?
 [ "$status" -eq 1 ] || fail "known json" "exit $status, want 1: $(cat "$scratch/known.json")"
 # shellcheck disable=SC2016 # $next is jq's variable, not a shell one
 assert_json "known json next" "$scratch/known.json" '.next == $next' --arg next "$known"
@@ -166,8 +166,7 @@ assert_json "known json formulae" "$scratch/known.json" '.formulae_to_uninstall 
 assert_json "known json taps" "$scratch/known.json" '.taps_to_untap == ["some/tap", "other/tap"]'
 assert_json "known json apps" "$scratch/known.json" '.app_store_apps_to_uninstall == []'
 
-# An unknown section leaves every removal set unknown: null in JSON, never an
-# empty array, and the text names the unreadable section.
+# An unknown section must leave every set null, never an empty array. [#49]
 unreadable='unknown (unrecognised brew cleanup section "Would uninstall npm Packages:")'
 cat >"$scratch/unknown.expected" <<EOF
 drift: $unknown
@@ -178,12 +177,14 @@ App Store apps to uninstall: $unreadable
 clang: 1.0 -> 1.1
 foo: 2 -> 3
 EOF
-status=$(run_diff "$unknown" false "$scratch/unknown.out")
+status=0
+run_diff "$unknown" false "$scratch/unknown.out" || status=$?
 [ "$status" -eq 2 ] ||
   fail "unknown text" "exit $status, want 2: $(cat "$scratch/unknown.out" "$scratch/unknown.out.err")"
 expect_text "unknown text" "$scratch/unknown.expected" "$scratch/unknown.out"
 
-status=$(run_diff "$unknown" true "$scratch/unknown.json")
+status=0
+run_diff "$unknown" true "$scratch/unknown.json" || status=$?
 [ "$status" -eq 2 ] || fail "unknown json" "exit $status, want 2: $(cat "$scratch/unknown.json")"
 assert_json "unknown json drift" "$scratch/unknown.json" '.drift == true'
 assert_json "unknown json cleanup" "$scratch/unknown.json" '.cleanup == "unknown"'
