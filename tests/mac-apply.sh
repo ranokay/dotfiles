@@ -62,12 +62,17 @@ printf 'doctor\n' >>"$STUB_DIR/log"
 EOF
 chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/sudo" "$work/bin/nix-env" "$work/bin/dix" "$work/bin/doctor"
 
+# The running system is a fixture link, so the diff's old side never depends
+# on the machine the test runs on.
+mkdir -p "$work/closure-0"
+ln -s "$work/closure-0" "$work/current-system"
+
 apply() { # env...
   local status=0
-  rm -f "$work/builds" "$work/activated" "$work/log"
+  rm -f "$work/builds" "$work/activated" "$work/log" "$work/dix-args"
   env STUB_DIR="$work" MAC_DOTFILES="$work/dotfiles" MAC_NIX="$work/bin/nix" \
     MAC_DOCTOR="$work/bin/doctor" MAC_HOMEBREW_TAPS="$work/taps" \
-    MAC_DIX="$work/bin/dix" MAC_PROGRESS=plain \
+    MAC_DIX="$work/bin/dix" MAC_PROGRESS=plain MAC_RUNNING_SYSTEM="$work/current-system" \
     MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" "$@" \
     bash "$here/../mise-tasks/mac/apply" >"$work/out" 2>&1 || status=$?
   [ "$status" -eq 0 ] || fail "apply" "exit $status: $(cat "$work/out")"
@@ -79,12 +84,20 @@ apply MAC_ACTIVATE="$work/bin/activate"
   fail "apply" "activated [$(cat "$work/activated")], want the guarded $work/closure-1"
 [ "$(cat "$work/log")" = "$(printf 'activated\ndoctor')" ] ||
   fail "apply" "order [$(cat "$work/log")], want activation then doctor"
-# The package diff shown before the removals is the guarded closure's.
-case "$(cat "$work/dix-args")" in
-  "diff "?*" $work/closure-1") ;;
-  *) fail "apply" "dix diffed [$(cat "$work/dix-args")], want the guarded closure" ;;
-esac
+# The package diff shown before the removals is the running system's against
+# the guarded closure's.
+[ "$(cat "$work/dix-args")" = "diff $work/closure-0 $work/closure-1" ] ||
+  fail "apply" "dix diffed [$(cat "$work/dix-args")], want the running system against the guarded closure"
 printf 'ok apply activates the guarded closure\n'
+
+# A first activation has no running system: apply says so instead of asking
+# dix to diff a missing path, and still activates.
+apply MAC_ACTIVATE="$work/bin/activate" MAC_RUNNING_SYSTEM="$work/no-system"
+[ ! -e "$work/dix-args" ] || fail "first activation" "dix ran: [$(cat "$work/dix-args")]"
+grep -qF "no running system at $work/no-system" "$work/out" ||
+  fail "first activation" "did not say so: $(cat "$work/out")"
+[ "$(cat "$work/activated")" = "$work/closure-1" ] || fail "first activation" "did not activate"
+printf 'ok a first activation skips the diff and activates\n'
 
 profile=$work/profiles/system
 apply MAC_NIX_ENV="$work/bin/nix-env" MAC_SYSTEM_PROFILE="$profile"

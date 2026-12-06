@@ -12,7 +12,7 @@ need_repo
 need_pinned_taps
 
 next=$(build_system_closure)
-current=$(readlink /run/current-system 2>/dev/null || true)
+current=$(running_system)
 if [ "$next" = "$current" ]; then
   say "no package changes; activating the running closure again"
 else

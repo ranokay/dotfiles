@@ -45,6 +45,7 @@ case \${1:-} in
   build)
     printf '%s\n' "\$*" >"$scratch/nix-build-args"
     printf '@nix {"action":"msg","msg":"building"}\n' >&2
+    [ -z "\${BUILD_FAIL:-}" ] || exit 7
     printf '%s\n' "\$FAKE_CLOSURE"
     ;;
   *)
@@ -109,6 +110,7 @@ run_diff() {
   local status=0
   MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DIX="$scratch/bin/dix" \
     MAC_NOM=${NOM_STUB:-$scratch/bin/nom} MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$here/.." \
+    MAC_RUNNING_SYSTEM="$scratch/current-system" \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
   return "$status"
 }
@@ -130,6 +132,9 @@ known=$scratch/closure-known
 unknown=$scratch/closure-unknown
 make_closure closure-known known
 make_closure closure-unknown unknown
+# The running system is a fixture link, not the machine's /run/current-system.
+mkdir -p "$scratch/closure-running"
+ln -s "$scratch/closure-running" "$scratch/current-system"
 
 # The known set is the task's own text and JSON contract. [#49]
 cat >"$scratch/known.expected" <<EOF
@@ -150,11 +155,8 @@ expect_text "known text" "$scratch/known.expected" "$scratch/known.out"
   fail "build args" "got [$(cat "$scratch/nix-build-args")]"
 [ "$(cat "$scratch/brew-args")" = "bundle cleanup --file=$known/Brewfile" ] ||
   fail "brew args" "got [$(cat "$scratch/brew-args")]"
-# The old side is whatever /run/current-system is where the test runs.
-case "$(cat "$scratch/dix-args")" in
-  "diff "?*" $known") ;;
-  *) fail "dix args" "got [$(cat "$scratch/dix-args")]" ;;
-esac
+[ "$(cat "$scratch/dix-args")" = "diff $scratch/closure-running $known" ] ||
+  fail "dix args" "got [$(cat "$scratch/dix-args")]"
 
 # Through nom: the same text on stdout, nix's JSON log in nom, nom's drawing
 # on stderr.
@@ -168,6 +170,13 @@ grep -qF '@nix {"action":"msg","msg":"building"}' "$scratch/nom-input" ||
   fail "nom input" "got [$(cat "$scratch/nom-input")]"
 grep -qx 'nom drew progress' "$scratch/nom.out.err" || fail "nom output" "got [$(cat "$scratch/nom.out.err")]"
 
+# nom exits 0 after drawing a failed build; pipefail still reports nix's exit.
+status=0
+BUILD_FAIL=1 PROGRESS=nom run_diff "$known" false "$scratch/nom-fail.out" || status=$?
+[ "$status" -eq 2 ] || fail "nom failed build" "exit $status, want 2: $(cat "$scratch/nom-fail.out.err")"
+grep -qF "nix build failed with exit 7" "$scratch/nom-fail.out.err" ||
+  fail "nom failed build" "got [$(cat "$scratch/nom-fail.out.err")]"
+
 # A forced nom that is not installed is an error naming it, before any build.
 status=0
 : >"$scratch/nix-build-args"
@@ -176,6 +185,17 @@ NOM_STUB=$scratch/bin/no-nom PROGRESS=nom run_diff "$known" false "$scratch/no-n
 grep -qF "MAC_PROGRESS=nom, but $scratch/bin/no-nom is not on PATH" "$scratch/no-nom.out.err" ||
   fail "missing nom" "got [$(cat "$scratch/no-nom.out.err")]"
 [ ! -s "$scratch/nix-build-args" ] || fail "missing nom" "built anyway"
+
+# auto guesses from the terminal; the test has none on stderr, so plain.
+status=0
+PROGRESS=auto run_diff "$known" false "$scratch/auto.out" || status=$?
+[ "$status" -eq 1 ] || fail "auto progress" "exit $status, want 1: $(cat "$scratch/auto.out.err")"
+expect_text "auto progress" "$scratch/known.expected" "$scratch/auto.out"
+[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths $here/..#darwinConfigurations.mac.system" ] ||
+  fail "auto progress" "built through nom: [$(cat "$scratch/nix-build-args")]"
+if grep -qx 'nom drew progress' "$scratch/auto.out.err"; then
+  fail "auto progress" "nom drew without a terminal"
+fi
 
 # Any other MAC_PROGRESS warns and guesses; without a terminal that is plain.
 status=0

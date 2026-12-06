@@ -17,6 +17,8 @@ EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 # MAC_SYSTEM_PROFILE is the fixture's profile root; rollback and clean read
 # the same profile the real tasks use so a fixture never touches /nix.
 SYSTEM_PROFILE=${MAC_SYSTEM_PROFILE:-/nix/var/nix/profiles/system}
+# The running system's link; MAC_RUNNING_SYSTEM is the fixtures' stand-in.
+RUNNING_SYSTEM=${MAC_RUNNING_SYSTEM:-/run/current-system}
 # Exported so shellcheck sees the absolute tools; tasks use them instead of
 # trusting sudo's PATH. MAC_NIX and MAC_NIX_ENV are the fixtures' stand-ins,
 # like MAC_BREW, so mac diff and mac apply run end to end without a real
@@ -124,15 +126,13 @@ activate_system() {
 # The system closure diff and apply inspect, validated: a stray stdout line
 # must not become a path the cleanup guard reads.
 build_system_closure() {
-  local out status=0 flake="$DOTFILES#darwinConfigurations.mac.system" paths
+  local out status=0 flake="$DOTFILES#darwinConfigurations.mac.system"
   if use_nom; then
-    # nom reads nix's JSON log on stdin and draws progress on stderr. The out
-    # path goes to a file, because this function's stdout is the result.
-    paths=$(mktemp)
-    "$NIX" build --no-link --print-out-paths --log-format internal-json -v "$flake" 2>&1 >"$paths" |
-      "$NOM" --json || status=$?
-    out=$(cat "$paths")
-    rm -f "$paths"
+    # nom reads nix's JSON log on stdin and draws progress on stderr. nix's
+    # stdout, the out path, leaves the pipe on fd 3 into $out; pipefail makes
+    # a failed build fail the pipe whatever nom exits with.
+    out=$({ "$NIX" build --no-link --print-out-paths --log-format internal-json -v "$flake" 2>&1 >&3 |
+      "$NOM" --json >&2; } 3>&1) || status=$?
   else
     out=$("$NIX" build --no-link --print-out-paths "$flake") || status=$?
   fi
@@ -161,10 +161,18 @@ use_nom() {
 
 # dix groups the closure diff into changed, added and removed packages with
 # versions and size, so it is printed whole. The diff is information: a dix
-# failure warns and never turns drift (1) into an error (2).
-closure_diff() { # next closure [current closure]
-  "$DIX" diff "${2:-/run/current-system}" "$1" || warning "dix could not diff the closures"
+# failure warns and never turns drift (1) into an error (2). With no running
+# system (a first activation) there is nothing to diff against.
+closure_diff() { # next-closure current-closure
+  if [ -z "$2" ]; then
+    say "no running system at $RUNNING_SYSTEM; nothing to diff $1 against"
+    return 0
+  fi
+  "$DIX" diff "$2" "$1" || warning "dix could not diff the closures"
 }
+
+# The running system's closure, or nothing before the first activation.
+running_system() { readlink "$RUNNING_SYSTEM" 2>/dev/null || true; }
 
 # The one list of agent cache directories clean removes and doctor sizes.
 agent_cache_dirs() {
@@ -628,7 +636,7 @@ previous_system_generation() {
 # PATH would be a second owner the flake does not declare, so PATH is not
 # consulted.
 mas_command() {
-  local line system=${MAC_RUNNING_SYSTEM:-/run/current-system}
+  local line system=$RUNNING_SYSTEM
   if [ -n "${MAC_MAS:-}" ]; then
     printf '%s' "$MAC_MAS"
     return 0
@@ -677,7 +685,7 @@ active_system_generation() {
 system_generation_count() {
   local link count=0
   for link in "$SYSTEM_PROFILE"-*-link; do
-    [ -L "$link" ] && count=$((count + 1))
+    if [ -L "$link" ]; then count=$((count + 1)); fi
   done
   printf '%s' "$count"
 }

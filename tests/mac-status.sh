@@ -95,6 +95,7 @@ line=$(disk DF_USED=-)
 # Neither answers: the row says unknown instead of ending blank.
 line=$(disk DF_MOUNT=/ DU_EMPTY=1)
 [ "$line" = "80 GiB free, /nix unknown" ] || fail "no size" "[$line], want [80 GiB free, /nix unknown]"
+[ -f "$scratch/du-used" ] || fail "no size" "du did not run"
 
 # The human row says the same age as the JSON field.
 line=$(task_env "$stub" "$repo" | sed -n 's/^flake\.lock  //p')
