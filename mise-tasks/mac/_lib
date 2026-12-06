@@ -201,7 +201,11 @@ spotlight_check() {
     spotlight_detail="no Spotlight status at $status; run mac apply"
     return 0
   fi
-  if ! jq -e '.version == 1 and (.paths | type == "object")' "$status" >/dev/null 2>&1; then
+  if jq -e '.version == 1' "$status" >/dev/null 2>&1; then
+    spotlight_detail="Spotlight status at $status is stale (format 1); run mac apply"
+    return 0
+  fi
+  if ! jq -e '.version == 2 and (.paths | type == "object")' "$status" >/dev/null 2>&1; then
     spotlight_detail="Spotlight status at $status is unreadable; run mac apply"
     return 0
   fi
@@ -219,15 +223,17 @@ spotlight_check() {
     [ -n "$path" ] || continue
     state=$(jq -r --arg path "$path" '.paths[$path].state // empty' "$status" 2>/dev/null || true)
     detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$status" 2>/dev/null || true)
-    if [ "$state" != off ]; then
-      findings+=("$path=${state:-missing}${detail:+ ($detail)}")
-    fi
+    case "$state" in
+      applied) ;;
+      not-present) findings+=("$path=not-present (create it, or remove it from vars.spotlightPaths)") ;;
+      *) findings+=("$path=${state:-missing}${detail:+ ($detail)}") ;;
+    esac
   done < <(jq -r '.spotlight[]' "$EXPECTED")
   if [ ${#findings[@]} -gt 0 ]; then
     spotlight_detail="$(printf '%s\n' "${findings[@]}" | paste -sd ';' -); run mac apply"
   else
     spotlight_state=ok
-    spotlight_detail="indexing off for $(jq -r '.spotlight | join(", ")' "$EXPECTED") (recorded at $generation)"
+    spotlight_detail="indexing off for $(jq -r '.spotlight | join(", ")' "$EXPECTED"), verified at last activation (generation $generation)"
   fi
   return 0
 }

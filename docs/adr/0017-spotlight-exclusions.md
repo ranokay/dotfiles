@@ -56,7 +56,7 @@ works: `mdfind -onlyin /Applications` returns 72 application bundles, while
 
 Activation turns indexing off for `/nix` with `mdutil -i off`, except for a
 `nobrowse` volume with no `$path/.Spotlight-V100` store: that volume is off by
-construction, so activation records `off` with the detail
+construction, so activation records `applied` with the detail
 `nobrowse mount, no Spotlight store` and never calls `mdutil`. A `nobrowse`
 volume that has a store, and a browsable volume, keep the `mdutil -i off` then
 `mdutil -s` path. Activation adds
@@ -70,9 +70,24 @@ non-zero exit prints a warning and activation continues; `mac doctor` reports
 a missing or stale status if no valid status file for the running generation
 remains.
 
-`mac doctor` reads that file, never `sudo`. It reports `ok` only when every
-expected path is `off` for the running generation; a missing or stale file, an
-`on` path, or a `failed` measurement is `warn`.
+Activation writes one of three states per path, in status format 2:
+
+- `applied`: activation set the exclusion and read it back (`mdutil -s` for a
+  volume, the `Exclusions` array for a folder);
+- `not-present`: the path does not exist, so nothing is added and activation
+  never creates it;
+- `failed`: the change or the read-back failed; the detail names the error.
+
+`mac doctor` reads that file, never `sudo`, and adds two states of its own:
+`missing` (no file, or a path the file does not mention) and `stale` (a
+generation other than the running one, or a format 1 file). It reports `ok`
+only when every expected path is `applied` for the running generation, and
+says "verified at last activation (generation N)": the row never claims a live
+check. A `not-present` path warns with "create it, or remove it from
+`vars.spotlightPaths`"; every other state is `warn` with the recorded detail.
+
+Activation and the tests run the script with the same Nix bash; `/bin/bash`
+is 3.2.
 
 [ADR 0012](0012-preferences.md)'s three-file rule owns preference keys. These
 exclusions are system state: the paths and status path are machine policy in
@@ -91,12 +106,19 @@ are the one enforcement owner.
   doctor must not need `sudo`.
 - **A second root launchd job.** Activation already runs as root; a job adds a
   surface for no gain.
+- **`mac doctor --live` with an `mdfind` probe.** Adds 5–10 s and is flaky
+  while Spotlight indexes; the manual probe after a major upgrade covers it.
+- **Create a missing `~/Developer`.** Activation would invent a folder the
+  user may have moved on purpose; `not-present` asks instead.
 
 ## Consequences
 
 Built: `spotlight.nix`, `spotlight.sh`, the status file from
 `vars.spotlightStatus`, the `spotlight` doctor row, `tests/spotlight.sh`,
-`tests/spotlight-volumes.sh` and the two flake checks. If TCC denies the
+`tests/spotlight-volumes.sh`, `tests/spotlight-privacy.sh` and their three
+flake checks. Changed by [#56](https://github.com/ranokay/dotfiles/issues/56):
+status format 2 with `applied` and `not-present` in place of `off` and `on`,
+the Nix bash, and the privacy-list fixtures. If TCC denies the
 privacy-list read or write, activation records `failed` and doctor warns;
 `docs/manual.md` gives the two user remedies (grant the terminal Full Disk
 Access and re-apply, or add the folder by hand and re-apply).

@@ -33,8 +33,9 @@ so this repo does not rely on it.
 Activation turns indexing off for `/nix` when Spotlight manages that volume,
 excludes `~/Developer` through Spotlight's privacy list, then records the
 measured result in the status file declared by `vars.spotlightStatus` for
-`mac doctor`. Activation never changes or
-weakens TCC itself ([AGENTS.md](../AGENTS.md) rule 5).
+`mac doctor`. A path that does not exist is recorded `not-present` and never
+created. Activation never changes or weakens TCC itself
+([AGENTS.md](../AGENTS.md) rule 5).
 
 - [ ] After a major macOS upgrade, re-run
       [ADR 0017](adr/0017-spotlight-exclusions.md)'s probe: one fresh unique

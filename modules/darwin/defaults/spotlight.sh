@@ -19,8 +19,12 @@
 # the store that way, Spotlight keeps no .Spotlight-V100 store there, and
 # mdutil -i off fails with "-400 unknown indexing state"
 # (https://github.com/ranokay/dotfiles/issues/28). The volume branch records
-# such a volume off without calling mdutil; a nobrowse volume that does have a
-# store is managed like any other.
+# such a volume applied without calling mdutil; a nobrowse volume that does
+# have a store is managed like any other.
+#
+# States in the status file (version 2): `applied` (excluded, read back after
+# the change), `not-present` (the path does not exist, so nothing is added;
+# activation never creates it) and `failed`. Doctor adds `stale` and `missing`.
 set -euo pipefail
 
 if (($# < 3)); then
@@ -33,12 +37,18 @@ status=$2
 shift 2
 status_dir=$(dirname "$status")
 jq=${JQ:?JQ must name a jq binary}
-# Tests set these so the volume decision runs without root; activation sets
-# none of them: MDUTIL names mdutil, SPOTLIGHT_MOUNT a file to read instead of
-# /sbin/mount, SPOTLIGHT_STORE_DIR a store path instead of <path>/.Spotlight-V100.
+# Tests set these so every branch runs without root; activation sets none of
+# them: MDUTIL names mdutil, SPOTLIGHT_MOUNT a file to read instead of
+# /sbin/mount, SPOTLIGHT_STORE_DIR a store path instead of <path>/.Spotlight-V100,
+# SPOTLIGHT_PLIST the privacy-list plist, PLUTIL, PLISTBUDDY and KILLALL the
+# tools that read it, edit it and restart mds, and SPOTLIGHT_SETTLE the seconds
+# to wait after that restart.
 mdutil=${MDUTIL:-/usr/bin/mdutil}
-plist=/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist
-pb=/usr/libexec/PlistBuddy
+plist=${SPOTLIGHT_PLIST:-/System/Volumes/Data/.Spotlight-V100/VolumeConfiguration.plist}
+plutil=${PLUTIL:-/usr/bin/plutil}
+pb=${PLISTBUDDY:-/usr/libexec/PlistBuddy}
+killall=${KILLALL:-/usr/bin/killall}
+settle=${SPOTLIGHT_SETTLE:-2}
 records=$(mktemp)
 tmp=
 trap 'rm -f "$records" "$tmp"' EXIT
@@ -88,6 +98,10 @@ nobrowse_unmanaged() {
 
 classify() {
   local path=$1 options mount
+  if [ ! -e "$path" ]; then
+    printf 'missing\n'
+    return 0
+  fi
   if options=$(mount_options "$path"); then
     if nobrowse_unmanaged "$path" "$options"; then
       printf 'unmanaged\n'
@@ -118,11 +132,12 @@ apply_folder() {
     apply_error="no $plist"
     return 1
   fi
-  if ! out=$(/usr/bin/plutil -extract Exclusions json -o - "$plist" 2>&1); then
+  if ! out=$("$plutil" -extract Exclusions json -o - "$plist" 2>&1); then
     if ! out=$("$pb" -c "Add :Exclusions array" "$plist" 2>&1); then
       apply_error="cannot add Exclusions to $plist: ${out//$'\n'/ }"
       return 1
     fi
+    out='[]'
   fi
   # shellcheck disable=SC2016 # jq variables, not shell
   if "$jq" -e --arg path "$path" 'index($path) != null' <<<"$out" >/dev/null 2>&1; then
@@ -153,9 +168,9 @@ fail_path() {
 measure_volume() {
   local path=$1 out
   if out=$("$mdutil" -s "$path" 2>&1) && grep -q "Indexing disabled" <<<"$out"; then
-    record "$path" off "mdutil -s: indexing disabled"
+    record "$path" applied "mdutil -s: indexing disabled"
   elif grep -q "Indexing enabled" <<<"$out"; then
-    record "$path" on "mdutil -s: indexing enabled"
+    record "$path" failed "mdutil -s: indexing still enabled after mdutil -i off"
   else
     record "$path" failed "mdutil -s: ${out//$'\n'/ }"
   fi
@@ -164,12 +179,12 @@ measure_volume() {
 measure_folder() {
   local path=$1 out
   # shellcheck disable=SC2016 # jq variables, not shell
-  if ! out=$(/usr/bin/plutil -extract Exclusions json -o - "$plist" 2>&1); then
+  if ! out=$("$plutil" -extract Exclusions json -o - "$plist" 2>&1); then
     record "$path" failed "privacy list unreadable: ${out//$'\n'/ }"
   elif "$jq" -e --arg path "$path" 'index($path) != null' <<<"$out" >/dev/null 2>&1; then
-    record "$path" off "Spotlight privacy list"
+    record "$path" applied "Spotlight privacy list"
   else
-    record "$path" on "not in the Spotlight privacy list"
+    record "$path" failed "not in the Spotlight privacy list after adding it"
   fi
 }
 
@@ -184,7 +199,7 @@ failed_errors=()
 for i in "${!paths[@]}"; do
   path=${paths[$i]}
   case "${kinds[$i]}" in
-    unmanaged) ;;
+    missing | unmanaged) ;;
     volume)
       if ! apply_volume "$path"; then
         fail_path "$path" "$apply_error"
@@ -199,8 +214,8 @@ for i in "${!paths[@]}"; do
 done
 
 if [ "$changed" = true ]; then
-  /usr/bin/killall mds >/dev/null 2>&1 || true
-  sleep 2
+  "$killall" mds >/dev/null 2>&1 || true
+  sleep "$settle"
 fi
 
 for i in "${!paths[@]}"; do
@@ -217,7 +232,8 @@ for i in "${!paths[@]}"; do
   fi
   [ "$failed" = true ] && continue
   case "${kinds[$i]}" in
-    unmanaged) record "$path" off "nobrowse mount, no Spotlight store" ;;
+    missing) record "$path" not-present "does not exist; nothing to exclude" ;;
+    unmanaged) record "$path" applied "nobrowse mount, no Spotlight store" ;;
     volume) measure_volume "$path" ;;
     folder) measure_folder "$path" ;;
   esac
@@ -229,7 +245,7 @@ done
 if tmp=$(mktemp "$status_dir/spotlight.XXXXXX") &&
   "$jq" -s --arg generation "$generation" --arg writtenAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
     {
-      version: 1,
+      version: 2,
       generation: $generation,
       writtenAt: $writtenAt,
       paths: (map({ key: .path, value: { state: .state, detail: .detail } }) | from_entries)
