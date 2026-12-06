@@ -19,7 +19,9 @@ task=$here/../mise-tasks/mac/diff
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-mkdir -p "$scratch/bin"
+mkdir -p "$scratch/bin" "$scratch/dotfiles"
+# The task needs a flake to point at, not this repository's.
+touch "$scratch/dotfiles/flake.nix"
 
 fail() {
   printf 'FAIL %s: %s\n' "$1" "$2" >&2
@@ -109,7 +111,7 @@ make_closure() {
 run_diff() {
   local status=0
   MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DIX="$scratch/bin/dix" \
-    MAC_NOM=${NOM_STUB:-$scratch/bin/nom} MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$here/.." \
+    MAC_NOM=${NOM_STUB:-$scratch/bin/nom} MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$scratch/dotfiles" \
     MAC_RUNNING_SYSTEM="$scratch/current-system" \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
   return "$status"
@@ -151,7 +153,7 @@ run_diff "$known" false "$scratch/known.out" || status=$?
 [ "$status" -eq 1 ] ||
   fail "known text" "exit $status, want 1: $(cat "$scratch/known.out" "$scratch/known.out.err")"
 expect_text "known text" "$scratch/known.expected" "$scratch/known.out"
-[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths $here/..#darwinConfigurations.mac.system" ] ||
+[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths $scratch/dotfiles#darwinConfigurations.mac.system" ] ||
   fail "build args" "got [$(cat "$scratch/nix-build-args")]"
 [ "$(cat "$scratch/brew-args")" = "bundle cleanup --file=$known/Brewfile" ] ||
   fail "brew args" "got [$(cat "$scratch/brew-args")]"
@@ -164,7 +166,7 @@ status=0
 PROGRESS=nom run_diff "$known" false "$scratch/nom.out" || status=$?
 [ "$status" -eq 1 ] || fail "nom text" "exit $status, want 1: $(cat "$scratch/nom.out" "$scratch/nom.out.err")"
 expect_text "nom text" "$scratch/known.expected" "$scratch/nom.out"
-[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths --log-format internal-json -v $here/..#darwinConfigurations.mac.system" ] ||
+[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths --log-format internal-json -v $scratch/dotfiles#darwinConfigurations.mac.system" ] ||
   fail "nom build args" "got [$(cat "$scratch/nix-build-args")]"
 grep -qF '@nix {"action":"msg","msg":"building"}' "$scratch/nom-input" ||
   fail "nom input" "got [$(cat "$scratch/nom-input")]"
@@ -191,7 +193,7 @@ status=0
 PROGRESS=auto run_diff "$known" false "$scratch/auto.out" || status=$?
 [ "$status" -eq 1 ] || fail "auto progress" "exit $status, want 1: $(cat "$scratch/auto.out.err")"
 expect_text "auto progress" "$scratch/known.expected" "$scratch/auto.out"
-[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths $here/..#darwinConfigurations.mac.system" ] ||
+[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths $scratch/dotfiles#darwinConfigurations.mac.system" ] ||
   fail "auto progress" "built through nom: [$(cat "$scratch/nix-build-args")]"
 if grep -qx 'nom drew progress' "$scratch/auto.out.err"; then
   fail "auto progress" "nom drew without a terminal"

@@ -1,0 +1,228 @@
+# The flake checks (ADR 0011). A script check copies only the files it names
+# into its source, so an edit reruns just the checks that read that file; an
+# eval check compares tests/<name>/expr.nix with expected.nix while the flake
+# evaluates. Only `formatting` reads the whole tree, and `closure` builds the
+# system.
+{
+  pkgs,
+  self,
+  mac,
+  hm,
+  expected,
+  treefmt,
+  lintTools,
+}:
+let
+  inherit (pkgs) lib;
+  fs = lib.fileset;
+
+  # Runs `script` in a copy of `files` (paths in this repository), with bash
+  # and `tools` on PATH and `env` as extra environment.
+  check =
+    name:
+    {
+      files,
+      tools ? [ ],
+      env ? { },
+      script ? "bash tests/${name}.sh",
+    }:
+    let
+      src = fs.toSource {
+        root = ../.;
+        fileset = fs.unions files;
+      };
+    in
+    pkgs.runCommandLocal "check-${name}" (env // { nativeBuildInputs = [ pkgs.bash ] ++ tools; }) ''
+      export HOME=$TMPDIR
+      cd ${src}
+      ${script}
+      touch $out
+    '';
+
+  # tests/<name>.sh plus the files it reads.
+  shellTest =
+    name: args:
+    check name (
+      args
+      // {
+        files = [ (../tests + "/${name}.sh") ] ++ args.files or [ ];
+      }
+    );
+
+  # tests/<name>/expr.nix, called with `args`, must equal expected.nix.
+  evalTest =
+    name: args:
+    let
+      got = import (../tests + "/${name}/expr.nix") args;
+      want = import (../tests + "/${name}/expected.nix");
+    in
+    if got == want then
+      pkgs.runCommandLocal "check-${name}" { } "touch $out"
+    else
+      throw "${name}: got ${builtins.toJSON got}, want ${builtins.toJSON want}";
+
+  # Every mac task sources _lib, so a task test reads the whole directory.
+  tasks = ../mise-tasks/mac;
+  spotlight = ../modules/darwin/defaults/spotlight.sh;
+in
+{
+  closure = mac.system;
+
+  # Every formatter and file linter in treefmt.nix; fails when one would
+  # change a file or reports a finding.
+  formatting = treefmt.config.build.check self;
+
+  # mac tasks, driven through fixtures and stubs.
+  generations = shellTest "generations" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+    env.MAC_EXPECTED = expected;
+  };
+  mac-diff = shellTest "mac-diff" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      gnugrep
+      jq
+    ];
+  };
+  mac-restore = shellTest "mac-restore" { files = [ tasks ]; };
+  mac-apply = shellTest "mac-apply" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+  };
+  mac-status = shellTest "mac-status" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      git
+      jq
+    ];
+  };
+  taps = shellTest "taps" { files = [ tasks ]; };
+  homebrew-cleanup = shellTest "homebrew-cleanup" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      jq
+    ];
+  };
+  doctor-defaults = shellTest "doctor-defaults" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
+  doctor-homebrew = shellTest "doctor-homebrew" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
+  spotlight = shellTest "spotlight" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+  };
+
+  # The activation script, run without root against fixture tools.
+  spotlight-volumes = shellTest "spotlight-volumes" {
+    files = [ spotlight ];
+    tools = [ pkgs.jq ];
+  };
+  spotlight-privacy = shellTest "spotlight-privacy" {
+    files = [ spotlight ];
+    tools = [ pkgs.jq ];
+  };
+
+  # The budget parser and allowlist against fixture logs; the real closure
+  # dry-run is check.yml's step, not a sandboxed check.
+  build-budget = shellTest "build-budget" {
+    files = [
+      ../scripts/build-budget.sh
+      ../scripts/build-budget.allow
+    ];
+    tools = with pkgs; [
+      gawk
+      gnugrep
+      gnused
+    ];
+  };
+
+  cask-membership = evalTest "cask-membership" { inherit lib; };
+
+  # ADR 0008's mise invariant as generated: activation on, shims off. It
+  # takes only the generated Home Manager files, so it never builds the
+  # system closure. One directory holds the startup surfaces, so adding one
+  # is one entry; a name must not start with a dot, because the test skips
+  # dotfiles when it globs.
+  mise-activation = shellTest "mise-activation" {
+    tools = with pkgs; [
+      jq
+      remarshal
+    ];
+    env = {
+      MISE_ZSH_INTEGRATION = builtins.toJSON hm.programs.mise.enableZshIntegration;
+      MISE_GLOBAL_CONFIG = hm.xdg.configFile."mise/config.toml".source;
+      MISE_SURFACES = pkgs.linkFarm "mise-activation-surfaces" [
+        {
+          name = "zshrc";
+          path = pkgs.writeText "zshrc" hm.home.file."./.zshrc".text;
+        }
+        {
+          name = "zshenv";
+          path = pkgs.writeText "zshenv" hm.home.file."./.zshenv".text;
+        }
+        {
+          name = "programs.zsh.envExtra";
+          path = pkgs.writeText "zsh-env-extra" hm.programs.zsh.envExtra;
+        }
+        {
+          name = "home.sessionPath";
+          path = pkgs.writeText "session-path" (builtins.concatStringsSep "\n" hm.home.sessionPath);
+        }
+        {
+          name = "home.sessionVariables";
+          path = pkgs.writeText "session-variables" (
+            builtins.concatStringsSep "\n" (
+              lib.mapAttrsToList (name: value: "${name}=${toString value}") hm.home.sessionVariables
+            )
+          );
+        }
+        {
+          name = "home.sessionVariablesExtra";
+          path = pkgs.writeText "session-variables-extra" hm.home.sessionVariablesExtra;
+        }
+      ];
+    };
+  };
+
+  # hk.pkl is not Nix; validate it with the same hk the machine runs.
+  hk = check "hk" {
+    files = [ ../hk.pkl ];
+    tools = [ lintTools.hk ];
+    script = "hk validate --deny-warnings";
+  };
+
+  # The workflows are code too: actionlint for syntax and expressions, pinact
+  # for full-SHA pins, zizmor for the rest. All three run offline so the
+  # sandbox needs no network. Factory release tags are exempt from hash
+  # pinning (Factory ADR 0010) in .pinact.yaml and zizmor.yml.
+  workflows = check "workflows" {
+    files = [
+      ../.github
+      ../.pinact.yaml
+      ../zizmor.yml
+    ];
+    tools = with lintTools; [
+      actionlint
+      pinact
+      zizmor
+    ];
+    script = ''
+      actionlint .github/workflows/*.yml
+      pinact run --check --fix=false --no-api
+      zizmor --offline --config zizmor.yml .github
+    '';
+  };
+}
