@@ -534,7 +534,7 @@ check_spotlight() {
 # signature after the agent starts, so an empty agent is healthy; any other
 # key in it is not. MAC_SECURITY is the fixture's stand-in for security(1).
 check_signing() {
-  local pub socket item fingerprint listed status=0
+  local pub socket item fingerprint listed status
   pub=$(expected '.signing.publicKey')
   socket=$(expected '.signing.socket')
   item=$(expected '.signing.keychainItem')
@@ -547,6 +547,7 @@ check_signing() {
     warn signing "cannot fingerprint the declared signing key"
     return
   fi
+  status=0
   listed=$(SSH_AUTH_SOCK=$socket ssh-add -l 2>/dev/null) || status=$?
   case "$status" in
     0)

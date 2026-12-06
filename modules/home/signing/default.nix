@@ -2,7 +2,6 @@
 # key exists only in 1Password and in a dedicated ssh-agent's memory; nothing
 # here asks the desktop app, so signing never waits for Touch ID.
 {
-  config,
   lib,
   pkgs,
   vars,
@@ -10,7 +9,7 @@
 }:
 let
   inherit (vars) signing;
-  socket = "${config.home.homeDirectory}/.ssh/agent/signing.sock";
+  inherit (signing) socket;
 
   gitSshSign = pkgs.writeShellApplication {
     name = "git-ssh-sign";

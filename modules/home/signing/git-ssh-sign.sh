@@ -5,6 +5,10 @@
 # the login Keychain; without one this fails at once and never calls `op`, so
 # it can never fall back to the desktop app and wait for Touch ID.
 #
+# The key stays in the launchd agent until it stops (logout or restart), by
+# design: later signatures need neither the network nor another op read.
+# Only a private agent, started because none answered, is torn down here.
+#
 # The Nix wrapper sets SIGNING_SOCKET, SIGNING_KEY (the public key),
 # SIGNING_REF (the op:// reference), SIGNING_KEYCHAIN_ITEM and SECURITY, and
 # puts op and OpenSSH first on PATH. tests/git-ssh-sign.sh sets them itself.
@@ -25,11 +29,12 @@ cleanup() {
 trap cleanup EXIT
 
 # Read the agent's keys whole: grep -q exiting early would SIGPIPE ssh-add,
-# and pipefail would report a held key as missing.
+# and pipefail would report a held key as missing. Compare type and blob
+# exactly; the comment ssh-add prints is not part of the key.
 loaded() {
   local keys
   keys=$(ssh-add -L 2>/dev/null) || return 1
-  grep -qF -- "$SIGNING_KEY" <<<"$keys"
+  awk -v key="$SIGNING_KEY" '$1 " " $2 == key { found = 1 } END { exit !found }' <<<"$keys"
 }
 
 if ! loaded; then

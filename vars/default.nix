@@ -36,12 +36,14 @@ in
   homebrewZap = true;
 
   # Commit signing (ADR 0019). None of these is a secret: the public key, the
-  # 1Password vault and item IDs (IDs survive a rename), and the name of the
-  # login Keychain item that holds the read-only service account token.
+  # 1Password vault and item IDs (IDs survive a rename), the name of the login
+  # Keychain item that holds the read-only service account token, and the
+  # socket the launchd agent binds and doctor queries.
   signing = {
     publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA27dpaN591OkDH5UJ+o+xXOi6D17PDrQsMKWQtPLx7R";
     vault = "g7arqsta5nfz7ffkgmwiqqa7ze";
     item = "ye5rx5jwvxgnqdjmnlg55f745m";
     keychainItem = "mac.signing.op-token";
+    socket = "${home}/.ssh/agent/signing.sock";
   };
 }
