@@ -30,18 +30,7 @@
         tag.sort = "version:refname";
         help.autocorrect = "prompt";
 
-        # Commits are signed with the SSH key that also verifies them. The
-        # key path is the only thing a machine needs to know; the key itself
-        # is state in ~/.ssh, never in this repo.
-        user.signingkey = "~/.ssh/id_ed25519_signing";
-        commit.gpgsign = true;
-        gpg = {
-          format = "ssh";
-          ssh = {
-            program = "ssh-keygen";
-            allowedSignersFile = "~/.ssh/allowed_signers";
-          };
-        };
+        # Signing lives in ./signing (ADR 0019).
 
         # Git 2.54+ config-based hooks, from `hk install --global --mise`
         # against a scratch HOME (including hk's own `${HK:-1}` guard).

@@ -58,6 +58,8 @@ If the privacy-list read or write is denied:
 - [ ] VS Code signed in so Settings Sync restores extensions.
 - [ ] T3 Code (Nightly) signed in; it stays manual (see below).
 - [ ] 1Password CLI integration enabled (`op signin` works).
+- [ ] Signing token in the login Keychain; `mac doctor`'s `signing` row is ok
+      (`docs/runbook.md`, Commit signing).
 
 ### Application exceptions
 

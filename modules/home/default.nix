@@ -9,6 +9,8 @@
     ./shell.nix
     ./packages.nix
     ./git.nix
+    ./signing
+    ./ssh.nix
     ./defaults.nix
     ./mac.nix
     ./agents

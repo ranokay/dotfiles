@@ -45,6 +45,9 @@ check_expected() {
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
+    and (.signing.publicKey | type == "string")
+    and (.signing.socket | type == "string")
+    and (.signing.keychainItem | type == "string")
     and (.path.allowed | type == "array")
     and (.path.nixDirs | type == "array")
     and (.path.nixPrefixes | type == "array")
@@ -420,12 +423,9 @@ check_manual() {
   fdesetup status 2>/dev/null | grep -q 'FileVault is On' || findings+=("FileVault off")
   xcode-select -p >/dev/null 2>&1 || findings+=("no Xcode CLT")
   [ -d "/Applications/1Password.app" ] || findings+=("1Password not installed")
-  [ -f "$HOME/.ssh/id_ed25519_signing" ] || findings+=("no SSH signing key")
-  [ -f "$HOME/.ssh/id_ed25519_signing.pub" ] || findings+=("no SSH signing public key")
-  [ -f "$HOME/.ssh/allowed_signers" ] || findings+=("no allowed signers")
   grep -q 'pam_tid.so' /etc/pam.d/sudo_local 2>/dev/null || findings+=("Touch ID sudo inactive")
   if [ ${#findings[@]} -eq 0 ]; then
-    ok manual "FileVault, CLT, 1Password, SSH signing and Touch ID are present"
+    ok manual "FileVault, CLT, 1Password and Touch ID are present"
   else
     warn manual "${findings[*]}"
   fi
@@ -526,6 +526,50 @@ check_spotlight() {
   fi
 }
 
+# Commit signing (ADR 0019): the token's Keychain item exists (doctor never
+# reads the token) and the signing agent answers. The key loads at the first
+# signature after the agent starts, so an empty agent is healthy; any other
+# key in it is not. MAC_SECURITY is the fixture's stand-in for security(1),
+# honored only with MAC_FIXTURE=1, like MAC_FIXTURE_ONLY.
+check_signing() {
+  local pub socket item fingerprint listed status security=/usr/bin/security
+  pub=$(expected '.signing.publicKey')
+  socket=$(expected '.signing.socket')
+  item=$(expected '.signing.keychainItem')
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then security=${MAC_SECURITY:-$security}; fi
+  if ! "$security" find-generic-password -s "$item" >/dev/null 2>&1; then
+    warn signing "login Keychain item $item missing or locked; commits cannot be signed (docs/runbook.md)"
+    return
+  fi
+  fingerprint=$(ssh-keygen -lf - <<<"$pub" 2>/dev/null | awk '{ print $2 }') || true
+  if [ -z "$fingerprint" ]; then
+    warn signing "cannot fingerprint the declared signing key"
+    return
+  fi
+  status=0
+  listed=$(SSH_AUTH_SOCK=$socket ssh-add -l 2>/dev/null) || status=$?
+  case "$status" in
+    0)
+      # The fingerprint is the second field; a key comment could contain it.
+      if awk -v fingerprint="$fingerprint" '$2 == fingerprint { found = 1 } END { exit !found }' <<<"$listed"; then
+        ok signing "agent holds $fingerprint"
+      else
+        warn signing "the agent at $socket holds other keys, not $fingerprint"
+      fi
+      ;;
+    1) ok signing "agent up; $fingerprint loads from 1Password at the next signature" ;;
+    *)
+      # A socket left by a crashed agent needs a restart; no socket at all
+      # means launchd never started it.
+      if [ -e "$socket" ]; then
+        warn signing "nothing answers at $socket; restart the agent: launchctl kickstart -k gui/$(id -u)/org.nix-community.home.signing-ssh-agent"
+      else
+        warn signing "no signing agent answers at $socket; launchd starts it at login (mac apply)"
+      fi
+      ;;
+  esac
+}
+
 check_generations() {
   local count max
   count=$(system_generation_count)
@@ -565,6 +609,7 @@ if selected check_installers; then check_installers; fi
 if selected check_launchd; then check_launchd; fi
 if selected check_startup; then check_startup; fi
 if selected check_spotlight; then check_spotlight; fi
+if selected check_signing; then check_signing; fi
 if selected check_generations; then check_generations; fi
 
 if [ "$json" = true ]; then

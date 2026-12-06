@@ -133,6 +133,14 @@ in
     tools = [ pkgs.jq ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  doctor-signing = shellTest "doctor-signing" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      jq
+      openssh
+    ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
   spotlight = shellTest "spotlight" {
     files = [ tasks ];
     tools = [ pkgs.jq ];
@@ -146,6 +154,15 @@ in
   spotlight-privacy = shellTest "spotlight-privacy" {
     files = [ spotlight ];
     tools = [ pkgs.jq ];
+  };
+
+  # The signing wrapper against a real ssh-agent, with stub op and security.
+  git-ssh-sign = shellTest "git-ssh-sign" {
+    files = [ ../modules/home/signing/git-ssh-sign.sh ];
+    tools = with pkgs; [
+      openssh
+      procps
+    ];
   };
 
   # The budget parser and allowlist against fixture logs; the real closure

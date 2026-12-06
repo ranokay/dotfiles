@@ -23,7 +23,6 @@
   "com.logi.optionsplus.updater" = "Logi Options+ updater";
   "com.tw93.MoleApp.systemhelper" = "Mole system helper";
   "com.windscribe.helper.macos" = "Windscribe VPN helper";
-  "dev.orbstack.OrbStack.privhelper" = "OrbStack privileged helper";
   "systems.determinate.nix-daemon" = "Determinate Nix installer daemon";
   "systems.determinate.nix-installer.nix-hook" = "Determinate Nix installer hook";
   "systems.determinate.nix-store" = "Determinate Nix store daemon";
