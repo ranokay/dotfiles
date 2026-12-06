@@ -38,20 +38,29 @@
           };
         };
 
-        # Git 2.54+ config-based hooks, verbatim from `hk install --global`
+        # Git 2.54+ config-based hooks, from `hk install --global --mise`
         # against a scratch HOME (including hk's own `${HK:-1}` guard).
-        # `hk` is the Nix profile symlink, so the entries survive upgrades;
+        # `mise x` puts the repository's pinned linters on PATH, because
+        # mise adds no shims (ADR 0008) and shells that never ran
+        # `mise activate` (agents, GUI git clients) would not find them.
+        # `hk` stays the Nix profile symlink rather than `mise x hk`, so a
+        # repository without an hk pin does not make mise a second owner;
         # repos without hk.pkl exit silently.
-        hook = {
-          "hk-pre-commit" = {
-            event = "pre-commit";
-            command = "test \"\${HK:-1}\" = \"0\" || ${config.home.profileDirectory}/bin/hk run pre-commit --from-hook --staged";
+        hook =
+          let
+            bin = "${config.home.profileDirectory}/bin";
+            hk = args: "test \"\${HK:-1}\" = \"0\" || ${bin}/mise x -- ${bin}/hk run ${args}";
+          in
+          {
+            "hk-pre-commit" = {
+              event = "pre-commit";
+              command = hk "pre-commit --from-hook --staged";
+            };
+            "hk-pre-push" = {
+              event = "pre-push";
+              command = hk "pre-push --from-hook";
+            };
           };
-          "hk-pre-push" = {
-            event = "pre-push";
-            command = "test \"\${HK:-1}\" = \"0\" || ${config.home.profileDirectory}/bin/hk run pre-push --from-hook";
-          };
-        };
       };
     };
 
