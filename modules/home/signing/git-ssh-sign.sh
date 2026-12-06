@@ -84,8 +84,10 @@ if ! loaded; then
   fi
 
   # The agent's keys before the load: a mismatch below removes only the key
-  # this run added, never one another signer or a person put there.
-  before=$(ssh-add -L 2>/dev/null) || before=
+  # this run added, never one another signer or a person put there. Exit 1
+  # is an empty agent; anything above leaves the list unknown.
+  before_status=0
+  before=$(ssh-add -L 2>/dev/null) || before_status=$?
   # The private key goes from op to the agent through a pipe, never to disk.
   # op's own error, such as a revoked token, prints above this line.
   if ! OP_SERVICE_ACCOUNT_TOKEN=$token op read "$SIGNING_REF" | ssh-add -q -; then
@@ -95,17 +97,24 @@ if ! loaded; then
   # A rotated key in 1Password that vars.signing.publicKey does not name yet
   # loads fine and then fails inside ssh-keygen; say which side disagrees.
   if ! loaded; then
-    after=$(ssh-add -L 2>/dev/null) || after=
-    # Public keys only; ssh-add -d reads the key to remove from a file.
-    added=$(mktemp "${TMPDIR:-/tmp}/git-ssh-sign.XXXXXX")
-    awk 'NR == FNR { seen[$0] = 1; next } NF && !seen[$0]' \
-      <(printf '%s\n' "$before") <(printf '%s\n' "$after") >"$added"
-    if [ -s "$added" ]; then
-      loaded_fingerprint=$(ssh-keygen -lf "$added" 2>/dev/null | awk '{ print $2 }') || loaded_fingerprint=
-      ssh-add -d "$added" >/dev/null 2>&1 || true
+    # The agent now holds at least the loaded key, so this list must succeed.
+    after_status=0
+    after=$(ssh-add -L 2>/dev/null) || after_status=$?
+    if [ "$before_status" -gt 1 ] || [ "$after_status" -ne 0 ]; then
+      # Without both lists any key could be another's, so none is removed.
+      loaded_fingerprint="unknown: the agent's keys could not be listed, so none was removed"
     else
-      # ssh-add replaced a key the agent already held, so none was added.
-      loaded_fingerprint="one the agent already held"
+      # Public keys only; ssh-add -d reads the key to remove from a file.
+      added=$(mktemp "${TMPDIR:-/tmp}/git-ssh-sign.XXXXXX")
+      awk 'NR == FNR { seen[$0] = 1; next } NF && !seen[$0]' \
+        <(printf '%s\n' "$before") <(printf '%s\n' "$after") >"$added"
+      if [ -s "$added" ]; then
+        loaded_fingerprint=$(ssh-keygen -lf "$added" 2>/dev/null | awk '{ print $2 }') || loaded_fingerprint=
+        ssh-add -d "$added" >/dev/null 2>&1 || true
+      else
+        # ssh-agent replaces a key it already holds, so none was added.
+        loaded_fingerprint="one the agent already held"
+      fi
     fi
     declared_fingerprint=$(ssh-keygen -lf - <<<"$SIGNING_KEY" 2>/dev/null | awk '{ print $2 }') ||
       declared_fingerprint=

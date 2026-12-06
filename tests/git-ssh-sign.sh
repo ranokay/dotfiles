@@ -54,6 +54,23 @@ export SECURITY=$scratch/bin/security
 export PATH="$scratch/bin:$PATH"
 unset OP_SERVICE_ACCOUNT_TOKEN SSH_AGENT_PID
 
+# Fails the wrapper's second ssh-add -L once, as an agent that drops the
+# connection would. The wrapper lists the keys four times when the loaded key
+# is the wrong one: loaded(), the list before the load, loaded() again and
+# the list after it; the second is the one whose loss matters.
+real_ssh_add=$(command -v ssh-add)
+mkdir "$scratch/flaky"
+cat >"$scratch/flaky/ssh-add" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = -L ]; then
+  n=\$((\$(cat "$scratch/lists" 2>/dev/null || echo 0) + 1))
+  printf '%s' "\$n" >"$scratch/lists"
+  [ "\$n" -ne 2 ] || exit 2
+fi
+exec "$real_ssh_add" "\$@"
+EOF
+chmod +x "$scratch/flaky/ssh-add"
+
 # The signing agent is a child of this test; crash_agent and the EXIT trap
 # stop it, and a second start replaces the first.
 start_agent() {
@@ -196,12 +213,30 @@ name="a mismatched key the agent already held stays"
 empty_agent
 SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -q "$scratch/other" 2>/dev/null || fail "$name" "cannot add the key"
 status=0
-OP_KEY=other sign held || status=$?
+TMPDIR=$scratch/tmp OP_KEY=other sign held || status=$?
 [ "$status" -ne 0 ] || fail "$name" "signed with a key that is not the declared one"
 grep -qF "(one the agent already held) is not vars.signing.publicKey" "$scratch/out" ||
   fail "$name" "message does not say so: $(cat "$scratch/out")"
 [ "$(agent_keys)" = "$(fingerprint "$scratch/other.pub")" ] ||
   fail "$name" "the agent holds [$(agent_keys)], want the key it held"
+[ -z "$(ls -A "$scratch/tmp")" ] || fail "$name" "left $(ls -A "$scratch/tmp")"
+printf 'ok %s\n' "$name"
+
+# Without the list from before the load, the wrapper cannot tell its key
+# from a hand-added one, so it removes neither and says why.
+name="an unreadable key list removes nothing"
+empty_agent
+SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -q "$scratch/hand" 2>/dev/null || fail "$name" "cannot add the hand key"
+rm -f "$scratch/lists"
+status=0
+PATH="$scratch/flaky:$PATH" TMPDIR=$scratch/tmp OP_KEY=other sign unlisted || status=$?
+[ "$status" -ne 0 ] || fail "$name" "signed with a key that is not the declared one"
+[ "$(cat "$scratch/lists")" = 4 ] || fail "$name" "listed the keys $(cat "$scratch/lists") times, want 4"
+grep -qF "(unknown: the agent's keys could not be listed, so none was removed)" "$scratch/out" ||
+  fail "$name" "message does not say so: $(cat "$scratch/out")"
+want=$(printf '%s\n' "$(fingerprint "$scratch/hand.pub")" "$(fingerprint "$scratch/other.pub")" | sort)
+[ "$(agent_keys | sort)" = "$want" ] || fail "$name" "the agent holds [$(agent_keys)], want both keys"
+[ -z "$(ls -A "$scratch/tmp")" ] || fail "$name" "left $(ls -A "$scratch/tmp")"
 printf 'ok %s\n' "$name"
 
 # -Ysign is -Y sign written as one word.
@@ -238,9 +273,12 @@ for cause in revoked garbage; do
     garbage) OP_KEY=garbage sign "$cause" || status=$? ;;
   esac
   [ "$status" -ne 0 ] || fail "$name" "signed although the key did not load"
-  if [ "$cause" = revoked ]; then
-    grep -qF "op: not signed in" "$scratch/out" || fail "$name" "op's error is hidden: $(cat "$scratch/out")"
-  fi
+  # The failing side's own reason is shown above the wrapper's line.
+  case $cause in
+    revoked) reason="op: not signed in" ;;
+    garbage) reason="Error loading key" ;;
+  esac
+  grep -qF "$reason" "$scratch/out" || fail "$name" "the reason is hidden: $(cat "$scratch/out")"
   grep -qF "cannot load the signing key from $SIGNING_REF" "$scratch/out" ||
     fail "$name" "message does not name the reference: $(cat "$scratch/out")"
   [ ! -e "$scratch/$cause.msg.sig" ] || fail "$name" "a signature was written"
