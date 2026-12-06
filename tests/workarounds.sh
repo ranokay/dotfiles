@@ -5,6 +5,8 @@
 set -euo pipefail
 
 doc=docs/workarounds.md
+# The workarounds check in checks/default.nix copies exactly these paths; a
+# path missing from its copy fails below instead of hiding citations.
 code=(modules hosts vars packages lib flake.nix checks scripts mise-tasks treefmt.nix .github)
 
 fail() {
@@ -12,12 +14,21 @@ fail() {
   exit 1
 }
 
-listed=$(grep -E '^## WA-[0-9]{3}: ' "$doc" | grep -oE 'WA-[0-9]{3}' | sort) || listed=
+for path in "$doc" "${code[@]}"; do
+  [ -e "$path" ] || fail "$path is missing"
+done
+
+# Only a heading's own ID: a later mention on the same line is no entry.
+listed=$(grep -oE '^## WA-[0-9]{3}: ' "$doc" | grep -oE 'WA-[0-9]{3}' | sort) || listed=
 [ -n "$listed" ] || fail "$doc lists no WA-NNN entry"
 duplicates=$(uniq -d <<<"$listed")
 [ -z "$duplicates" ] || fail "listed twice in $doc: $(tr '\n' ' ' <<<"$duplicates")"
 
-cited=$(grep -rhoE 'WA-[0-9]{3}' "${code[@]}" | sort -u) || cited=
+# grep exits 1 when nothing matches and 2 when it cannot read a file.
+status=0
+cited=$(grep -rhoE 'WA-[0-9]{3}' "${code[@]}") || status=$?
+[ "$status" -le 1 ] || fail "grep could not read the code (exit $status)"
+cited=$(sort -u <<<"$cited")
 
 unknown=$(comm -13 <(printf '%s\n' "$listed") <(printf '%s\n' "$cited") | sed '/^$/d')
 [ -z "$unknown" ] || fail "cited but missing from $doc: $(tr '\n' ' ' <<<"$unknown")"
