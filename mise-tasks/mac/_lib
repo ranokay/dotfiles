@@ -602,7 +602,18 @@ mas_command() {
 }
 
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
-nix_size() { du -sh /nix/store 2>/dev/null | awk '{ print $1 }'; }
+# /nix is its own APFS volume, so df reads its usage in milliseconds where du
+# walks the whole store for about 20 s (#57). A /nix that is not a mount point
+# would report its parent volume through df, so that falls back to du.
+nix_size() {
+  local line
+  line=$(df -k /nix 2>/dev/null | awk 'NR == 2') || true
+  if [ -n "$line" ] && [ "$(awk '{ print $NF }' <<<"$line")" = /nix ]; then
+    awk '{ printf "%.1fG\n", $3 / 1024 / 1024 }' <<<"$line"
+  else
+    du -sh /nix/store 2>/dev/null | awk '{ print $1 }'
+  fi
+}
 
 # The OS PATH base directories; doctor reads these instead of listing them,
 # and scans /usr/local/bin separately because it is still a shadow zone.

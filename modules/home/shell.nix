@@ -14,6 +14,28 @@ in
     zsh = {
       enable = true;
       enableCompletion = true;
+      # The only compinit (nix-darwin's global one is off). -C trusts the dump
+      # without rescanning fpath. Every fpath entry sits behind one of these
+      # profile links and points into the read-only store, so a dump named
+      # after their targets is current until a link moves; then the next shell
+      # writes a new dump and removes the old ones.
+      completionInit = ''
+        autoload -U compinit
+        () {
+          local dir=''${XDG_CACHE_HOME:-$HOME/.cache}/zsh key=$ZSH_VERSION link
+          for link in ~/.nix-profile /etc/profiles/per-user/$USER /run/current-system/sw /nix/var/nix/profiles/default; do
+            key+=-''${''${link:A:t}[1,8]}
+          done
+          local dump=$dir/zcompdump-$key
+          if [[ -s $dump ]]; then
+            compinit -C -d $dump
+          else
+            mkdir -p $dir
+            rm -f $dir/zcompdump-*(N)
+            compinit -d $dump
+          fi
+        }
+      '';
       autosuggestion.enable = true;
       syntaxHighlighting.enable = true;
 

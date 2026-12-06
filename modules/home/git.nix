@@ -18,8 +18,13 @@
         merge.conflictStyle = "zdiff3";
         diff.algorithm = "histogram";
         rerere.enabled = true;
-        core.editor = "nvim";
-        core.autocrlf = "input";
+        core = {
+          autocrlf = "input";
+          # git status asks a per-repository daemon what changed instead of
+          # walking the tree, and caches untracked directories.
+          fsmonitor = true;
+          untrackedCache = true;
+        };
         column.ui = "auto";
         branch.sort = "-committerdate";
         tag.sort = "version:refname";

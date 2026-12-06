@@ -24,8 +24,9 @@ stay 0 clean, 1 drift, 2 error, and status, diff and doctor keep stable JSON.
 
 - **Keep the packaged binary.** A second runner with custom parsing to
   maintain.
-- **`just` as the runner.** Another tool and syntax; `just` is installed
-  today.
+- **`just` as the runner.** Another tool and syntax. `just` was installed
+  then, unused; [#57](https://github.com/ranokay/dotfiles/issues/57) removed
+  it.
 - **Per-subcommand shell aliases.** No discovery and guaranteed drift.
 - **A Python or Go CLI.** A new runtime for no gain over mise tasks.
 

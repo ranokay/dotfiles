@@ -26,6 +26,10 @@
       ];
   };
 
+  # Home Manager's .zshrc runs the one compinit, against a cached dump; the
+  # global one in /etc/zshrc ran a second full scan on every shell (#57).
+  programs.zsh.enableGlobalCompInit = false;
+
   networking = {
     hostName = vars.hostname;
     computerName = vars.hostname;
@@ -71,7 +75,10 @@
     extraSpecialArgs = {
       inherit inputs vars;
     };
-    sharedModules = [ inputs.nix-plist-manager.homeManagerModules.default ];
+    sharedModules = [
+      inputs.nix-plist-manager.homeManagerModules.default
+      inputs.nix-index-database.homeModules.nix-index
+    ];
     users.${vars.username} = import ../../modules/home;
   };
 }

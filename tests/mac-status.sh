@@ -13,13 +13,24 @@ task=$here/../mise-tasks/mac/status
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
-# status also sizes /nix/store; the lock age is the only field under test, so
-# a stub keeps the check from walking the real store. The marker proves the
-# task used it instead of a du earlier on its own PATH.
+# status also sizes /nix and the free space. df and du are stubs: df reports
+# 20 GiB used and 80 GiB free on whatever mount it is asked about (or on
+# DF_MOUNT when set), and du reports 7.0G. The markers prove the task used
+# them instead of a df or du earlier on its own PATH. [#57]
 stub=$scratch/bin
 mkdir -p "$stub"
-printf '#!/usr/bin/env bash\ntouch "%s/du-used"\nprintf "0B\\n"\n' "$scratch" >"$stub/du"
-chmod +x "$stub/du"
+cat >"$stub/df" <<EOF
+#!/usr/bin/env bash
+touch "$scratch/df-used"
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+printf '/dev/fixture 104857600 20971520 83886080 20%% %s\n' "\${DF_MOUNT:-\${!#}}"
+EOF
+cat >"$stub/du" <<EOF
+#!/usr/bin/env bash
+touch "$scratch/du-used"
+printf '7.0G\t%s\n' "\${!#}"
+EOF
+chmod +x "$stub/df" "$stub/du"
 
 fail() {
   printf 'FAIL %s: %s\n' "$1" "$2" >&2
@@ -57,7 +68,17 @@ GIT_AUTHOR_DATE="@$stamp +0000" GIT_COMMITTER_DATE="@$stamp +0000" \
   -c commit.gpgsign=false commit -q -m lock
 
 expect "committed" 3 "$stub" "$repo"
-[ -f "$scratch/du-used" ] || fail "stub" "the fixture's du was shadowed"
+[ -f "$scratch/df-used" ] || fail "stub" "the fixture's df was shadowed"
+
+# /nix is a mount point: df gives its size, and du never walks the store.
+line=$(task_env "$stub" "$repo" | sed -n 's/^disk        //p')
+[ "$line" = "80 GiB free, /nix 20.0G" ] || fail "df size" "[$line], want [80 GiB free, /nix 20.0G]"
+[ ! -e "$scratch/du-used" ] || fail "df size" "du ran although /nix is a mount point"
+
+# /nix is not a mount point: df would size its parent volume, so du does.
+line=$(DF_MOUNT=/ task_env "$stub" "$repo" | sed -n 's/^disk        //p')
+[ "$line" = "80 GiB free, /nix 7.0G" ] || fail "du fallback" "[$line], want [80 GiB free, /nix 7.0G]"
+[ -f "$scratch/du-used" ] || fail "du fallback" "du did not run"
 
 # The human row says the same age as the JSON field.
 line=$(task_env "$stub" "$repo" | sed -n 's/^flake\.lock  //p')
