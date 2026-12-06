@@ -4,9 +4,9 @@
 # in. The wrapper must load the key once through op, sign with it, leave
 # verification alone, use a private agent when the signing agent is down,
 # take an exported token before the Keychain, name a 1Password key that is
-# not the declared one, sign with the declared key beside a stray one, say
-# when op cannot read the key, and fail fast without ever calling op when
-# there is no token.
+# not the declared one and remove only that key, sign with the declared key
+# beside a stray one, say when the key cannot be read or loaded, and fail
+# fast without ever calling op when there is no token.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,10 +25,12 @@ fail() {
 
 ssh-keygen -q -t ed25519 -N "" -C test -f "$scratch/key"
 ssh-keygen -q -t ed25519 -N "" -C other -f "$scratch/other"
+ssh-keygen -q -t ed25519 -N "" -C hand -f "$scratch/hand"
+printf 'not a key\n' >"$scratch/garbage"
 public=$(awk '{ print $1 " " $2 }' "$scratch/key.pub")
 printf 'test@example.com %s\n' "$public" >"$scratch/allowed"
 
-# op serves the declared key, or with OP_KEY=other a different one.
+# op serves the declared key, or with OP_KEY another file in $scratch.
 mkdir "$scratch/bin"
 cat >"$scratch/bin/op" <<EOF
 #!/usr/bin/env bash
@@ -92,9 +94,21 @@ sign() { # name
 }
 
 verify() { # name
-  local message=$scratch/$1.msg
-  ssh-keygen -Y verify -f "$scratch/allowed" -I test@example.com -n git \
-    -s "$message.sig" <"$message" >/dev/null 2>&1 || fail "$1" "signature does not verify"
+  local message=$scratch/$1.msg out
+  out=$(ssh-keygen -Y verify -f "$scratch/allowed" -I test@example.com -n git \
+    -s "$message.sig" <"$message" 2>&1) || fail "$1" "signature does not verify: $out"
+}
+
+fingerprint() { # public-key-file
+  ssh-keygen -lf "$1" | awk '{ print $2 }'
+}
+
+# The agent's fingerprints, one per line; empty when it holds none.
+agent_keys() {
+  local listed status=0
+  listed=$(SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -l 2>/dev/null) || status=$?
+  [ "$status" -le 1 ] || fail "agent" "ssh-add -l exit $status"
+  [ "$status" -eq 1 ] || awk '{ print $2 }' <<<"$listed"
 }
 
 calls() { # pattern
@@ -137,12 +151,19 @@ TMPDIR=$scratch/tmp sign down || fail "$name" "$(cat "$scratch/out")"
 verify down
 [ "$(calls '^op read')" = 1 ] || fail "$name" "op read $(calls '^op read') times, want 1"
 # The private agent stops with the wrapper and its directory goes too.
-# Read ps whole first: grep -q exiting early would SIGPIPE ps and, under
-# pipefail, hide the match.
-procs=$(ps -ax -o command=)
-if grep -qF -- "$scratch/tmp/" <<<"$procs"; then
-  fail "$name" "the private agent outlived the signature"
-fi
+# ssh-agent -k sends SIGTERM without waiting, so allow the agent five seconds
+# to go. Read ps whole first: grep -q exiting early would SIGPIPE ps and,
+# under pipefail, hide the match.
+gone=false
+for _ in $(seq 50); do
+  procs=$(ps -ax -o command=)
+  if ! grep -qF -- "$scratch/tmp/" <<<"$procs"; then
+    gone=true
+    break
+  fi
+  sleep 0.1
+done
+[ "$gone" = true ] || fail "$name" "the private agent outlived the signature"
 [ -z "$(ls -A "$scratch/tmp")" ] || fail "$name" "left $(ls -A "$scratch/tmp")"
 printf 'ok %s\n' "$name"
 
@@ -154,19 +175,33 @@ verify exported
 [ "$(calls '^security')" = 0 ] || fail "$name" "security ran although the token was exported"
 printf 'ok %s\n' "$name"
 
+# The mismatched key goes again; a key someone else put in the agent stays.
 name="a different key in 1Password is named and not kept"
 empty_agent
+SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -q "$scratch/hand" 2>/dev/null || fail "$name" "cannot add the hand key"
 status=0
-OP_KEY=other sign other || status=$?
+TMPDIR=$scratch/tmp OP_KEY=other sign other || status=$?
 [ "$status" -ne 0 ] || fail "$name" "signed with a key that is not the declared one"
-held=$(ssh-keygen -lf "$scratch/other.pub" | awk '{ print $2 }')
-declared=$(ssh-keygen -lf "$scratch/key.pub" | awk '{ print $2 }')
-grep -qF "($held) is not vars.signing.publicKey ($declared)" "$scratch/out" ||
-  fail "$name" "message does not name both keys: $(cat "$scratch/out")"
+grep -qF "($(fingerprint "$scratch/other.pub")) is not vars.signing.publicKey ($(fingerprint "$scratch/key.pub"))" \
+  "$scratch/out" || fail "$name" "message does not name both keys: $(cat "$scratch/out")"
 [ ! -e "$scratch/other.msg.sig" ] || fail "$name" "a signature was written"
+[ "$(agent_keys)" = "$(fingerprint "$scratch/hand.pub")" ] ||
+  fail "$name" "the agent holds [$(agent_keys)], want only the hand key"
+[ -z "$(ls -A "$scratch/tmp")" ] || fail "$name" "left $(ls -A "$scratch/tmp")"
+printf 'ok %s\n' "$name"
+
+# When the agent already held 1Password's key, nothing was added and nothing
+# is removed, and the message says so instead of naming a key it cannot tell.
+name="a mismatched key the agent already held stays"
+empty_agent
+SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -q "$scratch/other" 2>/dev/null || fail "$name" "cannot add the key"
 status=0
-SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -l >/dev/null 2>&1 || status=$?
-[ "$status" -eq 1 ] || fail "$name" "the agent kept the stray key (ssh-add -l exit $status)"
+OP_KEY=other sign held || status=$?
+[ "$status" -ne 0 ] || fail "$name" "signed with a key that is not the declared one"
+grep -qF "(one the agent already held) is not vars.signing.publicKey" "$scratch/out" ||
+  fail "$name" "message does not say so: $(cat "$scratch/out")"
+[ "$(agent_keys)" = "$(fingerprint "$scratch/other.pub")" ] ||
+  fail "$name" "the agent holds [$(agent_keys)], want the key it held"
 printf 'ok %s\n' "$name"
 
 # -Ysign is -Y sign written as one word.
@@ -191,21 +226,27 @@ verify stray
 [ "$(calls '^op read')" = 1 ] || fail "$name" "op read $(calls '^op read') times, want 1"
 printf 'ok %s\n' "$name"
 
-# A revoked token: op's own error reaches the terminal above the wrapper's,
-# and nothing is signed or loaded.
-name="op cannot read the key"
-empty_agent
-status=0
-OP_SERVICE_ACCOUNT_TOKEN=revoked sign revoked || status=$?
-[ "$status" -ne 0 ] || fail "$name" "signed although op failed"
-grep -qF "op: not signed in" "$scratch/out" || fail "$name" "op's error is hidden: $(cat "$scratch/out")"
-grep -qF "cannot load the signing key from $SIGNING_REF" "$scratch/out" ||
-  fail "$name" "message does not name the reference: $(cat "$scratch/out")"
-[ ! -e "$scratch/revoked.msg.sig" ] || fail "$name" "a signature was written"
-status=0
-SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -l >/dev/null 2>&1 || status=$?
-[ "$status" -eq 1 ] || fail "$name" "the agent is not empty (ssh-add -l exit $status)"
-printf 'ok %s\n' "$name"
+# Either side of the pipe can fail: op with a revoked token, whose own error
+# reaches the terminal above the wrapper's, or ssh-add with something that is
+# not a key. Nothing is signed or loaded.
+for cause in revoked garbage; do
+  name="the key cannot be loaded ($cause)"
+  empty_agent
+  status=0
+  case $cause in
+    revoked) OP_SERVICE_ACCOUNT_TOKEN=revoked sign "$cause" || status=$? ;;
+    garbage) OP_KEY=garbage sign "$cause" || status=$? ;;
+  esac
+  [ "$status" -ne 0 ] || fail "$name" "signed although the key did not load"
+  if [ "$cause" = revoked ]; then
+    grep -qF "op: not signed in" "$scratch/out" || fail "$name" "op's error is hidden: $(cat "$scratch/out")"
+  fi
+  grep -qF "cannot load the signing key from $SIGNING_REF" "$scratch/out" ||
+    fail "$name" "message does not name the reference: $(cat "$scratch/out")"
+  [ ! -e "$scratch/$cause.msg.sig" ] || fail "$name" "a signature was written"
+  [ -z "$(agent_keys)" ] || fail "$name" "the agent holds [$(agent_keys)]"
+  printf 'ok %s\n' "$name"
+done
 
 # Failing fast is never calling op: without a token nothing can wait on the
 # network or the desktop app.

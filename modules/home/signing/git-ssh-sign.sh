@@ -34,9 +34,11 @@ done
 
 export SSH_AUTH_SOCK=$SIGNING_SOCKET
 private=
+added=
 
 # shellcheck disable=SC2329 # the EXIT trap runs it
 cleanup() {
+  if [ -n "$added" ]; then rm -f "$added"; fi
   if [ -n "$private" ]; then
     ssh-agent -k >/dev/null 2>&1 || true
     rm -rf "$private"
@@ -61,7 +63,9 @@ if ! loaded; then
     # this one signature and stops on exit.
     # An explicit template: macOS mktemp -d ignores TMPDIR without one.
     private=$(mktemp -d "${TMPDIR:-/tmp}/git-ssh-sign.XXXXXX")
-    # eval would hide a failed start and leave the dead socket in place.
+    # eval would hide a failed start and leave the dead socket in place. -s
+    # prints sh assignments; their exported SSH_AGENT_PID is what ssh-agent -k
+    # in cleanup stops.
     agent=$(ssh-agent -s -a "$private/agent.sock") || {
       printf 'git-ssh-sign: no agent answers at %s, and a private one did not start\n' "$SIGNING_SOCKET" >&2
       exit 1
@@ -79,20 +83,34 @@ if ! loaded; then
     exit 1
   fi
 
+  # The agent's keys before the load: a mismatch below removes only the key
+  # this run added, never one another signer or a person put there.
+  before=$(ssh-add -L 2>/dev/null) || before=
   # The private key goes from op to the agent through a pipe, never to disk.
+  # op's own error, such as a revoked token, prints above this line.
   if ! OP_SERVICE_ACCOUNT_TOKEN=$token op read "$SIGNING_REF" | ssh-add -q -; then
     printf 'git-ssh-sign: cannot load the signing key from %s\n' "$SIGNING_REF" >&2
     exit 1
   fi
   # A rotated key in 1Password that vars.signing.publicKey does not name yet
   # loads fine and then fails inside ssh-keygen; say which side disagrees.
-  # This agent holds only signing keys, so emptying it removes the stray one.
   if ! loaded; then
-    held=$(ssh-add -l 2>/dev/null | awk '{ printf "%s%s", sep, $2; sep = " " }') || held=
-    declared=$(ssh-keygen -lf - <<<"$SIGNING_KEY" 2>/dev/null | awk '{ print $2 }') || declared=
-    ssh-add -D >/dev/null 2>&1 || true
+    after=$(ssh-add -L 2>/dev/null) || after=
+    # Public keys only; ssh-add -d reads the key to remove from a file.
+    added=$(mktemp "${TMPDIR:-/tmp}/git-ssh-sign.XXXXXX")
+    awk 'NR == FNR { seen[$0] = 1; next } NF && !seen[$0]' \
+      <(printf '%s\n' "$before") <(printf '%s\n' "$after") >"$added"
+    if [ -s "$added" ]; then
+      loaded_fingerprint=$(ssh-keygen -lf "$added" 2>/dev/null | awk '{ print $2 }') || loaded_fingerprint=
+      ssh-add -d "$added" >/dev/null 2>&1 || true
+    else
+      # ssh-add replaced a key the agent already held, so none was added.
+      loaded_fingerprint="one the agent already held"
+    fi
+    declared_fingerprint=$(ssh-keygen -lf - <<<"$SIGNING_KEY" 2>/dev/null | awk '{ print $2 }') ||
+      declared_fingerprint=
     printf 'git-ssh-sign: the key at %s (%s) is not vars.signing.publicKey (%s)\n' \
-      "$SIGNING_REF" "${held:-unknown}" "${declared:-unknown}" >&2
+      "$SIGNING_REF" "${loaded_fingerprint:-unknown}" "${declared_fingerprint:-unknown}" >&2
     exit 1
   fi
 fi
