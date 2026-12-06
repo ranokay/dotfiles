@@ -33,3 +33,12 @@ nixpkgs, the global `hook.hk-*` entries are declared in
 `modules/home/git.nix`, `hk.pkl` runs nixfmt, statix, deadnix and shellcheck
 before commit and `mise run check` before push, `programs.git.hooks` and
 `hooks/pre-push` are gone, and a repository without `hk.pkl` runs nothing.
+
+The entries run hk through `mise x`, as `hk install --global --mise` writes
+them, so a repository's pinned linters resolve in shells that never activated
+mise: ADR 0008 adds no mise shims to PATH. `hk` itself stays the Nix binary.
+A repository whose `hk.pkl` has top-level `steps` but no `pre-commit` hook
+gets hk's implicit one, which runs every step in fix mode; such a repository
+sets `hooks { ["pre-commit"] { enabled = false } }` when commits should not
+run its Gates (the Factory does, in
+[ranokay/factory#332](https://github.com/ranokay/factory/pull/332)).
