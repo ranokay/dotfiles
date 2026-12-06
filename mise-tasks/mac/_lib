@@ -306,7 +306,7 @@ activation_bundle_line() { # system store path
 # Unknown is never empty: cleanup_guard refuses it unless the caller allows.
 cleanup_sets() { # system store path
   local closure=$1 activate brewfile line mode work mas_bin declared mas_removed
-  local status out reason mas_records brew_records unexpected mas_path=
+  local status out reason mas_records brew_records unknown_heading mas_path=
   activate=$closure/activate
   if [ ! -f "$activate" ]; then
     printf 'mode\tunknown\nreason\tno activate script at %s\n' "$activate"
@@ -383,7 +383,8 @@ cleanup_sets() { # system store path
   fi
   if [ "$status" -eq 0 ]; then
     :
-  elif [ "$status" -eq 1 ] && printf '%s\n' "$out" | grep -q '^Would '; then
+  elif [ "$status" -eq 1 ] &&
+    printf '%s\n' "$out" | awk '/^Would / { found = 1 } END { exit !found }'; then
     # Each section's heading names the record type. The App Store section is
     # ignored because the closure's mas list is the authority for those apps.
     # Any other non-empty section is unknown: the parser fails closed rather
@@ -394,15 +395,16 @@ cleanup_sets() { # system store path
       /^Would uninstall formulae:$/ { section = "formula"; next }
       /^Would untap:$/ { section = "tap"; next }
       /^Would uninstall Mac App Store apps:$/ { section = ""; next }
-      /^Would / { section = "unexpected"; heading = $0; next }
+      /^Would / { section = "unexpected"; section_title = $0; next }
       /^Run `brew bundle cleanup/ { section = ""; next }
-      section == "unexpected" && NF { printf "unexpected\t%s\n", heading }
+      section == "unexpected" && NF { printf "unexpected\t%s\n", section_title }
       section != "" && section != "unexpected" && NF { printf "%s\t%s\n", section, $0 }')
-    unexpected=$(printf '%s\n' "$brew_records" |
-      awk -F '\t' '$1 == "unexpected" { print $2; exit }')
-    if [ -n "$unexpected" ]; then
+    unknown_heading=$(printf '%s\n' "$brew_records" | awk -F '\t' '
+      $1 == "unexpected" && section_title == "" { section_title = $2 }
+      END { if (section_title != "") print section_title }')
+    if [ -n "$unknown_heading" ]; then
       rm -rf "$work"
-      printf 'mode\tunknown\nreason\tunrecognised brew cleanup section "%s"\n' "$unexpected"
+      printf 'mode\tunknown\nreason\tunrecognised brew cleanup section "%s"\n' "$unknown_heading"
       return 0
     fi
   else
@@ -425,8 +427,12 @@ cleanup_sets() { # system store path
 
 # The tab-record readers sit beside their producer so the field names are
 # written once.
-report_mode() { awk -F '\t' '$1 == "mode" { print $2; exit }'; }
-report_reason() { awk -F '\t' '$1 == "reason" { sub(/^[^\t]*\t/, ""); print; exit }'; }
+report_mode() {
+  awk -F '\t' '$1 == "mode" && !seen { mode = $2; seen = 1 } END { if (seen) print mode }'
+}
+report_reason() {
+  awk -F '\t' '$1 == "reason" && !seen { sub(/^[^\t]*\t/, ""); reason = $0; seen = 1 } END { if (seen) print reason }'
+}
 report_casks() { awk -F '\t' '$1 == "cask" { print $2 }'; }
 report_formulae() { awk -F '\t' '$1 == "formula" { print $2 }'; }
 report_taps() { awk -F '\t' '$1 == "tap" { print $2 }'; }

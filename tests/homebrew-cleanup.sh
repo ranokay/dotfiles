@@ -26,7 +26,8 @@ file=
 for arg in "$@"; do
   case $arg in --file=*) file=${arg#--file=} ;; esac
 done
-case $(sed -n 's/^# case: //p' "$file" | head -n 1) in
+marker=$(sed -n 's/^# case: //p' "$file" | head -n 1)
+case $marker in
   empty) exit 0 ;;
   removals)
     cask=$(sed -n 's/^cask "\(.*\)"$/\1/p' "$file" | head -n 1)
@@ -55,6 +56,20 @@ case $(sed -n 's/^# case: //p' "$file" | head -n 1) in
     ;;
   unexpected)
     printf 'Would uninstall npm Packages:\nnpm-tool\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  large-unexpected | large-formulae)
+    case $marker in
+      large-unexpected) printf 'Would uninstall npm Packages:\n' ;;
+      *) printf 'Would uninstall formulae:\n' ;;
+    esac
+    # More than the 64 KiB pipe buffer, so a reader that exits early would
+    # break the writer under pipefail
+    # ([#37](https://github.com/ranokay/dotfiles/issues/37)).
+    for ((i = 0; i < 10000; i++)); do
+      printf 'pkg-%s\n' "$i"
+    done
     printf 'Run `brew bundle cleanup --force` to make these changes.\n'
     exit 1
     ;;
@@ -223,6 +238,27 @@ esac
 status=0
 out=$(guard "$work/unexpected" true </dev/null 2>&1) || status=$?
 [ "$status" -eq 0 ] || fail "an unknown section with --allow-cleanup exited $status, want 0: $out"
+
+make_closure large-unexpected large-unexpected ""
+status=0
+out=$(sets "$work/large-unexpected" 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "a large unknown section exited $status, want 0: $out"
+case $out in
+  *$'mode\tunknown'*"Would uninstall npm Packages:"*) ;;
+  *) fail "a large unknown section returned '$out'" ;;
+esac
+status=0
+out=$(guard "$work/large-unexpected" true </dev/null 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "a large unknown section with --allow-cleanup exited $status, want 0: $out"
+
+make_closure large-formulae large-formulae ""
+status=0
+guard "$work/large-formulae" true >"$work/large-formulae.log" 2>&1 || status=$?
+[ "$status" -eq 0 ] || fail "a large known set with --allow-cleanup exited $status, want 0"
+grep -qx 'formulae to uninstall:' "$work/large-formulae.log" ||
+  fail "a large known set did not name the formulae"
+grep -qx '  pkg-9999' "$work/large-formulae.log" ||
+  fail "a large known set did not list the last formula"
 
 # A dry run that fails without a removal section is unknown (2), never empty.
 make_closure broken error ""
