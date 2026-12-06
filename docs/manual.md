@@ -66,30 +66,30 @@ the `homebrew.casks` list in
 [`modules/darwin/homebrew.nix`](../modules/darwin/homebrew.nix); `mac doctor`'s
 `bundles` check only looks for duplicate bundle IDs, not for this list.
 
-| App | Why it stays manual |
-| --- | --- |
-| Air Live Drive | No cask. |
-| Ardia | The cask ships stable 0.2.49; the installed 0.2.50-nightly.4 is a nightly build. |
-| BetterAudio | The cask ships 26.6.2; the installed 26.7-beta.4 is a beta. |
-| Bounce | No cask. |
-| Codenotch | No cask. |
-| Droppy | The cask ships stable 16.0.1; the installed 17.0.0-nightly is a nightly build. |
-| Droppy Playground | No cask. |
-| Fedora Media Writer | The pinned `fedora-media-writer` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
-| Feel My Mac | No cask. |
-| Glance | The pinned `glance-chamburr` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it. |
-| IDA Free 9.3 | No cask. |
-| Kiri | No cask. |
-| PrefEdit | No cask. |
-| Qt Maintenance Tool | No cask; it is the installer wrapper, not the Qt SDK. |
-| Rex Beta | The `rex-app` cask ships Rex 1.0.0, not the 0.1.0 beta. |
-| Screen Studio | The cask ships 4.2.1; the installed 3.7.3 is a different major build. |
-| T3 Code (Nightly) | The running agent host; kept out of Homebrew so no install, upgrade or cleanup can touch it. |
-| VeraVox | No cask. |
-| WallBe | No cask. |
-| WheelClick | No cask. |
-| Xcode | Installed by hand from Apple's developer download; it has no App Store receipt, so `mas list` does not see it and `masApps` cleanup cannot remove it. |
-| Claude Code URL Handler | Installed by the Claude Code CLI into `~/Applications`. |
+| App                     | Why it stays manual                                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Air Live Drive          | No cask.                                                                                                                                              |
+| Ardia                   | The cask ships stable 0.2.49; the installed 0.2.50-nightly.4 is a nightly build.                                                                      |
+| BetterAudio             | The cask ships 26.6.2; the installed 26.7-beta.4 is a beta.                                                                                           |
+| Bounce                  | No cask.                                                                                                                                              |
+| Codenotch               | No cask.                                                                                                                                              |
+| Droppy                  | The cask ships stable 16.0.1; the installed 17.0.0-nightly is a nightly build.                                                                        |
+| Droppy Playground       | No cask.                                                                                                                                              |
+| Fedora Media Writer     | The pinned `fedora-media-writer` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it.                                         |
+| Feel My Mac             | No cask.                                                                                                                                              |
+| Glance                  | The pinned `glance-chamburr` cask is disabled because it fails Gatekeeper, so Homebrew cannot install it.                                             |
+| IDA Free 9.3            | No cask.                                                                                                                                              |
+| Kiri                    | No cask.                                                                                                                                              |
+| PrefEdit                | No cask.                                                                                                                                              |
+| Qt Maintenance Tool     | No cask; it is the installer wrapper, not the Qt SDK.                                                                                                 |
+| Rex Beta                | The `rex-app` cask ships Rex 1.0.0, not the 0.1.0 beta.                                                                                               |
+| Screen Studio           | The cask ships 4.2.1; the installed 3.7.3 is a different major build.                                                                                 |
+| T3 Code (Nightly)       | The running agent host; kept out of Homebrew so no install, upgrade or cleanup can touch it.                                                          |
+| VeraVox                 | No cask.                                                                                                                                              |
+| WallBe                  | No cask.                                                                                                                                              |
+| WheelClick              | No cask.                                                                                                                                              |
+| Xcode                   | Installed by hand from Apple's developer download; it has no App Store receipt, so `mas list` does not see it and `masApps` cleanup cannot remove it. |
+| Claude Code URL Handler | Installed by the Claude Code CLI into `~/Applications`.                                                                                               |
 
 `Activation Tool` (Screen Studio), `Factory` (the agent host installer),
 `Homebrew` (the `homebrew-app` cask) and `Nix Apps` (the Nix profile) are

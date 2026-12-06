@@ -1,17 +1,7 @@
-amends "package://github.com/jdx/hk/releases/download/v2.13.0/hk@2.13.0#/Config.pkl"
+amends "hk:/Config.pkl"
 
-// Bump this URL and min_hk_version together with hk in nixpkgs: an hk of a
-// different version downloads this schema at hook time instead of using the
-// copy built into the binary.
-min_hk_version = "2.13.0"
-
-// Each step starts `nix develop`, which shares one eval cache; running the
-// steps one at a time keeps concurrent evaluations from contending on it.
-jobs = 1
-
-// The linters are the flake devShell's packages, never global installs
-// (ADR 0008); `nix develop` supplies the exact derivations the gate uses.
-local lint = "nix develop --command"
+// `hk:` resolves the schema from the binary itself, which needs 2.15.
+min_hk_version = "2.15.0"
 
 hooks {
   ["pre-commit"] {
@@ -19,30 +9,11 @@ hooks {
     stage = true
     stash = "git"
     steps {
-      ["nixfmt"] {
-        glob = "**/*.nix"
-        check = "\(lint) nixfmt --check {{files}}"
-        fix = "\(lint) nixfmt {{files}}"
-      }
-      ["statix"] {
-        glob = "**/*.nix"
-        // statix takes one path, so loop over the staged files inside one shell.
-        check = "\(lint) bash -c 'for f in \"$@\"; do statix check \"$f\" || exit 1; done' _ {{files}}"
-        fix = "\(lint) bash -c 'for f in \"$@\"; do statix fix \"$f\" || exit 1; done' _ {{files}}"
-      }
-      ["deadnix"] {
-        glob = "**/*.nix"
-        check = "\(lint) deadnix --fail {{files}}"
-        fix = "\(lint) deadnix --edit {{files}}"
-      }
-      ["shellcheck"] {
-        glob = "**/*.sh"
-        check = "\(lint) shellcheck {{files}}"
-      }
-      ["shellcheck-tasks"] {
-        // The mise tasks have no .sh extension; shellcheck reads the shebang.
-        glob = "mise-tasks/**"
-        check = "\(lint) shellcheck {{files}}"
+      // Every formatter and file linter, configured in treefmt.nix (ADR 0018).
+      // The devShell supplies the same treefmt the gate runs (ADR 0008).
+      ["treefmt"] {
+        check = "nix develop --command treefmt --fail-on-change --no-cache {{files}}"
+        fix = "nix develop --command treefmt --no-cache {{files}}"
       }
     }
   }

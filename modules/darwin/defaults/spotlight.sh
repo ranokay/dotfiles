@@ -226,17 +226,17 @@ done
 # The exclusions are already applied; a failed status write must not fail the
 # switch. Doctor warns when the file is missing.
 # shellcheck disable=SC2016 # jq variables, not shell
-if tmp=$(mktemp "$status_dir/spotlight.XXXXXX") \
-  && "$jq" -s --arg generation "$generation" --arg writtenAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
+if tmp=$(mktemp "$status_dir/spotlight.XXXXXX") &&
+  "$jq" -s --arg generation "$generation" --arg writtenAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
     {
       version: 1,
       generation: $generation,
       writtenAt: $writtenAt,
       paths: (map({ key: .path, value: { state: .state, detail: .detail } }) | from_entries)
     }
-  ' "$records" >"$tmp" \
-  && chmod 0644 "$tmp" \
-  && mv "$tmp" "$status"; then
+  ' "$records" >"$tmp" &&
+  chmod 0644 "$tmp" &&
+  mv "$tmp" "$status"; then
   printf 'spotlight: recorded %s\n' "$status" >&2
 else
   printf 'warning: cannot write %s; doctor will report a missing or stale status\n' "$status" >&2

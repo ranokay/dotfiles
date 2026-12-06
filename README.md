@@ -72,14 +72,14 @@ owned by their installers. They are rebuilt by hand after a restore; see
 
 ## Daily workflow
 
-| Command | What it does |
-| --- | --- |
-| `mac status` | Current generation, lock age, agent versions and disk. |
-| `mac diff` | Drift and removals the next activation would apply. |
-| `mac apply` | Build and activate (sudo, Touch ID). |
-| `mac doctor` | Audit the machine against the generated expectations. |
-| `mac clean` | Clean caches, generations, pre-Nix state or backups. |
-| `mac rollback` | Activate the previous generation (sudo). |
+| Command        | What it does                                           |
+| -------------- | ------------------------------------------------------ |
+| `mac status`   | Current generation, lock age, agent versions and disk. |
+| `mac diff`     | Drift and removals the next activation would apply.    |
+| `mac apply`    | Build and activate (sudo, Touch ID).                   |
+| `mac doctor`   | Audit the machine against the generated expectations.  |
+| `mac clean`    | Clean caches, generations, pre-Nix state or backups.   |
+| `mac rollback` | Activate the previous generation (sudo).               |
 
 When there is a removal set, `mac apply` and `mac rollback` print it for the
 closure they are about to activate. Unless `--allow-cleanup` is passed, they
@@ -96,8 +96,8 @@ Two scheduled workflows open the only PRs that move `flake.lock`
 ([ADR 0005](docs/adr/0005-updates.md)):
 
 - [`update-llm-agents.yml`](.github/workflows/update-llm-agents.yml) runs
-  daily and moves the `llm-agents` input, the pinned mise release and the
-  pinned Periphery Pro release
+  daily and moves the `llm-agents` input and the pinned mise, hk and
+  Periphery Pro releases
   ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
 - [`update-flake-inputs.yml`](.github/workflows/update-flake-inputs.yml) runs
   weekly (Monday) and moves every other root input, including nixpkgs,
@@ -105,10 +105,10 @@ Two scheduled workflows open the only PRs that move `flake.lock`
   `flake.lock`.
 
 Each workflow opens one PR; the PR runs `check` and is merged by hand.
-`mise run check` is the local gate: formatting, lints, the fixture checks and
-the full darwin closure. CI runs the build budget before the same
-`nix flake check`, so an update that would compile outside the allowlist fails
-first ([ADR 0011](docs/adr/0011-build-time.md)). `mac update` is the manual
+`mise run check`, the pre-push hook and CI run one gate, `scripts/check.sh`:
+the build budget, so an update that would compile outside the allowlist fails
+first ([ADR 0011](docs/adr/0011-build-time.md)), then `nix flake check` with
+formatting, lints, the fixture checks and the full darwin closure. `mac update` is the manual
 path: it moves `flake.lock` in the working tree and applies it, but never
 commits.
 

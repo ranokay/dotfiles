@@ -34,11 +34,27 @@ is the repository root, and is `0` otherwise.
 ## diff
 
 ```json
-{ "drift": false, "cleanup": "zap", "casks_to_remove": [], "formulae_to_uninstall": [], "taps_to_untap": [], "app_store_apps_to_uninstall": [] }
+{
+  "drift": false,
+  "cleanup": "zap",
+  "casks_to_remove": [],
+  "formulae_to_uninstall": [],
+  "taps_to_untap": [],
+  "app_store_apps_to_uninstall": []
+}
 ```
 
 ```json
-{ "drift": true, "next": "store path", "current": "store path", "cleanup": "zap", "casks_to_remove": ["font-geist"], "formulae_to_uninstall": ["example-formula"], "taps_to_untap": ["user/tap"], "app_store_apps_to_uninstall": [{ "id": 1234567890, "name": "Example App" }] }
+{
+  "drift": true,
+  "next": "store path",
+  "current": "store path",
+  "cleanup": "zap",
+  "casks_to_remove": ["font-geist"],
+  "formulae_to_uninstall": ["example-formula"],
+  "taps_to_untap": ["user/tap"],
+  "app_store_apps_to_uninstall": [{ "id": 1234567890, "name": "Example App" }]
+}
 ```
 
 `drift` is true when the built system differs from `/run/current-system`; the
@@ -58,9 +74,7 @@ for is `null`, never `[]`, and makes the task exit 2.
 ## doctor
 
 ```json
-[
-  { "id": "string", "status": "ok", "detail": "string" }
-]
+[{ "id": "string", "status": "ok", "detail": "string" }]
 ```
 
 `status` is one of `ok`, `warn`, `fail` or `unknown`. `unknown` means the

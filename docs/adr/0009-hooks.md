@@ -15,8 +15,9 @@ hk runs hooks for every repository ranokay owns. The entries use Git 2.54+
 config-based hooks (`hook.hk-*`) declared in Home Manager, because the global
 git config is a read-only Home Manager symlink and `hk install --global`
 cannot write it. Repositories migrate to `hk.pkl` when touched; upstream forks
-keep upstream's hooks. This repository's `hk.pkl` will run nixfmt, statix, deadnix
-and shellcheck on staged files, and `mise run check` before push.
+keep upstream's hooks. This repository's `hk.pkl` runs treefmt
+([ADR 0018](0018-formatting.md)) on staged files, and `mise run check` before
+push.
 
 ## Alternatives considered
 
@@ -33,6 +34,13 @@ nixpkgs, the global `hook.hk-*` entries are declared in
 `modules/home/git.nix`, `hk.pkl` runs nixfmt, statix, deadnix and shellcheck
 before commit and `mise run check` before push, `programs.git.hooks` and
 `hooks/pre-push` are gone, and a repository without `hk.pkl` runs nothing.
+
+Changed by [#54](https://github.com/ranokay/dotfiles/issues/54): `hk` comes
+from `packages/hk.nix`, a pinned release
+([ADR 0016](0016-pinned-release-binaries.md)), because 2.15 serves its schema
+from the binary (`amends "hk:/Config.pkl"`) and nixpkgs still ships 2.14. The
+schema version no longer has to move with the binary. The five pre-commit
+steps became one `treefmt` step in one `nix develop` call.
 
 The entries run hk through `mise x`, as `hk install --global --mise` writes
 them, so a repository's pinned linters resolve in shells that never activated

@@ -44,6 +44,11 @@
 
     # No nixpkgs follows: llm-agents is cached against its own nixpkgs pin.
     llm-agents.url = "github:numtide/llm-agents.nix";
+
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -51,6 +56,7 @@
       self,
       nixpkgs,
       nix-darwin,
+      treefmt-nix,
       ...
     }:
     let
@@ -72,19 +78,17 @@
       # the retention policy comes from the generated file, not a test copy.
       expected = pkgs.writeText "mac-expected.json" hm.home.file.".config/mac/expected.json".text;
 
+      # Formatters and file linters, configured once in treefmt.nix: `nix fmt`,
+      # the `formatting` check and the pre-commit hook all run this (ADR 0018).
+      treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
+
       # One definition for the linters: the gate runs these derivations, and
-      # the flake devShell supplies the same binaries to hk's steps (which use
-      # a subset). A tool lives here, never as a global install (ADR 0008).
-      lintTools = with pkgs; {
-        inherit
-          actionlint
-          deadnix
-          nixfmt
-          pinact
-          shellcheck
-          statix
-          zizmor
-          ;
+      # the flake devShell supplies the same binaries to hk's steps. A tool
+      # lives here, never as a global install (ADR 0008).
+      lintTools = {
+        inherit (pkgs) actionlint pinact zizmor;
+        treefmt = treefmt.config.build.wrapper;
+        inherit (self.packages.${system}) hk;
       };
     in
     {
@@ -99,6 +103,7 @@
       # Pinned rebuild tool: `nix run .#darwin-rebuild -- switch --flake .#mac`
       packages.${system} = {
         inherit (nix-darwin.packages.${system}) darwin-rebuild;
+        hk = pkgs.callPackage ./packages/hk.nix { };
         mise = pkgs.callPackage ./packages/mise.nix { };
         periphery-cli = pkgs.callPackage ./packages/periphery-cli.nix { };
         # The same declarations Home Manager writes as expected.json, so
@@ -107,9 +112,7 @@
         default = self.packages.${system}.darwin-rebuild;
       };
 
-      # nixfmt-tree wraps lintTools.nixfmt, so `nix fmt` and the gate format
-      # with the same binary.
-      formatter.${system} = pkgs.nixfmt-tree;
+      formatter.${system} = lintTools.treefmt;
 
       devShells.${system}.default = pkgs.mkShell {
         packages = builtins.attrValues lintTools;
@@ -118,33 +121,9 @@
       checks.${system} = {
         closure = mac.system;
 
-        formatting =
-          pkgs.runCommandLocal "check-formatting" { nativeBuildInputs = [ lintTools.nixfmt ]; }
-            ''
-              cd ${self}
-              find . -name '*.nix' -print0 | xargs -0 nixfmt --check
-              touch $out
-            '';
-
-        statix = pkgs.runCommandLocal "check-statix" { nativeBuildInputs = [ lintTools.statix ]; } ''
-          cd ${self}
-          statix check .
-          touch $out
-        '';
-
-        deadnix = pkgs.runCommandLocal "check-deadnix" { nativeBuildInputs = [ lintTools.deadnix ]; } ''
-          deadnix --fail ${self}
-          touch $out
-        '';
-
-        shellcheck =
-          pkgs.runCommandLocal "check-shellcheck" { nativeBuildInputs = [ lintTools.shellcheck ]; }
-            ''
-              shellcheck ${self}/scripts/*.sh ${self}/tests/*.sh
-              find ${self}/modules -name '*.sh' -print0 | xargs -0 shellcheck
-              find ${self}/mise-tasks -type f -print0 | xargs -0 shellcheck
-              touch $out
-            '';
+        # Every formatter and file linter in treefmt.nix; fails when one would
+        # change a file or reports a finding.
+        formatting = treefmt.config.build.check self;
 
         generations =
           pkgs.runCommandLocal "check-generations"
@@ -374,7 +353,7 @@
             '';
 
         # hk.pkl is not Nix; validate it with the same hk the machine runs.
-        hk = pkgs.runCommandLocal "check-hk" { nativeBuildInputs = [ pkgs.hk ]; } ''
+        hk = pkgs.runCommandLocal "check-hk" { nativeBuildInputs = [ lintTools.hk ]; } ''
           cd ${self}
           export HOME=$TMPDIR
           hk validate --deny-warnings

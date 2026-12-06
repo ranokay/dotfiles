@@ -1,6 +1,6 @@
 name: Update llm-agents and pinned releases
 
-# The daily half of ADR 0005: the llm-agents input and the pinned mise and
+# The daily half of ADR 0005: the llm-agents input and the pinned mise, hk and
 # Periphery Pro releases (ADR 0016) move here and nowhere else. The PR must be
 # authored by the fine-grained PAT, not GITHUB_TOKEN, or check.yml never runs
 # on it.
@@ -30,21 +30,19 @@ jobs:
         env:
           UPDATE_TOKEN: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
         run: ./scripts/check-update-token.sh
-      - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
+      - uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
         with:
           extra-conf: |
             extra-substituters = https://cache.numtide.com
             extra-trusted-public-keys = niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
       - name: Update llm-agents
         run: nix flake update llm-agents
-      - name: Bump the mise pin
-        run: ./scripts/bump-mise.sh
       # The token only lifts the anonymous API rate limit; contents: read
       # already covers the public release metadata the script reads.
-      - name: Bump the Periphery pin
+      - name: Bump the pinned releases
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: ./scripts/bump-periphery.sh
+        run: ./scripts/bump-release.sh all
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ secrets.GH_TOKEN_FOR_UPDATES }}
@@ -52,11 +50,12 @@ jobs:
           delete-branch: true
           add-paths: |
             flake.lock
+            packages/hk.nix
             packages/mise.nix
             packages/periphery-cli.nix
-          commit-message: Update llm-agents, the mise pin and the Periphery Pro pin
-          title: Update llm-agents, the mise pin and the Periphery Pro pin
+          commit-message: Update llm-agents and the pinned mise, hk and Periphery Pro releases
+          title: Update llm-agents and the pinned mise, hk and Periphery Pro releases
           body: |
-            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise and Periphery Pro releases.
+            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise, hk and Periphery Pro releases.
 
             `check` runs on this PR because `GH_TOKEN_FOR_UPDATES` authored it. Merge by hand after it is green.

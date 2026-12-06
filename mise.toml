@@ -3,9 +3,8 @@
 # project's own mise.toml; there are no global tools and no global runtimes.
 
 [tasks.check]
-description = "The gate: flake checks (formatting, lint, shellcheck, closure)"
-run = "nix flake check"
-
+description = "The gate: build budget, then every flake check; CI runs the same script"
+run = "scripts/check.sh"
 
 [tasks.fmt]
 description = "Format the tree"

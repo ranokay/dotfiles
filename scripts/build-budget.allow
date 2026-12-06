@@ -64,6 +64,8 @@
 ^opencode2-compat$                                   # symlinks the llm-agents opencode binary
 ^1password-cli-[0-9]+\.[0-9]+\.[0-9]+$               # unpacks the CLI from the pkg
 ^op_apple_universal_v[0-9]+(\.[0-9]+)+\.pkg$         # 1Password fixed-output download
+^hk-[0-9]+\.[0-9]+\.[0-9]+$                          # installs the pinned hk binary
+^hk-aarch64-apple-darwin\.tar\.gz$                   # hk fixed-output download
 ^mise-[0-9]{4}\.[0-9]+\.[0-9]+$                      # installs the pinned mise binary
 ^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download
 ^periphery-cli-[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?$ # installs the pinned Periphery Pro binary
