@@ -14,7 +14,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    determinate.url = "github:DeterminateSystems/determinate/main";
+    # FlakeHub's 3.x releases, not the main branch: the daily update moves
+    # Determinate only to a published release.
+    determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/3";
 
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
 

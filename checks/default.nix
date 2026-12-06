@@ -236,12 +236,11 @@ in
 
   # The workflows are code too: actionlint for syntax and expressions, pinact
   # for full-SHA pins, zizmor for the rest. All three run offline so the
-  # sandbox needs no network. Factory release tags are exempt from hash
-  # pinning (Factory ADR 0010) in .pinact.yaml and zizmor.yml.
+  # sandbox needs no network. Every action, Factory's included, is pinned by
+  # commit hash.
   workflows = check "workflows" {
     files = [
       ../.github
-      ../.pinact.yaml
       ../zizmor.yml
     ];
     tools = with lintTools; [

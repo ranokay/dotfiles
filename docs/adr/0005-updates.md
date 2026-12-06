@@ -46,8 +46,9 @@ merge before the closure build passes. The two updater PRs are merged by hand;
 their workflows do not enable auto-merge.
 
 Renovate is scoped to GitHub Actions only (`enabledManagers:
-["github-actions"]`, `nix` disabled) and pins actions by digest;
-`ranokay/factory` release tags stay tags (Factory ADR 0010). It still extends
+["github-actions"]`, `nix` disabled) and pins every action by digest with its
+release tag in a comment, `ranokay/factory`'s included: a moved tag must not
+change what runs here. It still extends
 the Factory preset, so Renovate's own Actions PRs keep the preset's weekly
 schedule, minor/patch grouping and platform auto-merge, now gated by the
 required `check`. That is not a conflict with Actions-only: the only manager
@@ -81,3 +82,7 @@ the PR merges, because repository settings need `repo-settings.py --apply` or
 still runs `nix flake update` and activation only; it never commits or pushes.
 [#5](https://github.com/ranokay/dotfiles/issues/5) removed the nightly launchd
 `agents-update` job, so nothing on the Mac updates or activates unattended.
+[#61](https://github.com/ranokay/dotfiles/issues/61) pinned the Factory
+actions by digest and moved the `determinate` input to FlakeHub's 3.x
+releases, so the daily update follows Determinate's releases, not its `main`
+branch.
