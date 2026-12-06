@@ -263,6 +263,20 @@
               touch $out
             '';
 
+        spotlight-privacy =
+          pkgs.runCommandLocal "check-spotlight-privacy"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/spotlight-privacy.sh
+              touch $out
+            '';
+
         doctor-homebrew =
           pkgs.runCommandLocal "check-doctor-homebrew"
             {

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Activation classifies a volume from its mount options. A nobrowse volume
-# with no Spotlight store is off without an mdutil call; a nobrowse volume
-# with a store, and a browsable volume, take the mdutil path. The mount table
-# and mdutil are fixtures, so the cases need neither root nor a real volume.
+# with no Spotlight store is recorded applied without an mdutil call; a
+# nobrowse volume with a store, and a browsable volume, take the mdutil path.
+# The mount table and mdutil are fixtures, so the cases need neither root nor a
+# real volume; the mount points are directories, as real ones are.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -54,7 +55,7 @@ field() { # path status field
 
 expect_mdutil() { # name path status
   local name=$1 path=$2 status=$3
-  [ "$(field "$path" "$status" state)" = off ] || fail "$name" "state [$(field "$path" "$status" state)], want [off]"
+  [ "$(field "$path" "$status" state)" = applied ] || fail "$name" "state [$(field "$path" "$status" state)], want [applied]"
   [ "$(field "$path" "$status" detail)" = "mdutil -s: indexing disabled" ] ||
     fail "$name" "detail [$(field "$path" "$status" detail)]"
   grep -qxF -- "-i off $path" "$MDUTIL_LOG" ||
@@ -63,12 +64,12 @@ expect_mdutil() { # name path status
     fail "$name" "mdutil -s did not run: [$(<"$MDUTIL_LOG")]"
 }
 
-# A nobrowse volume with no store is off, and mdutil is never called. The
+# A nobrowse volume with no store is applied, and mdutil is never called. The
 # store override keeps the real /nix store out of the check.
 export SPOTLIGHT_STORE_DIR="$scratch/absent"
 status=$scratch/nobrowse-no-store.json
 run /nix "$status"
-[ "$(field /nix "$status" state)" = off ] || fail "nobrowse without store" "state [$(field /nix "$status" state)], want [off]"
+[ "$(field /nix "$status" state)" = applied ] || fail "nobrowse without store" "state [$(field /nix "$status" state)], want [applied]"
 [ "$(field /nix "$status" detail)" = "nobrowse mount, no Spotlight store" ] ||
   fail "nobrowse without store" "detail [$(field /nix "$status" detail)]"
 [ ! -s "$MDUTIL_LOG" ] || fail "nobrowse without store" "mdutil ran: [$(<"$MDUTIL_LOG")]"
@@ -84,6 +85,7 @@ expect_mdutil "nobrowse with store" "$scratch/nobrowse-with-store" "$status"
 printf 'ok nobrowse with store\n'
 
 # A browsable volume keeps the mdutil path.
+mkdir -p "$scratch/browsable"
 status=$scratch/browsable.json
 run "$scratch/browsable" "$status"
 expect_mdutil "browsable volume" "$scratch/browsable" "$status"

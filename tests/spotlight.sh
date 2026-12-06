@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The Spotlight doctor row reads the status activation wrote. These fixtures
-# drive both the helper and the doctor task itself: missing, stale, on, off,
-# failed, malformed, a path the status does not mention, the expected.json
-# status path, an empty path list, and an empty status path.
+# drive both the helper and the doctor task itself: missing, stale, applied,
+# failed, not-present, a version 1 file, malformed, a path the status does not
+# mention, the expected.json status path, an empty path list, and an empty
+# status path.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -45,7 +46,7 @@ fail() {
 status_fixture() { # file generation nix-state developer-state
   local file=$1 generation=$2 nix=$3 developer=$4
   jq -n --arg generation "$generation" --arg nix "$nix" --arg developer "$developer" '
-    {version: 1, generation: $generation, writtenAt: "2026-12-04T00:00:00Z",
+    {version: 2, generation: $generation, writtenAt: "2026-12-04T00:00:00Z",
      paths: {
        "/nix": {state: $nix, detail: "fixture"},
        "/Users/fixture/Developer": {state: $developer, detail: "fixture"}
@@ -95,21 +96,26 @@ doctor_row() { # name want pattern
 rm -f "$MAC_SPOTLIGHT_STATUS"
 expect "missing status" warn "no Spotlight status"
 
-status_fixture "$MAC_SPOTLIGHT_STATUS" gen-old off off
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-old applied applied
 expect "stale generation" warn "not the running"
 
-status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current on off
-expect "indexing on" warn "/nix=on"
-
-status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current failed off
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current failed applied
 expect "activation failed" warn "/nix=failed"
 
-status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current off off
-expect "indexing off" ok "indexing off"
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied not-present
+expect "path not present" warn "/Users/fixture/Developer=not-present (create it, or remove it from vars.spotlightPaths)"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
+jq '.version = 1' "$MAC_SPOTLIGHT_STATUS" >"$scratch/v1.json"
+mv "$scratch/v1.json" "$MAC_SPOTLIGHT_STATUS"
+expect "version 1 status" warn "stale (format 1)"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
+expect "applied" ok "verified at last activation (generation gen-current)"
 
 # The status path is normally read from expected.json, not the fixture
 # override; this case proves doctor reads the declared path.
-status_fixture "$declared_status_path" gen-current off off
+status_fixture "$declared_status_path" gen-current applied applied
 unset MAC_SPOTLIGHT_STATUS
 expect "expected status path" ok "indexing off"
 export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
@@ -117,7 +123,7 @@ export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
 printf 'not json\n' >"$MAC_SPOTLIGHT_STATUS"
 expect "malformed status" warn "unreadable"
 
-status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current off off
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
 jq 'del(.paths["/nix"])' "$MAC_SPOTLIGHT_STATUS" >"$scratch/trimmed.json"
 mv "$scratch/trimmed.json" "$MAC_SPOTLIGHT_STATUS"
 expect "path missing from status" warn "/nix=missing"
