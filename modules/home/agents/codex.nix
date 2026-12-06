@@ -8,7 +8,7 @@ in
     package = inputs.llm-agents.packages.${system}.codex;
 
     # Merges declared keys into ~/.codex/config.toml; keys Codex or the user
-    # add stay put. No settings are declared until the inventory lands.
+    # add stay put. None are declared, so the file stays Codex's own.
     mutableSettings = true;
     enableMcpIntegration = true;
 

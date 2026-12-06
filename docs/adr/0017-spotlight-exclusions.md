@@ -27,7 +27,7 @@ Putting `.metadata_never_index` in a folder stopped working in recent macOS,
 and renaming the folder with a `.noindex` suffix would change its path.
 
 The reason to exclude the two paths is the comment on the `spotlight` key in
-`modules/home/mac.nix`: the store is immutable and huge, and the source tree
+`modules/home/mac/default.nix`: the store is immutable and huge, and the source tree
 is churn, so indexing either buys Spotlight nothing. The cost is that Finder
 search, Spotlight and Raycast's file search (Raycast runs on the Spotlight
 index) never return anything under `~/Developer`.
@@ -91,7 +91,7 @@ is 3.2.
 
 [ADR 0012](0012-preferences.md)'s three-file rule owns preference keys. These
 exclusions are system state: the paths and status path are machine policy in
-`vars`, and `modules/darwin/defaults/spotlight.nix` plus its `spotlight.sh`
+`vars`, and `modules/darwin/spotlight/default.nix` plus its `spotlight.sh`
 are the one enforcement owner.
 
 ## Alternatives considered

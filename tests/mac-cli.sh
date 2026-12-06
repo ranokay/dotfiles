@@ -9,7 +9,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-mac=$here/../modules/home/mac-cli.sh
+mac=$here/../modules/home/mac/mac-cli.sh
 lib=$here/../mise-tasks/mac/_lib
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -171,9 +171,9 @@ printf 'ok %s\n' "$name"
 # The completion asks the program, so a stub _describe sees exactly what
 # --commands and --flags print.
 name="zsh completion offers commands, then a command's flags"
-zsh -n "$here/../modules/home/mac-completion.zsh" || fail "$name" "zsh -n failed"
+zsh -n "$here/../modules/home/mac/mac-completion.zsh" || fail "$name" "zsh -n failed"
 mkdir -p "$scratch/fpath"
-cp "$here/../modules/home/mac-completion.zsh" "$scratch/fpath/_mac"
+cp "$here/../modules/home/mac/mac-completion.zsh" "$scratch/fpath/_mac"
 cat >"$scratch/bin/mac" <<EOF
 #!/usr/bin/env bash
 exec bash "$mac" "\$@"
