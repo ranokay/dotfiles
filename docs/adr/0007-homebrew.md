@@ -29,7 +29,8 @@ update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 landed and the zap audit found nothing installed that cleanup would remove.
 When the target closure cleans up, `mac diff` lists the removal set as
 `casks to zap` or `casks to remove` according to the mode, plus
-`App Store apps to uninstall`; `mac doctor` reports declared-but-missing
+`formulae to uninstall`, `taps to untap` and `App Store apps to uninstall`;
+`mac doctor` reports declared-but-missing
 casks, formula leaves, declared-but-missing App Store apps and a Taps link
 left on another generation's store path, so the two never repeat each other.
 Fonts come from
@@ -42,17 +43,22 @@ system closure they are about to activate
 ([#34](https://github.com/ranokay/dotfiles/issues/34)). That closure's
 `activate` script names its Brewfile and cleanup flags, and
 `brew bundle cleanup --file=<Brewfile>` without `--force` is the dry run. It
-lists casks and App Store apps with the pinned Homebrew and the closure's
-`mas` on `PATH`; cask rows are taken from it, while App Store removals are
-computed from `mas list` so a missing dry-run section is never empty.
+lists casks, formulae, taps and App Store apps with the pinned Homebrew and
+the closure's `mas` on `PATH`; cask, formula and tap rows are taken from it,
+while App Store removals are computed from `mas list` so a missing dry-run
+section is never empty. The dry run's own App Store section is ignored
+because `mas list` is the authority; any other non-empty section the helper
+does not recognise makes the set unknown rather than dropping removals it
+cannot name.
 `apply` checks the closure it just built before `switch`; `rollback` names the
 generation below the current one in `$SYSTEM_PROFILE` before
 `darwin-rebuild --rollback`, so it never reads the working tree's
 `expected.json`. A non-empty set is printed entry by entry and confirmed on a
 TTY; outside a terminal, `apply` and `rollback` exit 1 unless
 `--allow-cleanup` is passed. A set the closure cannot answer for (for example no `brew` or `mas`,
-a failing `mas list` or dry run, or an activate script the helper does not
-recognise) refuses with exit 2 unless allowed, and is never read as empty.
+a failing `mas list` or dry run, a non-empty cleanup section the helper does
+not recognise, or an activate script the helper does not recognise) refuses
+with exit 2 unless allowed, and is never read as empty.
 
 [#1](https://github.com/ranokay/dotfiles/issues/1) landed the rest of the
 inventory. Twenty-three apps join `homebrew.casks`, and the stable `t3-code`

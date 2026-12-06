@@ -85,8 +85,9 @@ When there is a removal set, `mac apply` and `mac rollback` print it for the
 closure they are about to activate. Unless `--allow-cleanup` is passed, they
 wait for confirmation and exit 1 outside a terminal. Because cleanup is
 `zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
-and any App Store app missing from `homebrew.masApps` is uninstalled while
-that list is non-empty
+any formula missing from the Brewfile is uninstalled, any tap missing from the
+pinned set is untapped, and any App Store app missing from `homebrew.masApps`
+is uninstalled while that list is non-empty
 ([ADR 0007](docs/adr/0007-homebrew.md)).
 
 ## Updates

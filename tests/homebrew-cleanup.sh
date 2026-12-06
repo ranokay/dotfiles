@@ -34,6 +34,30 @@ case $(sed -n 's/^# case: //p' "$file" | head -n 1) in
     printf 'Run `brew bundle cleanup --force` to make these changes.\n'
     exit 1
     ;;
+  formulae)
+    printf 'Would uninstall formulae:\nfoo\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  taps)
+    printf 'Would untap:\nsome/tap\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  mixed)
+    cask=$(sed -n 's/^cask "\(.*\)"$/\1/p' "$file" | head -n 1)
+    printf 'Would uninstall casks:\n%s\n' "$cask"
+    printf 'Would uninstall formulae:\nfoo\n'
+    printf 'Would untap:\nsome/tap\n'
+    printf 'Would uninstall Mac App Store apps:\nIgnored Store App (9999999999)\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  unexpected)
+    printf 'Would uninstall npm Packages:\nnpm-tool\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
   *)
     printf 'Error: fake brew cannot read %s\n' "$file" >&2
     exit 1
@@ -96,8 +120,11 @@ out=$(sets "$work/empty")
 out=$(guard "$work/empty" false </dev/null) ||
   fail "the guard rejected an empty removal set"
 case $out in
-  *"no casks or App Store apps to remove"*) ;;
+  *"no casks, formulae, taps or App Store apps to remove"*) ;;
   *) fail "the guard did not report an empty set: $out" ;;
+esac
+case $out in
+  *"Proceed with Homebrew cleanup?"*) fail "the guard asked about an empty set: $out" ;;
 esac
 
 # A closure with cleanup flags but no removal flags skips the check too.
@@ -105,11 +132,11 @@ make_closure plain removals "" "--no-upgrade"
 out=$(sets "$work/plain")
 [ "$out" = $'mode\tnone' ] || fail "cleanup none returned '$out'"
 
-# Non-empty sets: casks come from brew, App Store rows from mas list and the
-# Brewfile, never from the dry run's (possibly missing) section.
+# Non-empty sets: casks, formulae and taps come from brew, App Store rows
+# from mas list and the Brewfile, never from the dry run's sections.
 make_closure removals removals "$work/mas-ok"
 out=$(sets "$work/removals")
-want=$'mode\tzap\ncask\talpha\nmas\t3333333333\tThree Beta'
+want=$'mode\tzap\ncask\talpha\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
 [ "$out" = "$want" ] || fail "removal records are '$out', want '$want'"
 
 status=0
@@ -144,6 +171,71 @@ esac
 case $out in
   *"casks to zap:"*) fail "cleanup without zap said zap: $out" ;;
 esac
+
+# Formulae: the dry-run section the parser used to skip. Listed, and the
+# guard asks before running, as it does for casks.
+make_closure formulae formulae ""
+out=$(sets "$work/formulae")
+want=$'mode\tzap\nformula\tfoo'
+[ "$out" = "$want" ] || fail "formula records are '$out', want '$want'"
+status=0
+out=$(guard "$work/formulae" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "a formula-only set without a TTY exited $status, want 1"
+case $out in
+  *"formulae to uninstall:"*foo*) ;;
+  *) fail "the guard did not name the formula: $out" ;;
+esac
+
+# Taps: listed under their own heading and confirmed like the rest.
+make_closure taps taps ""
+out=$(sets "$work/taps")
+want=$'mode\tzap\ntap\tsome/tap'
+[ "$out" = "$want" ] || fail "tap records are '$out', want '$want'"
+status=0
+out=$(guard "$work/taps" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "a tap-only set without a TTY exited $status, want 1"
+case $out in
+  *"taps to untap:"*some/tap*) ;;
+  *) fail "the guard did not name the tap: $out" ;;
+esac
+
+# All four sets together, each under its own heading. The dry run's App Store
+# section is ignored: mas list stays the authority for those apps.
+make_closure mixed mixed "$work/mas-ok"
+out=$(sets "$work/mixed")
+want=$'mode\tzap\ncask\talpha\nformula\tfoo\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
+[ "$out" = "$want" ] || fail "mixed records are '$out', want '$want'"
+status=0
+out=$(guard "$work/mixed" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "a mixed set without a TTY exited $status, want 1"
+for heading in "casks to zap:" "formulae to uninstall:" "taps to untap:" "App Store apps to uninstall:"; do
+  case $out in
+    *"$heading"*) ;;
+    *) fail "the guard did not print '$heading': $out" ;;
+  esac
+done
+case $out in
+  *"Ignored Store App"*) fail "the guard listed the dry run's App Store section: $out" ;;
+esac
+
+# A non-empty section the helper does not know fails closed and names the
+# heading; --allow-cleanup is the only way past it.
+make_closure unexpected unexpected ""
+out=$(sets "$work/unexpected")
+case $out in
+  *$'mode\tunknown'*"Would uninstall npm Packages:"*) ;;
+  *) fail "an unknown section returned '$out'" ;;
+esac
+status=0
+out=$(guard "$work/unexpected" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "an unknown section exited $status, want 2"
+case $out in
+  *"Would uninstall npm Packages:"*) ;;
+  *) fail "the guard did not name the unknown heading: $out" ;;
+esac
+status=0
+out=$(guard "$work/unexpected" true </dev/null 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "an unknown section with --allow-cleanup exited $status, want 0: $out"
 
 # A dry run that fails without a removal section is unknown (2), never empty.
 make_closure broken error ""
@@ -195,7 +287,7 @@ case $out in
   *) fail "the guard did not name the mas failure: $out" ;;
 esac
 case $out in
-  *"no casks or App Store apps to remove"*) fail "a failed mas read was treated as empty: $out" ;;
+  *"no casks, formulae, taps or App Store apps to remove"*) fail "a failed mas read was treated as empty: $out" ;;
 esac
 
 # Declared-cask reading still backs doctor.
