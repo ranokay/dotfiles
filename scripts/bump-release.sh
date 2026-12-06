@@ -5,7 +5,9 @@
 # rebuilt before the new version is reported; any failure restores the old pin.
 #
 # Usage: scripts/bump-release.sh <mise|hk|periphery|all>
-# Exit 0 when every pin is current or moved, 2 on any error.
+# Exit 0 when every pin is current or moved, 2 on any error. It reads the
+# newest 100 releases by creation date; a full release older than those is
+# not a candidate.
 set -Eeuo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -67,7 +69,7 @@ bump() {
   cp "$path" "$backup"
 
   local old
-  old=$(sed -n -E 's/^[[:space:]]*version = "(.*)";$/\1/p' "$path")
+  old=$(sed -n -E 's/^[[:space:]]*version = "(.*)";$/\1/p' "$path" | head -n 1)
   [[ -n "$old" ]] || die "$name: cannot read the pinned version from $file"
 
   local list
@@ -101,8 +103,8 @@ bump() {
   fi
 
   local want=${asset//@V@/$version} url digest
-  url=$(jq -r --arg a "$want" '.assets[] | select(.name == $a) | .browser_download_url' <<<"$pick")
-  digest=$(jq -r --arg a "$want" '.assets[] | select(.name == $a) | .digest // empty' <<<"$pick")
+  url=$(jq -r --arg a "$want" 'first(.assets[] | select(.name == $a)) | .browser_download_url' <<<"$pick")
+  digest=$(jq -r --arg a "$want" 'first(.assets[] | select(.name == $a)) | .digest // empty' <<<"$pick")
   [[ -n "$url" ]] || die "$name: release $tag has no asset $want"
   case "$digest" in
     sha256:*) digest=${digest#sha256:} ;;
@@ -110,16 +112,19 @@ bump() {
     *) die "$name: unsupported digest for $want: $digest" ;;
   esac
 
-  curl -fsSL -o "$tmp/asset" "$url"
+  curl -fsSL -o "$tmp/asset" "$url" || die "$name: cannot download $want"
   local actual hash
-  actual=$(nix hash file --type sha256 --base16 "$tmp/asset")
+  actual=$(nix hash file --type sha256 --base16 "$tmp/asset") || die "$name: cannot hash $want"
   [[ "$actual" == "$digest" ]] ||
     die "$name: checksum mismatch for $want (published: $digest, downloaded: $actual)"
-  hash=$(nix hash file --type sha256 --sri "$tmp/asset")
+  hash=$(nix hash convert --hash-algo sha256 --to sri "$digest") || die "$name: cannot convert the digest"
 
+  # Rewrite through a temp file: `sed -i` differs between BSD and GNU sed.
   pending=$path
-  sed -i '' -E "s|^([[:space:]]*version = )\"[^\"]*\";$|\1\"$version\";|" "$path"
-  sed -i '' -E "s|^([[:space:]]*hash = )\"sha256-[^\"]*\";$|\1\"$hash\";|" "$path"
+  sed -E -e "s|^([[:space:]]*version = )\"[^\"]*\";$|\1\"$version\";|" \
+    -e "s|^([[:space:]]*hash = )\"sha256-[^\"]*\";$|\1\"$hash\";|" "$backup" >"$tmp/pin.new" ||
+    die "$name: cannot rewrite $file"
+  cp "$tmp/pin.new" "$path"
 
   local out
   out=$(nix build --no-link --print-out-paths "$root#$attr") || die "$name: $attr does not build at $version"
