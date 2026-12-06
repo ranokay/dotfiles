@@ -1,75 +1,76 @@
 #!/usr/bin/env bash
-# Retention selection tests. Fake profiles with only a number and an age,
-# so the newest-10, max-age and active-generation rules are checked without
-# touching real generation links.
+# mac clean hands ADR 0015's retention to nh: the newest 10 generations and
+# everything younger than 30 days stay, read from the generated expectations.
+# A stub nh records every call, so the arguments are checked without touching
+# a real profile. A dry run never needs root; the real run cleans every
+# profile. An nh failure is an error (2).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 task="$here/../mise-tasks/mac/clean"
-fixture=$(mktemp)
-trap 'rm -f "$fixture"' EXIT
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
 
 : "${MAC_EXPECTED:?set MAC_EXPECTED to the generated expected.json}"
 
-run() { # name rows active-system active-hm expected-deletions
-  local name=$1 data=$2 active_sys=$3 active_hm=$4 want=$5
-  local out got
-  printf '%s\n' "$data" >"$fixture"
-  out=$(MAC_GENERATIONS_FILE="$fixture" \
-    MAC_ACTIVE_SYSTEM="$active_sys" MAC_ACTIVE_HM="$active_hm" \
-    usage_generations=true usage_dry_run=true \
-    bash "$task" 2>&1) || {
-    printf 'FAIL %s: task failed\n%s\n' "$name" "$out" >&2
-    return 1
-  }
-  got=$(printf '%s\n' "$out" | awk '/^would delete/ { print $3 ":" $5 }' | sort | paste -sd ' ' -)
-  if [ "$got" != "$want" ]; then
-    printf 'FAIL %s: deleted [%s], want [%s]\n%s\n' "$name" "$got" "$want" "$out" >&2
-    return 1
-  fi
-  printf 'ok %s\n' "$name"
+fail() {
+  printf 'FAIL %s: %s\n' "$1" "$2" >&2
+  exit 1
 }
 
-gen_rows() { # profile start end age
-  local profile=$1 first=$2 last=$3 age=$4 n
-  for n in $(seq "$first" "$last"); do
-    printf '%s\t%s\t%s\n' "$profile" "$n" "$age"
-  done
+keep=$(jq -r '.budgets.keepGenerations' "$MAC_EXPECTED")
+age=$(jq -r '.budgets.generationAgeDays' "$MAC_EXPECTED")
+[ "$keep" = 10 ] || fail "expectations" "keepGenerations $keep, want ADR 0015's 10"
+[ "$age" = 30 ] || fail "expectations" "generationAgeDays $age, want ADR 0015's 30"
+
+cat >"$scratch/nh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$scratch/nh.log"
+[ -z "\${NH_FAIL:-}" ] || exit 1
+EOF
+chmod +x "$scratch/nh"
+
+profile=$scratch/profiles/system
+
+run() { # name want-exit env...
+  local name=$1 want=$2 status=0
+  shift 2
+  : >"$scratch/nh.log"
+  env MAC_NH="$scratch/nh" MAC_SYSTEM_PROFILE="$profile" "$@" \
+    bash "$task" >"$scratch/out" 2>&1 || status=$?
+  [ "$status" -eq "$want" ] || fail "$name" "exit $status, want $want: $(cat "$scratch/out")"
 }
 
-# Twelve all-old generations: only the two outside the newest ten go.
-run "newest 10 kept" "$(gen_rows system 1 12 100)" 12 0 "system:1 system:2"
+expect_calls() { # name want-log
+  local got
+  got=$(cat "$scratch/nh.log")
+  [ "$got" = "$2" ] || fail "$1" "nh calls:
+$got
+want:
+$2"
+}
 
-# Exactly ten old generations: the newest-10 rule protects them all.
-run "ten old kept" "$(gen_rows system 1 10 100)" 10 0 ""
+name="dry run needs no root"
+run "$name" 0 usage_generations=true usage_dry_run=true
+expect_calls "$name" "clean profile $profile --dry --no-gc --keep 10 --keep-since 30d
+clean user --dry --no-gc --keep-one --keep 10 --keep-since 30d"
+grep -q '^dry run: nothing deleted' "$scratch/out" || fail "$name" "no dry-run line: $(cat "$scratch/out")"
+printf 'ok %s\n' "$name"
 
-# Twelve generations, only the two oldest beyond the window.
-two_old=$(
-  gen_rows system 1 2 40
-  gen_rows system 3 12 1
-)
-run "two oldest beyond 30 days" "$two_old" 12 0 "system:1 system:2"
+name="real run cleans every profile"
+run "$name" 0 usage_generations=true
+expect_calls "$name" "clean all --keep-one --keep 10 --keep-since 30d"
+printf 'ok %s\n' "$name"
 
-# A young generation outside the newest ten is kept by age.
-young_outside=$(
-  printf 'system\t1\t40\n'
-  printf 'system\t2\t5\n'
-  gen_rows system 3 12 40
-)
-run "young outside newest 10 kept" "$young_outside" 12 0 "system:1"
+# Plain `mac clean` cleans Homebrew's cache first, then the generations.
+name="plain clean includes generations"
+run "$name" 0 usage_dry_run=true
+expect_calls "$name" "clean profile $profile --dry --no-gc --keep 10 --keep-since 30d
+clean user --dry --no-gc --keep-one --keep 10 --keep-since 30d"
+printf 'ok %s\n' "$name"
 
-# After mac rollback the active generation can be old and outside the ten.
-run "active system generation kept" "$(gen_rows system 1 12 100)" 1 0 "system:2"
+name="nh failure is an error"
+run "$name" 2 usage_generations=true NH_FAIL=1
+printf 'ok %s\n' "$name"
 
-# The same rules apply to the Home Manager profile.
-run "active home-manager generation kept" "$(gen_rows home-manager 1 12 100)" 0 1 "home-manager:2"
-
-# Numbers can have gaps; the newest ten are ranked, not assumed contiguous.
-gapped=$(
-  printf 'system\t1\t100\n'
-  gen_rows system 2 9 100
-  printf 'system\t11\t100\n'
-  printf 'system\t20\t100\n'
-)
-run "gapped numbers keep the newest 10" "$gapped" 20 0 "system:1"
-run "gapped active old generation kept" "$gapped" 1 0 ""
+printf 'ok generations\n'

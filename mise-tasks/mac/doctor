@@ -527,16 +527,13 @@ check_spotlight() {
 }
 
 check_generations() {
-  local rows total system_count hm_count max
-  rows=$(generation_rows)
-  total=$(printf '%s\n' "$rows" | awk -F '\t' 'NF == 3 { c++ } END { print c + 0 }')
-  system_count=$(printf '%s\n' "$rows" | awk -F '\t' '$1 == "system" { c++ } END { print c + 0 }')
-  hm_count=$(printf '%s\n' "$rows" | awk -F '\t' '$1 == "home-manager" { c++ } END { print c + 0 }')
+  local count max
+  count=$(system_generation_count)
   max=$(expected '.budgets.maxGenerations')
-  if [ "$total" -gt "$max" ]; then
-    warn generations "$total generations (system $system_count, home-manager $hm_count), budget $max"
+  if [ "$count" -gt "$max" ]; then
+    warn generations "$count system generations, budget $max; run mac clean --generations"
   else
-    ok generations "$total generations (system $system_count, home-manager $hm_count), budget $max"
+    ok generations "$count system generations, budget $max"
   fi
 }
 

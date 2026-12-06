@@ -12,6 +12,12 @@ need_repo
 need_pinned_taps
 
 next=$(build_system_closure)
+current=$(readlink /run/current-system 2>/dev/null || true)
+if [ "$next" = "$current" ]; then
+  say "no package changes; activating the running closure again"
+else
+  closure_diff "$next" "$current"
+fi
 # The closure about to be activated owns the Homebrew removal set; list it,
 # then activate that same closure. Evaluating the flake again here could
 # activate a system whose removals were never shown.

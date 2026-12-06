@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# mac diff prints only the first 80 lines of the closure diff, and the reader
-# must consume all input: head closes the pipe, and under pipefail the writer's
-# SIGPIPE made a long diff exit 141 instead of drift (1). The fake `nix-long`
-# emits more than the 64 KiB pipe buffer, so a reader that exits early really
-# kills the writer. The pipeline is the one mac diff calls; the call-site check
-# keeps the task calling it. [#37]
+# mac diff prints dix's closure diff whole, old closure first; a dix failure
+# warns and never turns drift (1) into an error (2). The call-site check keeps
+# the task passing the current closure it printed. [#37, #58]
+#
+# The build goes through nom when MAC_PROGRESS asks for it (a terminal does by
+# default): nix's JSON log feeds nom, and the out path still reaches the task.
 #
 # mac diff also prints the Homebrew removals the next closure's activate
 # script declares ([#47]). The task is run end to end against a fake nix and a
@@ -26,10 +26,17 @@ fail() {
   exit 1
 }
 
-cat >"$scratch/bin/nix-long" <<EOF
+cat >"$scratch/bin/dix" <<EOF
 #!/usr/bin/env bash
-printf '%s\n' "\$*" >"$scratch/nix-args"
-seq 200000
+printf '%s\n' "\$*" >"$scratch/dix-args"
+[ -z "\${DIX_FAIL:-}" ] || exit 2
+printf 'CHANGED (1)\n[U.] clang  1.0 -> 1.1\n'
+EOF
+
+cat >"$scratch/bin/nom" <<EOF
+#!/usr/bin/env bash
+cat >"$scratch/nom-input"
+printf 'nom drew progress\n' >&2
 EOF
 
 cat >"$scratch/bin/nix" <<EOF
@@ -37,10 +44,8 @@ cat >"$scratch/bin/nix" <<EOF
 case \${1:-} in
   build)
     printf '%s\n' "\$*" >"$scratch/nix-build-args"
+    printf '@nix {"action":"msg","msg":"building"}\n' >&2
     printf '%s\n' "\$FAKE_CLOSURE"
-    ;;
-  store)
-    printf 'clang: 1.0 -> 1.1\nfoo: 2 -> 3\n'
     ;;
   *)
     printf 'fake nix: unexpected call: %s\n' "\$*" >&2
@@ -73,23 +78,19 @@ case \$(sed -n 's/^# case: //p' "\$file" | head -n 1) in
     ;;
 esac
 EOF
-chmod +x "$scratch/bin/nix-long" "$scratch/bin/nix" "$scratch/bin/brew"
+chmod +x "$scratch/bin/dix" "$scratch/bin/nom" "$scratch/bin/nix" "$scratch/bin/brew"
 
 status=0
-out=$(NIX="$scratch/bin/nix-long" closure_diff next current-closure) || status=$?
-[ "$status" -eq 0 ] || fail "long diff" "exit $status, want 0 (SIGPIPE)"
+out=$(DIX="$scratch/bin/dix" closure_diff next current-closure) || status=$?
+[ "$status" -eq 0 ] || fail "dix diff" "exit $status, want 0"
+[ "$(cat "$scratch/dix-args")" = "diff current-closure next" ] ||
+  fail "dix call" "got [$(cat "$scratch/dix-args")]"
+[ "$out" = "$(printf 'CHANGED (1)\n[U.] clang  1.0 -> 1.1')" ] || fail "dix output" "got [$out]"
 
-[ "$(cat "$scratch/nix-args")" = "store diff-closures current-closure next" ] ||
-  fail "nix call" "got [$(cat "$scratch/nix-args")]"
-
-got=$(printf '%s\n' "$out" | awk 'END { print NR }')
-[ "$got" -eq 80 ] || fail "line count" "$got lines, want 80"
-
-first=$(printf '%s\n' "$out" | sed -n '1p')
-last=$(printf '%s\n' "$out" | sed -n '$p')
-if [ "$first" -ne 1 ] || [ "$last" -ne 80 ]; then
-  fail "contents" "first $first last $last, want 1..80"
-fi
+status=0
+out=$(DIX="$scratch/bin/dix" DIX_FAIL=1 closure_diff next current-closure 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "dix failure" "exit $status, want 0"
+[ "$out" = "warning: dix could not diff the closures" ] || fail "dix failure" "got [$out]"
 
 # The pattern allows ${next}/${current} as well as $next/$current.
 # shellcheck disable=SC2016
@@ -106,7 +107,8 @@ make_closure() {
 
 run_diff() {
   local status=0
-  MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DOTFILES="$here/.." \
+  MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DIX="$scratch/bin/dix" \
+    MAC_NOM="$scratch/bin/nom" MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$here/.." \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
   return "$status"
 }
@@ -136,8 +138,8 @@ casks to zap: alpha beta
 formulae to uninstall: foo
 taps to untap: some/tap other/tap
 App Store apps to uninstall: none
-clang: 1.0 -> 1.1
-foo: 2 -> 3
+CHANGED (1)
+[U.] clang  1.0 -> 1.1
 EOF
 status=0
 run_diff "$known" false "$scratch/known.out" || status=$?
@@ -148,6 +150,23 @@ expect_text "known text" "$scratch/known.expected" "$scratch/known.out"
   fail "build args" "got [$(cat "$scratch/nix-build-args")]"
 [ "$(cat "$scratch/brew-args")" = "bundle cleanup --file=$known/Brewfile" ] ||
   fail "brew args" "got [$(cat "$scratch/brew-args")]"
+# The old side is whatever /run/current-system is where the test runs.
+case "$(cat "$scratch/dix-args")" in
+  "diff "?*" $known") ;;
+  *) fail "dix args" "got [$(cat "$scratch/dix-args")]" ;;
+esac
+
+# Through nom: the same text on stdout, nix's JSON log in nom, nom's drawing
+# on stderr.
+status=0
+PROGRESS=nom run_diff "$known" false "$scratch/nom.out" || status=$?
+[ "$status" -eq 1 ] || fail "nom text" "exit $status, want 1: $(cat "$scratch/nom.out" "$scratch/nom.out.err")"
+expect_text "nom text" "$scratch/known.expected" "$scratch/nom.out"
+[ "$(cat "$scratch/nix-build-args")" = "build --no-link --print-out-paths --log-format internal-json -v $here/..#darwinConfigurations.mac.system" ] ||
+  fail "nom build args" "got [$(cat "$scratch/nix-build-args")]"
+grep -qF '@nix {"action":"msg","msg":"building"}' "$scratch/nom-input" ||
+  fail "nom input" "got [$(cat "$scratch/nom-input")]"
+grep -qx 'nom drew progress' "$scratch/nom.out.err" || fail "nom output" "got [$(cat "$scratch/nom.out.err")]"
 
 status=0
 run_diff "$known" true "$scratch/known.json" || status=$?
@@ -169,8 +188,8 @@ casks to remove: $unreadable
 formulae to uninstall: $unreadable
 taps to untap: $unreadable
 App Store apps to uninstall: $unreadable
-clang: 1.0 -> 1.1
-foo: 2 -> 3
+CHANGED (1)
+[U.] clang  1.0 -> 1.1
 EOF
 status=0
 run_diff "$unknown" false "$scratch/unknown.out" || status=$?

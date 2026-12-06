@@ -43,6 +43,10 @@ cat >"$work/bin/activate" <<'EOF'
 printf '%s\n' "$1" >>"$STUB_DIR/activated"
 printf 'activated\n' >>"$STUB_DIR/log"
 EOF
+cat >"$work/bin/dix" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >"$STUB_DIR/dix-args"
+EOF
 cat >"$work/bin/sudo" <<'EOF'
 #!/usr/bin/env bash
 printf 'sudo %s\n' "$*" >>"$STUB_DIR/log"
@@ -56,13 +60,14 @@ cat >"$work/bin/doctor" <<'EOF'
 #!/usr/bin/env bash
 printf 'doctor\n' >>"$STUB_DIR/log"
 EOF
-chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/sudo" "$work/bin/nix-env" "$work/bin/doctor"
+chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/sudo" "$work/bin/nix-env" "$work/bin/dix" "$work/bin/doctor"
 
 apply() { # env...
   local status=0
   rm -f "$work/builds" "$work/activated" "$work/log"
   env STUB_DIR="$work" MAC_DOTFILES="$work/dotfiles" MAC_NIX="$work/bin/nix" \
     MAC_DOCTOR="$work/bin/doctor" MAC_HOMEBREW_TAPS="$work/taps" \
+    MAC_DIX="$work/bin/dix" MAC_PROGRESS=plain \
     MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" "$@" \
     bash "$here/../mise-tasks/mac/apply" >"$work/out" 2>&1 || status=$?
   [ "$status" -eq 0 ] || fail "apply" "exit $status: $(cat "$work/out")"
@@ -74,6 +79,11 @@ apply MAC_ACTIVATE="$work/bin/activate"
   fail "apply" "activated [$(cat "$work/activated")], want the guarded $work/closure-1"
 [ "$(cat "$work/log")" = "$(printf 'activated\ndoctor')" ] ||
   fail "apply" "order [$(cat "$work/log")], want activation then doctor"
+# The package diff shown before the removals is the guarded closure's.
+case "$(cat "$work/dix-args")" in
+  "diff "?*" $work/closure-1") ;;
+  *) fail "apply" "dix diffed [$(cat "$work/dix-args")], want the guarded closure" ;;
+esac
 printf 'ok apply activates the guarded closure\n'
 
 profile=$work/profiles/system
