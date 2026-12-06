@@ -17,7 +17,8 @@ let
   fs = lib.fileset;
 
   # Runs `script` in a copy of `files` (paths in this repository), with bash
-  # and `tools` on PATH and `env` as extra environment.
+  # and `tools` on PATH and `env` as extra environment. NO_COLOR keeps every
+  # fixture's output plain; a check that tests color unsets it.
   check =
     name:
     {
@@ -32,12 +33,14 @@ let
         fileset = fs.unions files;
       };
     in
-    pkgs.runCommandLocal "check-${name}" (env // { nativeBuildInputs = [ pkgs.bash ] ++ tools; }) ''
-      export HOME=$TMPDIR
-      cd ${src}
-      ${script}
-      touch $out
-    '';
+    pkgs.runCommandLocal "check-${name}"
+      ({ NO_COLOR = "1"; } // env // { nativeBuildInputs = [ pkgs.bash ] ++ tools; })
+      ''
+        export HOME=$TMPDIR
+        cd ${src}
+        ${script}
+        touch $out
+      '';
 
   # tests/<name>.sh plus the files it reads.
   shellTest =
@@ -88,6 +91,16 @@ in
     ];
   };
   mac-restore = shellTest "mac-restore" { files = [ tasks ]; };
+  # The mac program and its completion, against fixture tasks and the real
+  # task headers.
+  mac-cli = shellTest "mac-cli" {
+    files = [
+      tasks
+      ../modules/home/mac-cli.sh
+      ../modules/home/mac-completion.zsh
+    ];
+    tools = [ pkgs.zsh ];
+  };
   mac-apply = shellTest "mac-apply" {
     files = [ tasks ];
     tools = [ pkgs.jq ];

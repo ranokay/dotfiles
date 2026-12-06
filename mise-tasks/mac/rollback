@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Activate the previous system generation (sudo)"
+#MISE description="Activate the previous system generation, or one picked at a terminal (sudo)"
 #MISE quiet=true
 #USAGE flag "--allow-cleanup" help="Run Homebrew cleanup without confirming removals"
 set -euo pipefail
@@ -21,7 +21,7 @@ list_generations() {
   done | sort -n
 }
 
-say "generations:"
+section "generations:"
 list_generations
 say ""
 
@@ -30,7 +30,51 @@ say ""
 # ([#34]). A missing previous generation is an error (2), not a guess.
 target=$(previous_system_generation)
 [ -n "$target" ] || die "no previous system generation in $SYSTEM_PROFILE"
-read -r number closure <<<"$target"
+# previous_system_generation prints "<digits><TAB><closure>"; a picked
+# $number is matched against the menu as a string, so it is always one of
+# the listing's own numbers.
+IFS=$'\t' read -r previous closure <<<"$target"
+number=$previous
+
+# Every generation but the running one, previous first so it is gum's
+# default, then the rest newest first: "number<TAB>closure".
+choices() {
+  local current
+  current=$(readlink "$SYSTEM_PROFILE" 2>/dev/null) || current=
+  current=${current##*/}
+  case $current in
+    system-*-link)
+      current=${current#system-}
+      current=${current%-link}
+      ;;
+    *) current= ;;
+  esac
+  list_generations | sort -rn | awk -F '\t' -v current="$current" -v previous="$previous" '
+    $1 "" == current "" { next }
+    $1 "" == previous "" { first = $0; next }
+    { rest = rest $0 "\n" }
+    END { if (first != "") print first; printf "%s", rest }'
+}
+
+# At a terminal with gum, any other generation can be picked; otherwise the
+# previous one, the generation darwin-rebuild --rollback would pick. The menu
+# is never empty: list_generations lists every link, dangling ones included,
+# and previous_system_generation found one below the current.
+if interactive && has_gum; then
+  menu=$(choices)
+  choice=$(awk -F '\t' '{ print $1 "  " $2 }' <<<"$menu" | "$GUM" choose --header "Roll back to") || {
+    warning "no generation chosen"
+    exit 1
+  }
+  number=${choice%% *}
+  # A string match: "02" is not generation 2, so $number is always one of the
+  # menu's own numbers.
+  closure=$(awk -F '\t' -v number="$number" '$1 "" == number "" { print $2 }' <<<"$menu")
+  [ -n "$closure" ] || die "gum returned an unknown generation: $choice"
+fi
+
 say "rollback target: generation $number -> $closure"
 cleanup_guard "$closure" "$allow"
-rebuild --rollback
+# The generation the guard inspected, by number: --rollback would pick "the
+# one before the current" again, and the profile could move in between.
+rebuild --switch-generation "$number"

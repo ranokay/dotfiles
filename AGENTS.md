@@ -24,8 +24,10 @@ built yet links the issue that lands it.
   tree for a manual commit and stays manual. Adding or removing an input
   changes the lock in the same commit.
 
-`mac` is a zsh function that forwards `mac <sub> …` to
-`mise run mac:<sub> -- …`. Every subcommand is a mise file task in
+`mac` is a program in the Home Manager profile, so bash and agents can run it;
+it forwards `mac <sub> …` to `mise run mac:<sub> -- …`, and `mac` alone prints
+help generated from the tasks' `#MISE description` and `#USAGE` lines. Every
+subcommand is a mise file task in
 `mise-tasks/mac/`; Home Manager links those files to
 `~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
 repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read

@@ -15,6 +15,7 @@
     gitleaks # rule catalog for the Factory secret guard hook
     glab # GitLab CLI
     go
+    gum # mac's confirm, spinner and generation picker, only at a terminal (ADR 0010)
     hyperfine # command benchmarks, such as shell startup
     # git hooks; the pre-commit entries live in modules/home/git.nix, and
     # packages/hk.nix pins the release nixpkgs does not carry yet.
