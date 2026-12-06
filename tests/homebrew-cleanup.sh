@@ -349,7 +349,9 @@ removed=$(bash -c 'set -euo pipefail; . "$1"; mas_removals "$2" "$3"' _ "$lib" "
 
 # Rollback reads the generation below the profile's current one, never the
 # current generation or the working tree's expected.json.
-mkdir -p "$work/profile"
+mkdir -p "$work/profile" "$work/dotfiles"
+# rollback needs a flake to point at, not this repository's.
+touch "$work/dotfiles/flake.nix"
 make_closure gen-one removals "" "--no-upgrade --zap --force-cleanup" gen-one
 make_closure gen-two removals "" "--no-upgrade --zap --force-cleanup" gen-two
 ln -s "$work/gen-one" "$work/profile/system-1-link"
@@ -364,7 +366,7 @@ chmod +x "$work/rebuild"
 
 status=0
 out=$(MAC_SYSTEM_PROFILE="$work/profile/system" MAC_EXPECTED="$work/expected.json" \
-  MAC_REBUILD="$work/rebuild" MAC_DOTFILES="$here/.." usage_allow_cleanup=true \
+  MAC_REBUILD="$work/rebuild" MAC_DOTFILES="$work/dotfiles" usage_allow_cleanup=true \
   bash "$task_dir/rollback" 2>&1) || status=$?
 [ "$status" -eq 0 ] || fail "rollback exited $status: $out"
 case $out in
@@ -395,7 +397,7 @@ chmod +x "$work/rebuild-marker"
 rm -f "$work/rebuild-called"
 status=0
 out=$(MAC_SYSTEM_PROFILE="$work/profile-one/system" MAC_EXPECTED="$work/expected.json" \
-  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$here/.." usage_allow_cleanup=true \
+  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$work/dotfiles" usage_allow_cleanup=true \
   bash "$task_dir/rollback" 2>&1) || status=$?
 [ "$status" -eq 2 ] || fail "rollback without a previous generation exited $status, want 2: $out"
 [ ! -e "$work/rebuild-called" ] || fail "rollback called rebuild without a previous generation"
@@ -415,7 +417,7 @@ ln -s system-3-link "$work/profile-dangling/system"
 rm -f "$work/rebuild-called"
 status=0
 out=$(MAC_SYSTEM_PROFILE="$work/profile-dangling/system" MAC_EXPECTED="$work/expected.json" \
-  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$here/.." usage_allow_cleanup=false \
+  MAC_REBUILD="$work/rebuild-marker" MAC_DOTFILES="$work/dotfiles" usage_allow_cleanup=false \
   bash "$task_dir/rollback" 2>&1) || status=$?
 [ "$status" -eq 2 ] || fail "a dangling rollback target exited $status, want 2: $out"
 [ ! -e "$work/rebuild-called" ] || fail "rollback ran rebuild against a missing closure"

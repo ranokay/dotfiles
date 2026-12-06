@@ -46,3 +46,12 @@ pre-push all run that script since
 and every entry is a trivial config artifact. No binary cache is configured;
 Cachix's free public tier remains the recorded fallback if the budget reports
 a recurring compile.
+
+The checks live in [`checks/`](../../checks/default.nix) since
+[#59](https://github.com/ranokay/dotfiles/issues/59), and they use the host's
+package set, so the flake has one nixpkgs instance and one unfree allowlist
+(`hosts/mac`). A script check's source is the `lib.fileset` of the files it
+reads, not the whole flake: editing a Markdown file changes only the
+`formatting` check's derivation, and an unchanged check is not rebuilt. Pure
+evaluation fixtures are eval tests (`tests/<name>/expr.nix` against
+`expected.nix`) that fail while the flake evaluates.
