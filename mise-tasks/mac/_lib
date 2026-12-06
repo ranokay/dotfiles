@@ -87,7 +87,9 @@ interactive() {
 has_gum() { command -v "$GUM" >/dev/null 2>&1; }
 
 # Asks a yes/no question, no by default; gum when it is installed, a plain
-# prompt otherwise. Callers check interactive first. Anything but yes is no:
+# prompt otherwise. Callers check interactive first and call it as a
+# condition (`if confirm …`): bare, a decline would trip the ERR trap and
+# exit 2. Anything but yes is no:
 # gum's decline (1), its cancel (130) and its failure alike, so a broken
 # prompt never proceeds.
 confirm() { # question

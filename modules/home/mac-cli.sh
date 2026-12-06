@@ -34,20 +34,36 @@ bold() {
 
 hidden() { grep -q '^#MISE hide=true' "$1"; }
 
+# A command is a visible task file with a name mise and this program accept.
+known() {
+  [[ $1 =~ ^[a-z][a-z0-9-]*$ ]] && [ -f "$tasks/$1" ] && ! hidden "$tasks/$1"
+}
+
+# "name<TAB>description" per command: what help prints and what the zsh
+# completion reads through `mac --commands`, so neither parses headers alone.
+commands() {
+  local file
+  for file in "$tasks"/*; do
+    known "${file##*/}" || continue
+    printf '%s\t%s\n' "${file##*/}" "$(sed -n 's/^#MISE description="\(.*\)"$/\1/p' "$file")"
+  done
+}
+
+# "flag<TAB>help" per #USAGE flag of a command (`mac --flags <command>`).
+flags() {
+  sed -n 's/^#USAGE flag "\([^"]*\)" help="\(.*\)"$/\1\t\2/p' "$tasks/$1"
+}
+
 usage() {
-  local file name description flag text
+  local name description flag text
   printf '%s — deterministic macOS management\n\n' "$(bold mac)"
   printf 'usage: mac <command> [flags]\n\n'
-  for file in "$tasks"/*; do
-    [ -f "$file" ] || continue
-    hidden "$file" && continue
-    name=${file##*/}
-    description=$(sed -n 's/^#MISE description="\(.*\)"$/\1/p' "$file")
+  while IFS=$'\t' read -r name description; do
     printf '  %s %s\n' "$(bold "$(printf '%-9s' "$name")")" "$description"
     while IFS=$'\t' read -r flag text; do
       printf '            %-16s %s\n' "$flag" "$text"
-    done < <(sed -n 's/^#USAGE flag "\([^"]*\)" help="\(.*\)"$/\1\t\2/p' "$file")
-  done
+    done < <(flags "$name")
+  done < <(commands)
 }
 
 if [ $# -eq 0 ]; then
@@ -61,8 +77,20 @@ case $command in
     usage
     exit 0
     ;;
+  --commands)
+    commands
+    exit 0
+    ;;
+  --flags)
+    if [ $# -ne 1 ] || ! known "$1"; then
+      printf 'mac: --flags takes one command\n' >&2
+      exit 2
+    fi
+    flags "$1"
+    exit 0
+    ;;
 esac
-if [[ ! $command =~ ^[a-z][a-z0-9-]*$ ]] || [ ! -f "$tasks/$command" ] || hidden "$tasks/$command"; then
+if ! known "$command"; then
   printf 'mac: unknown command: %s\n\n' "$command" >&2
   usage >&2
   exit 2

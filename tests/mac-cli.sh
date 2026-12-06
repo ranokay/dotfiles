@@ -40,6 +40,10 @@ cat >"$scratch/tasks/hidden-task" <<'EOF'
 #MISE description="Not for people"
 #MISE hide=true
 EOF
+# A visible task whose name mac rejects: help must not offer it.
+cat >"$scratch/tasks/Bad_Name" <<'EOF'
+#MISE description="Not a command"
+EOF
 cp "$scratch/tasks/status" "$scratch/dotfiles/mise-tasks/mac/repo-only"
 cat >"$scratch/bin/mise" <<EOF
 #!/usr/bin/env bash
@@ -60,6 +64,7 @@ for want in "doctor    Audit the machine" "--json           Machine-readable out
 done
 [[ $out != *"Shared helpers"* ]] || fail "$name" "listed the hidden _lib"
 [[ $out != *"Not for people"* ]] || fail "$name" "listed hidden-task"
+[[ $out != *"Not a command"* ]] || fail "$name" "listed Bad_Name, which mac rejects"
 [[ $out != *repo-only* ]] || fail "$name" "listed the repo copy outside the repository"
 [[ $out != *"$esc"* ]] || fail "$name" "escape codes in piped output"
 printf 'ok %s\n' "$name"
@@ -78,7 +83,7 @@ printf 'ok %s\n' "$name"
 
 name="unknown, hidden and malformed commands exit 2"
 rm -f "$scratch/mise-args"
-for arg in nope _lib hidden-task ../tasks/doctor DOCTOR; do
+for arg in nope _lib hidden-task Bad_Name ../tasks/doctor DOCTOR; do
   status=0
   err=$(run "$arg" 2>&1 >/dev/null) || status=$?
   [ "$status" -eq 2 ] || fail "$name" "mac $arg exited $status"
@@ -147,8 +152,41 @@ lib_call() { bash -c '. "$1"; shift; "$@"' _ "$lib" "$@"; }
   fail "$name" "an unknown style painted '$(CLICOLOR_FORCE=1 lib_call paint 1 skip text)'"
 printf 'ok %s\n' "$name"
 
-name="zsh completion parses"
+name="--commands and --flags list what help shows"
+[ "$(run --commands)" = "$(printf 'doctor\tAudit the machine\nstatus\tShow the generation')" ] ||
+  fail "$name" "--commands printed '$(run --commands)'"
+[ "$(run --flags doctor)" = "$(printf -- '--json\tMachine-readable output')" ] ||
+  fail "$name" "--flags doctor printed '$(run --flags doctor)'"
+[ -z "$(run --flags status)" ] || fail "$name" "--flags status printed '$(run --flags status)'"
+for args in "--flags" "--flags nope" "--flags _lib" "--flags hidden-task" "--flags doctor status"; do
+  status=0
+  # shellcheck disable=SC2086 # each row is several arguments
+  run $args >/dev/null 2>&1 || status=$?
+  [ "$status" -eq 2 ] || fail "$name" "mac $args exited $status, want 2"
+done
+printf 'ok %s\n' "$name"
+
+# The completion asks the program, so a stub _describe sees exactly what
+# --commands and --flags print.
+name="zsh completion offers commands, then a command's flags"
 zsh -n "$here/../modules/home/mac-completion.zsh" || fail "$name" "zsh -n failed"
+mkdir -p "$scratch/fpath"
+cp "$here/../modules/home/mac-completion.zsh" "$scratch/fpath/_mac"
+cat >"$scratch/bin/mac" <<EOF
+#!/usr/bin/env bash
+exec bash "$mac" "\$@"
+EOF
+chmod +x "$scratch/bin/mac"
+complete() { # words...
+  # shellcheck disable=SC2016 # zsh expands these, not bash
+  zsh -fc 'fpath=("$1" $fpath); autoload -Uz _mac
+    _describe() { print -rl -- "${(@P)4}"; }
+    shift; words=("$@"); CURRENT=$#; _mac' _ "$scratch/fpath" "$@"
+}
+[ "$(complete mac "")" = "$(printf 'doctor:Audit the machine\nstatus:Show the generation')" ] ||
+  fail "$name" "commands: '$(complete mac "")'"
+[ "$(complete mac doctor "")" = "--json:Machine-readable output" ] ||
+  fail "$name" "flags: '$(complete mac doctor "")'"
 printf 'ok %s\n' "$name"
 
 printf 'ok mac-cli\n'

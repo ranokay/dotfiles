@@ -18,7 +18,8 @@ Home Manager links those files to `~/.config/mise/tasks/mac/`, so
 `mise run mac:apply` works in every directory; inside this repository the repo
 copy wins. A small program named `mac` forwards its first argument to the
 matching task and prints help generated from each task's `#MISE description`
-and `#USAGE` flags; its zsh completion reads the same headers. It holds no
+and `#USAGE` flags; its zsh completion asks the program for the same lists
+(`mac --commands`, `mac --flags <command>`). It holds no
 command logic, so it is not a second runner. Exit codes stay 0 clean, 1 drift,
 2 error, and status, diff and doctor keep stable JSON.
 

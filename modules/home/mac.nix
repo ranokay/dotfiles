@@ -314,7 +314,8 @@ in
   };
 
   # A program, not a second implementation (ADR 0010): it forwards to the
-  # mise tasks and generates help and zsh completion from their headers.
+  # mise tasks and generates help from their headers; the zsh completion asks
+  # the program for the same lists.
   home.packages = [
     (pkgs.symlinkJoin {
       name = "mac";
