@@ -32,3 +32,11 @@ Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): `mac apply`,
 `mac update` and `mac rollback` invoke `sudo` (Touch ID), apply and update
 exit 0 after activation with doctor findings printed, and the launchd
 `agents-update` job and `mac agents sync` are gone.
+
+Changed by [#55](https://github.com/ranokay/dotfiles/issues/55): `mac apply`
+no longer calls `darwin-rebuild switch`, which evaluates the flake a second
+time. It builds the closure, lists that closure's Homebrew removals, then
+does what `switch` does after its build: `sudo nix-env -p
+/nix/var/nix/profiles/system --set <closure>` and `sudo <closure>/activate`.
+The activated system is always the one whose removals were shown.
+`mac rollback` still uses `darwin-rebuild --rollback`.

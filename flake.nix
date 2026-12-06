@@ -159,6 +159,43 @@
               touch $out
             '';
 
+        # Restore pauses at each section; apply activates the closure it
+        # guarded; the defaults row counts unreadable values separately.
+        mac-restore = pkgs.runCommandLocal "check-mac-restore" { nativeBuildInputs = [ pkgs.bash ]; } ''
+          export HOME=$TMPDIR
+          bash ${self}/tests/mac-restore.sh
+          touch $out
+        '';
+
+        mac-apply =
+          pkgs.runCommandLocal "check-mac-apply"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              bash ${self}/tests/mac-apply.sh
+              touch $out
+            '';
+
+        doctor-defaults =
+          pkgs.runCommandLocal "check-doctor-defaults"
+            {
+              nativeBuildInputs = [
+                pkgs.bash
+                pkgs.jq
+              ];
+            }
+            ''
+              export HOME=$TMPDIR
+              export MAC_GENERATED_EXPECTED=${expected}
+              bash ${self}/tests/doctor-defaults.sh
+              touch $out
+            '';
+
         mac-status =
           pkgs.runCommandLocal "check-mac-status"
             {

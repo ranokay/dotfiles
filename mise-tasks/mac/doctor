@@ -295,7 +295,7 @@ check_rc() {
 # a by-host flag. `defaults read` prints booleans as 1/0, which is how the
 # expectation was generated.
 check_defaults() {
-  local domain key want byhost got total drift=()
+  local domain key want byhost got total skipped=0 note="" drift=()
   total=$(jq '.defaults | length' "$EXPECTED")
   while IFS=$'\t' read -r domain key want byhost; do
     if [ "$byhost" = true ]; then
@@ -303,17 +303,21 @@ check_defaults() {
     else
       got=$(defaults read "$domain" "$key" 2>/dev/null) || got=""
     fi
-    # Root-owned Library preferences are unreadable in a user session; a
-    # missing read is not drift.
+    # Root-owned Library preferences can be unreadable in a user session; a
+    # missing read is not drift, but it is not a match either.
     if [ -z "$got" ] && [[ $domain == /Library/* ]]; then
+      skipped=$((skipped + 1))
       continue
     fi
     [ "$got" = "$want" ] || drift+=("$domain.$key=$got (want $want)")
   done < <(jq -r '.defaults[] | [.domain, .key, .value, (.byHost | tostring)] | @tsv' "$EXPECTED")
+  if [ "$skipped" -gt 0 ]; then
+    note="; $skipped unreadable, not checked"
+  fi
   if [ ${#drift[@]} -eq 0 ]; then
-    ok defaults "$total declared values match the running system"
+    ok defaults "$((total - skipped)) of $total declared values match the running system$note"
   else
-    warn defaults "${#drift[@]} of $total drifted: $(printf '%s\n' "${drift[@]}" | head -n 8 | paste -sd ';' -)"
+    warn defaults "${#drift[@]} of $total drifted$note: $(printf '%s\n' "${drift[@]}" | head -n 8 | paste -sd ';' -)"
   fi
 }
 
@@ -364,7 +368,7 @@ check_agents() {
 
 check_nix() {
   local findings=() version want
-  nix store ping >/dev/null 2>&1 || findings+=("store unreachable")
+  nix store info >/dev/null 2>&1 || findings+=("store unreachable")
   pgrep -qx determinate-nixd || findings+=("determinate-nixd not running")
   [ -d /nix/store ] || findings+=("/nix/store missing")
   [ -r /nix/store ] || findings+=("/nix/store unreadable")

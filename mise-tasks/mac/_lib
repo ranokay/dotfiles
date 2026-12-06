@@ -102,6 +102,20 @@ rebuild() {
   fi
 }
 
+# Activate a built closure the way `darwin-rebuild switch` does after its own
+# build: point the system profile at it, then run its activate script, both
+# as root. MAC_ACTIVATE stands in for both steps in tests/mac-apply.sh.
+activate_system() {
+  local closure=$1
+  if [ -n "${MAC_ACTIVATE:-}" ]; then
+    "$MAC_ACTIVATE" "$closure"
+    return
+  fi
+  [ -x "$closure/activate" ] || die "no activate script in $closure"
+  sudo "$NIX_ENV" -p "$SYSTEM_PROFILE" --set "$closure"
+  sudo "$closure/activate"
+}
+
 # The system closure diff and apply inspect, validated: a stray stdout line
 # must not become a path the cleanup guard reads.
 build_system_closure() {

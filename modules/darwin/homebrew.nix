@@ -129,6 +129,14 @@ in
   # nix-darwin owns fonts; a font cask must not come back.
   assertions = [
     {
+      # nix-homebrew sets HOMEBREW_NO_INSTALL_FROM_API only while homebrew-core
+      # is a tap. Without it, brew installs casks from the live API instead of
+      # the pinned homebrew-cask, so the tap stays even though no formula is
+      # installed from it.
+      assertion = config.nix-homebrew.taps ? "homebrew/homebrew-core";
+      message = "keep homebrew/homebrew-core in nix-homebrew.taps: it is what turns off installs from the live Homebrew API (ADR 0007)";
+    }
+    {
       assertion = builtins.all (cask: !(lib.hasPrefix "font-" (caskName cask))) config.homebrew.casks;
       message = "fonts come from fonts.packages in hosts/mac, not Homebrew casks (ADR 0007)";
     }
