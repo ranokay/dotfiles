@@ -62,8 +62,7 @@ in
     # Same names as nix-homebrew.taps, the alignment its README documents.
     taps = builtins.attrNames config.nix-homebrew.taps;
     brews = [ ];
-    # The [#1](https://github.com/ranokay/dotfiles/issues/1) inventory adopts
-    # the apps already on the machine in place: `brew bundle` passes `--adopt`,
+    # Apps already on the machine are adopted in place: `brew bundle` passes `--adopt`,
     # which keeps the existing bundle (docs/runbook.md has the one-time
     # commands). Ardia, BetterAudio and Droppy stay manual because the cask
     # ships a stable build while the installed app is a nightly or beta, and
@@ -107,8 +106,7 @@ in
       "zen"
     ];
 
-    # The eight App Store apps [#1](https://github.com/ranokay/dotfiles/issues/1)
-    # keeps, by the ID in each installed bundle's receipt
+    # The App Store apps to keep, by the ID in each installed bundle's receipt
     # (`mdls -name kMDItemAppStoreAdamID`), so a restore reinstalls them.
     # nix-darwin puts a nixpkgs `mas` on the activation PATH and writes only
     # `mas "Name", id:` Brewfile lines, so this adds no Homebrew formula.
@@ -130,15 +128,15 @@ in
   assertions = [
     {
       # nix-homebrew sets HOMEBREW_NO_INSTALL_FROM_API only while homebrew-core
-      # is a tap. Without it, brew installs casks from the live API instead of
-      # the pinned homebrew-cask, so the tap stays even though no formula is
-      # installed from it.
+      # is a tap (WA-001). Without it, brew installs casks from the live API
+      # instead of the pinned homebrew-cask, so the tap stays even though no
+      # formula is installed from it.
       assertion = config.nix-homebrew.taps ? "homebrew/homebrew-core";
       message = "keep homebrew/homebrew-core in nix-homebrew.taps: it is what turns off installs from the live Homebrew API (ADR 0007)";
     }
     {
       assertion = builtins.all (cask: !(lib.hasPrefix "font-" (caskName cask))) config.homebrew.casks;
-      message = "fonts come from fonts.packages in hosts/mac, not Homebrew casks (ADR 0007)";
+      message = "fonts come from fonts.packages in modules/darwin/fonts.nix, not Homebrew casks (ADR 0007)";
     }
     {
       assertion = missingCasks == [ ];

@@ -122,7 +122,7 @@ These remain outside Nix until a deterministic Darwin package exists. Only
 `~/.local/bin` and `~/.kiri/bin` are appended after the Nix profile, so a tool
 installed elsewhere needs an explicit path; `mac doctor` reports loose
 binaries. The names it tolerates are data in
-[`modules/home/manual-binaries.nix`](../modules/home/manual-binaries.nix).
+[`modules/home/mac/manual-binaries.nix`](../modules/home/mac/manual-binaries.nix).
 
 - Ardia CLI, Cua, and the CuaDriver CLI link: the `cuadriver` cask owns the
   app, while `~/.local/bin/cua-driver` is the link Cua's installer left.
@@ -140,7 +140,7 @@ binaries. The names it tolerates are data in
 
 Application installers, the Factory and the tools above own the non-Apple
 launchd jobs that the flake cannot declare. Their labels and reasons are data
-in [`modules/home/launchd-exceptions.nix`](../modules/home/launchd-exceptions.nix);
+in [`modules/home/mac/launchd-exceptions.nix`](../modules/home/mac/launchd-exceptions.nix);
 `mac doctor` reports a plist job that is in neither that file nor the flake.
 
 ## Accounts

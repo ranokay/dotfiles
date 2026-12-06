@@ -12,7 +12,7 @@
     ./signing
     ./ssh.nix
     ./defaults.nix
-    ./mac.nix
+    ./mac
     ./agents
   ];
 

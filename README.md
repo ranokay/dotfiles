@@ -83,12 +83,8 @@ owned by their installers. They are rebuilt by hand after a restore; see
 
 When there is a removal set, `mac apply` and `mac rollback` print it for the
 closure they are about to activate. Unless `--allow-cleanup` is passed, they
-wait for confirmation and exit 1 outside a terminal. Because cleanup is
-`zap`, any cask missing from `homebrew.casks` is uninstalled with its data,
-any formula missing from the Brewfile is uninstalled, any tap missing from the
-pinned set is untapped, and any App Store app missing from `homebrew.masApps`
-is uninstalled while that list is non-empty
-([ADR 0007](docs/adr/0007-homebrew.md)).
+wait for confirmation and exit 1 outside a terminal. What cleanup removes is
+in [ADR 0007](docs/adr/0007-homebrew.md).
 
 ## Updates
 
@@ -122,5 +118,7 @@ commits.
   alternatives and consequences behind each choice.
 - [`mac` JSON output](docs/json.md): the shapes `mac status`, `mac diff` and
   `mac doctor` keep with `--json`.
+- [Upstream workarounds](docs/workarounds.md): code that exists because of an
+  upstream project, with the link and the condition for removing it.
 - [AGENTS.md](AGENTS.md): the agent and contributor contract, including the
   rules for adding things.

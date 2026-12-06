@@ -7,7 +7,7 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-script=$here/../modules/darwin/defaults/spotlight.sh
+script=$here/../modules/darwin/spotlight/spotlight.sh
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 

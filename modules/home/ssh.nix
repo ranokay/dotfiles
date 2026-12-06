@@ -7,8 +7,8 @@ in
 {
   programs.ssh = {
     enable = true;
-    # The old implicit defaults are going away upstream; the "*" block below
-    # states the ones kept.
+    # Home Manager's implicit defaults are deprecated (WA-003); the "*" block
+    # below states the ones kept.
     enableDefaultConfig = false;
     includes = [ "~/.ssh/config.d/*" ];
     settings = {

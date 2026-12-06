@@ -40,7 +40,7 @@ let
     else if isString value then
       value
     else
-      throw "mac: cannot compare ${path} (${builtins.typeOf value}) with defaults; extend modules/home/mac.nix";
+      throw "mac: cannot compare ${path} (${builtins.typeOf value}) with defaults; extend modules/home/mac/default.nix";
 
   # nix-darwin writes these `system.defaults` scopes to these plist domains
   # (modules/system/defaults-write.nix in nix-darwin). The values come from
@@ -191,7 +191,7 @@ let
   manualBinarySet = import ./manual-binaries.nix;
 
   # nix-homebrew keeps the taps-env store path inside the script activation
-  # runs rather than in an option. The expectations carry that script's path
+  # runs rather than in an option (WA-004). The expectations carry that script's path
   # so doctor reads the Taps link target from the generation itself instead
   # of re-deriving (and duplicating) nix-homebrew's derivation. The line must
   # be exactly the script: an empty or embedded answer would let doctor call
@@ -204,7 +204,7 @@ let
       );
     in
     if builtins.length found != 1 then
-      throw "mac: setup-homebrew.text names ${toString (builtins.length found)} setup scripts on a line of their own, want one; extend modules/home/mac.nix"
+      throw "mac: setup-homebrew.text names ${toString (builtins.length found)} setup scripts on a line of their own, want one; extend modules/home/mac/default.nix"
     else
       builtins.head (builtins.head found);
 
@@ -216,7 +216,7 @@ let
       pattern = ".*DeterminateSystems/determinate-nix-action@[0-9a-f]{40} # v([0-9]+\\.[0-9]+\\.[0-9]+).*";
       matches = builtins.filter (match: match != null) (
         map (line: builtins.match pattern line) (
-          lib.splitString "\n" (builtins.readFile ../../.github/workflows/check.yml)
+          lib.splitString "\n" (builtins.readFile ../../../.github/workflows/check.yml)
         )
       );
     in
@@ -305,7 +305,7 @@ let
     };
   };
 
-  taskDir = ../../mise-tasks/mac;
+  taskDir = ../../../mise-tasks/mac;
   taskLinks = lib.mapAttrs' (
     name: _:
     nameValuePair ".config/mise/tasks/mac/${name}" {

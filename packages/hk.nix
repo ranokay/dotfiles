@@ -1,5 +1,5 @@
 # hk 2.15 serves its Pkl schema from the binary (`amends "hk:/Config.pkl"`),
-# so hk.pkl no longer names a version; nixpkgs still ships 2.14. Nix owns the
+# so hk.pkl names no version; nixpkgs ships 2.14 (WA-005). Nix owns the
 # binary (AGENTS.md rule 1, ADR 0016): this fetches the official release asset
 # with a fixed hash and installs it unchanged, so nothing compiles.
 #

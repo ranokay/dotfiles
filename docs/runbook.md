@@ -158,15 +158,11 @@ and `mac diff` reports `casks to zap: none`.
 
 ### Removing an app
 
-`homebrewZap = true` ([ADR 0007](adr/0007-homebrew.md)): cleanup at activation
-uninstalls every cask that `homebrew.casks` does not declare and deletes the
-paths in that cask's `zap` stanza. To remove an app, delete its cask from the
-list, run `mac diff` to see it under `casks to zap`, then `mac apply`. A cask
-installed by hand with `brew install --cask` is in the same set even without a
-list change. To try an app, declare its cask instead. Cleanup also removes an
-undeclared formula (`brew uninstall --formula --force`) and untaps an
-undeclared tap; the flake declares no formulae and pins every tap, so cleanup
-has nothing to remove there today.
+Cleanup removes what the flake does not declare
+([ADR 0007](adr/0007-homebrew.md)). To remove an app, delete its cask from
+`homebrew.casks`, run `mac diff` to see it under `casks to zap`, then
+`mac apply`. A cask installed by hand with `brew install --cask` is removed the
+same way, so to try an app, declare its cask.
 
 App Store apps follow the same rule while `homebrew.masApps` is non-empty: an
 App Store app whose id is not in it is uninstalled at the next apply, and
@@ -182,8 +178,8 @@ afterward.
 
 The [#1](https://github.com/ranokay/dotfiles/issues/1) inventory retires Glaze
 and Threadbear Runner. Their two launch agents and the Threadbear `tb` launcher
-are no longer tolerated by `modules/home/launchd-exceptions.nix` or
-`modules/home/manual-binaries.nix`, so `mac doctor` reports the `launchd` and
+are no longer tolerated by `modules/home/mac/launchd-exceptions.nix` or
+`modules/home/mac/manual-binaries.nix`, so `mac doctor` reports the `launchd` and
 `installers` rows until they go. After the apps are removed (the removal list
 in the [#1](https://github.com/ranokay/dotfiles/issues/1) decision), run this
 once:

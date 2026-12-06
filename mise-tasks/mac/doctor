@@ -432,7 +432,7 @@ check_manual() {
 }
 
 # Loose binaries under the manual exceptions in docs/manual.md. The names
-# doctor tolerates come from modules/home/manual-binaries.nix via the JSON.
+# doctor tolerates come from modules/home/mac/manual-binaries.nix via the JSON.
 check_installers() {
   local dir file name stale=() downloads manual age_days
   manual=$(jq -r '.manualBinaries[]' "$EXPECTED")
@@ -462,7 +462,7 @@ check_installers() {
 }
 
 # Non-Apple launchd jobs installed as plists must be either declared by the
-# flake or listed in modules/home/launchd-exceptions.nix. `launchctl list`
+# flake or listed in modules/home/mac/launchd-exceptions.nix. `launchctl list`
 # also shows transient per-app services, so the plist directories are the
 # stable set.
 check_launchd() {

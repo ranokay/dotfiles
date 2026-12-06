@@ -1,7 +1,6 @@
-# Tools that used to be Homebrew formulae. Rule 2 in AGENTS.md: no formulae
-# from Homebrew, so each one has a Nix owner here (nixpkgs, or the pinned
-# periphery-cli package). Each tool has exactly one owner (rule 1): Nix, not
-# brew and not an installer.
+# Command-line tools. Homebrew runs casks only (AGENTS.md rule 2), so each
+# tool has a Nix owner here: nixpkgs, or a pinned release in packages/. Each
+# tool has exactly one owner (rule 1): Nix, not brew and not an installer.
 { inputs, pkgs, ... }:
 {
   home.packages = with pkgs; [
@@ -18,7 +17,7 @@
     gum # mac's confirm, spinner and generation picker, only at a terminal (ADR 0010)
     hyperfine # command benchmarks, such as shell startup
     # git hooks; the pre-commit entries live in modules/home/git.nix, and
-    # packages/hk.nix pins the release nixpkgs does not carry yet.
+    # packages/hk.nix pins the release nixpkgs does not carry yet (WA-005).
     inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.hk
     jq # mac tasks read the generated expectations with this, not Apple's jq
     lazygit # terminal git UI, aliased as `lg`
@@ -73,8 +72,7 @@
     # (nix-index-database), so nothing indexes nixpkgs here.
     nix-index-database.comma.enable = true;
 
-    # Atuin replaces the old `eval "$(atuin init zsh)"` line in ~/.zshrc, which
-    # no longer exists; Home Manager writes that init line now.
+    # Home Manager writes Atuin's zsh init line.
     atuin = {
       enable = true;
       enableZshIntegration = true;

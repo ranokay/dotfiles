@@ -66,7 +66,7 @@ let
 
   # Every mac task sources _lib, so a task test reads the whole directory.
   tasks = ../mise-tasks/mac;
-  spotlight = ../modules/darwin/defaults/spotlight.sh;
+  spotlight = ../modules/darwin/spotlight/spotlight.sh;
 in
 {
   closure = mac.system;
@@ -96,8 +96,8 @@ in
   mac-cli = shellTest "mac-cli" {
     files = [
       tasks
-      ../modules/home/mac-cli.sh
-      ../modules/home/mac-completion.zsh
+      ../modules/home/mac/mac-cli.sh
+      ../modules/home/mac/mac-completion.zsh
     ];
     tools = [ pkgs.zsh ];
   };
@@ -253,5 +253,24 @@ in
       pinact run --check --fix=false --no-api
       zizmor --offline --config zizmor.yml .github
     '';
+  };
+
+  # Every WA-NNN the code cites has an entry in docs/workarounds.md, and every
+  # entry there is cited; the script lists the code it reads.
+  workarounds = shellTest "workarounds" {
+    files = [
+      ../docs/workarounds.md
+      ../modules
+      ../hosts
+      ../vars
+      ../packages
+      ../lib
+      ../flake.nix
+      ../checks
+      ../scripts
+      ../mise-tasks
+      ../treefmt.nix
+      ../.github
+    ];
   };
 }
