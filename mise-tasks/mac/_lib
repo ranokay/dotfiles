@@ -299,12 +299,14 @@ activation_bundle_line() { # system store path
 # embeds the Brewfile and cleanup flags ([#34]). Prints tab records:
 #   mode<TAB>none|cleanup|zap|unknown
 #   cask<TAB>name
+#   formula<TAB>name
+#   tap<TAB>name
 #   mas<TAB>id<TAB>name
 #   reason<TAB>text                (only when mode is unknown)
 # Unknown is never empty: cleanup_guard refuses it unless the caller allows.
 cleanup_sets() { # system store path
   local closure=$1 activate brewfile line mode work mas_bin declared mas_removed
-  local status out reason records cask_records mas_path=
+  local status out reason mas_records brew_records unknown_heading mas_path=
   activate=$closure/activate
   if [ ! -f "$activate" ]; then
     printf 'mode\tunknown\nreason\tno activate script at %s\n' "$activate"
@@ -342,8 +344,8 @@ cleanup_sets() { # system store path
   fi
 
   work=$(mktemp -d)
-  cask_records=
-  records=
+  brew_records=
+  mas_records=
   # A Brewfile with mas entries is only readable if the closure's mas says
   # which apps are installed. A failed `mas list` is unknown; a missing App
   # Store section in the brew dry run must never stand in for an empty set.
@@ -360,7 +362,7 @@ cleanup_sets() { # system store path
       printf '%s\n' "$out" | installed_mas_apps >"$work/installed-mas"
       mas_removed=$(mas_removals "$work/declared-mas" "$work/installed-mas")
       if [ -n "$mas_removed" ]; then
-        records=$(printf '%s\n' "$mas_removed" | awk -F '\t' 'NF >= 2 { printf "mas\t%s\t%s\n", $1, $2 }')
+        mas_records=$(printf '%s\n' "$mas_removed" | awk -F '\t' 'NF >= 2 { printf "mas\t%s\t%s\n", $1, $2 }')
       fi
     else
       status=$?
@@ -380,13 +382,31 @@ cleanup_sets() { # system store path
     status=$?
   fi
   if [ "$status" -eq 0 ]; then
-    cask_records=
-  elif [ "$status" -eq 1 ] && printf '%s\n' "$out" | grep -q '^Would '; then
-    cask_records=$(printf '%s\n' "$out" | awk '
-      /^Would uninstall casks:/ { section = 1; next }
-      /^Would / { section = 0; next }
-      /^Run `brew bundle cleanup/ { section = 0; next }
-      section && NF { printf "cask\t%s\n", $0 }')
+    :
+  elif [ "$status" -eq 1 ] &&
+    printf '%s\n' "$out" | awk '/^Would / { found = 1 } END { exit !found }'; then
+    # Each section's heading names the record type. The App Store section is
+    # ignored because the closure's mas list is the authority for those apps.
+    # Any other non-empty section is unknown: the parser fails closed rather
+    # than dropping removals it does not understand
+    # ([#47](https://github.com/ranokay/dotfiles/issues/47)).
+    brew_records=$(printf '%s\n' "$out" | awk '
+      /^Would uninstall casks:$/ { section = "cask"; next }
+      /^Would uninstall formulae:$/ { section = "formula"; next }
+      /^Would untap:$/ { section = "tap"; next }
+      /^Would uninstall Mac App Store apps:$/ { section = ""; next }
+      /^Would / { section = "unexpected"; section_title = $0; next }
+      /^Run `brew bundle cleanup/ { section = ""; next }
+      section == "unexpected" && NF { printf "unexpected\t%s\n", section_title }
+      section != "" && section != "unexpected" && NF { printf "%s\t%s\n", section, $0 }')
+    unknown_heading=$(printf '%s\n' "$brew_records" | awk -F '\t' '
+      $1 == "unexpected" && section_title == "" { section_title = $2 }
+      END { if (section_title != "") print section_title }')
+    if [ -n "$unknown_heading" ]; then
+      rm -rf "$work"
+      printf 'mode\tunknown\nreason\tunrecognised brew cleanup section "%s"\n' "$unknown_heading"
+      return 0
+    fi
   else
     reason=$(head -n 1 "$work/brew-err" 2>/dev/null) || true
     rm -rf "$work"
@@ -397,26 +417,40 @@ cleanup_sets() { # system store path
 
   rm -rf "$work"
   printf 'mode\t%s\n' "$mode"
-  if [ -n "$cask_records" ]; then
-    printf '%s\n' "$cask_records"
+  if [ -n "$brew_records" ]; then
+    printf '%s\n' "$brew_records"
   fi
-  if [ -n "$records" ]; then
-    printf '%s\n' "$records"
+  if [ -n "$mas_records" ]; then
+    printf '%s\n' "$mas_records"
   fi
 }
 
 # The tab-record readers sit beside their producer so the field names are
 # written once.
-report_mode() { awk -F '\t' '$1 == "mode" { print $2; exit }'; }
-report_reason() { awk -F '\t' '$1 == "reason" { sub(/^[^\t]*\t/, ""); print; exit }'; }
+report_mode() {
+  awk -F '\t' '$1 == "mode" && !seen { mode = $2; seen = 1 } END { if (seen) print mode }'
+}
+report_reason() {
+  awk -F '\t' '$1 == "reason" && !seen { sub(/^[^\t]*\t/, ""); reason = $0; seen = 1 } END { if (seen) print reason }'
+}
 report_casks() { awk -F '\t' '$1 == "cask" { print $2 }'; }
+report_formulae() { awk -F '\t' '$1 == "formula" { print $2 }'; }
+report_taps() { awk -F '\t' '$1 == "tap" { print $2 }'; }
 report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
+
+list_removals() { # heading, records
+  say "$1"
+  printf '%s\n' "$2" | sed 's/^/  /'
+}
+
+report_space_joined() { "$1" | paste -sd ' ' -; }
+report_json() { "$1" | jq -R -s 'split("\n") | map(select(length > 0))'; }
 
 # Refuse an unknown set, list a non-empty one and confirm on a TTY before
 # apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
 # confirms; no cleanup, empty sets and --allow-cleanup return 0.
 cleanup_guard() { # system store path, allow (true|false)
-  local closure=$1 allow=${2:-false} report mode reason="" casks mas_names answer=
+  local closure=$1 allow=${2:-false} report mode reason="" casks formulae taps mas_names answer=
   report=$(cleanup_sets "$closure")
   mode=$(printf '%s\n' "$report" | report_mode)
   if [ -z "$mode" ]; then
@@ -438,22 +472,28 @@ cleanup_guard() { # system store path, allow (true|false)
   esac
 
   casks=$(printf '%s\n' "$report" | report_casks)
+  formulae=$(printf '%s\n' "$report" | report_formulae)
+  taps=$(printf '%s\n' "$report" | report_taps)
   mas_names=$(printf '%s\n' "$report" | report_mas | awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }')
-  if [ -z "$casks" ] && [ -z "$mas_names" ]; then
-    say "Homebrew cleanup in $closure: no casks or App Store apps to remove"
+  if [ -z "$casks" ] && [ -z "$formulae" ] && [ -z "$taps" ] && [ -z "$mas_names" ]; then
+    say "Homebrew cleanup in $closure: no casks, formulae, taps or App Store apps to remove"
     return 0
   fi
   if [ -n "$casks" ]; then
     if [ "$mode" = zap ]; then
-      say "casks to zap:"
+      list_removals "casks to zap:" "$casks"
     else
-      say "casks to remove:"
+      list_removals "casks to remove:" "$casks"
     fi
-    printf '%s\n' "$casks" | sed 's/^/  /'
+  fi
+  if [ -n "$formulae" ]; then
+    list_removals "formulae to uninstall:" "$formulae"
+  fi
+  if [ -n "$taps" ]; then
+    list_removals "taps to untap:" "$taps"
   fi
   if [ -n "$mas_names" ]; then
-    say "App Store apps to uninstall:"
-    printf '%s\n' "$mas_names" | sed 's/^/  /'
+    list_removals "App Store apps to uninstall:" "$mas_names"
   fi
   if [ "$allow" = true ]; then
     warning "continuing because --allow-cleanup was passed"

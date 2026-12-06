@@ -34,23 +34,25 @@ is the repository root, and is `0` otherwise.
 ## diff
 
 ```json
-{ "drift": false, "cleanup": "zap", "casks_to_remove": [], "app_store_apps_to_uninstall": [] }
+{ "drift": false, "cleanup": "zap", "casks_to_remove": [], "formulae_to_uninstall": [], "taps_to_untap": [], "app_store_apps_to_uninstall": [] }
 ```
 
 ```json
-{ "drift": true, "next": "store path", "current": "store path", "cleanup": "zap", "casks_to_remove": ["font-geist"], "app_store_apps_to_uninstall": [{ "id": 1234567890, "name": "Example App" }] }
+{ "drift": true, "next": "store path", "current": "store path", "cleanup": "zap", "casks_to_remove": ["font-geist"], "formulae_to_uninstall": ["example-formula"], "taps_to_untap": ["user/tap"], "app_store_apps_to_uninstall": [{ "id": 1234567890, "name": "Example App" }] }
 ```
 
 `drift` is true when the built system differs from `/run/current-system`; the
 task then exits 1. `cleanup` is the removal mode of the closure the diff
 would activate: `none`, `cleanup` or `zap`, or `unknown` when the helper
 cannot read the closure (for example no `brew` or `mas`, a failing
-`mas list` or dry run, or an unrecognised `activate` script). `casks_to_remove` comes from that closure's
+`mas list` or dry run, a non-empty cleanup section it does not recognise, or
+an unrecognised `activate` script). `casks_to_remove`,
+`formulae_to_uninstall` and `taps_to_untap` come from that closure's
 `brew bundle cleanup --file=<Brewfile>` dry run; `app_store_apps_to_uninstall`
 compares the closure's `mas list` with the Brewfile's `mas` ids. With `zap`
-the casks lose their data too; with mode `none` nothing is removed and both
-lists are `[]`.
-Both lists are reporting only while known: a set the closure cannot answer
+the casks lose their data too; with mode `none` nothing is removed and all
+four lists are `[]`.
+All lists are reporting only while known: a set the closure cannot answer
 for is `null`, never `[]`, and makes the task exit 2.
 
 ## doctor

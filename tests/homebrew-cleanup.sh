@@ -26,11 +26,50 @@ file=
 for arg in "$@"; do
   case $arg in --file=*) file=${arg#--file=} ;; esac
 done
-case $(sed -n 's/^# case: //p' "$file" | head -n 1) in
+marker=$(sed -n 's/^# case: //p' "$file" | head -n 1)
+case $marker in
   empty) exit 0 ;;
   removals)
     cask=$(sed -n 's/^cask "\(.*\)"$/\1/p' "$file" | head -n 1)
     printf 'Would uninstall casks:\n%s\nWould untap:\nsome/tap\n' "$cask"
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  formulae)
+    printf 'Would uninstall formulae:\nfoo\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  taps)
+    printf 'Would untap:\nsome/tap\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  mixed)
+    cask=$(sed -n 's/^cask "\(.*\)"$/\1/p' "$file" | head -n 1)
+    printf 'Would uninstall casks:\n%s\n' "$cask"
+    printf 'Would uninstall formulae:\nfoo\n'
+    printf 'Would untap:\nsome/tap\n'
+    printf 'Would uninstall Mac App Store apps:\nIgnored Store App (9999999999)\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  unexpected)
+    printf 'Would uninstall npm Packages:\nnpm-tool\n'
+    printf 'Run `brew bundle cleanup --force` to make these changes.\n'
+    exit 1
+    ;;
+  large-unexpected | large-formulae)
+    case $marker in
+      large-unexpected) printf 'Would uninstall npm Packages:\n' ;;
+      *) printf 'Would uninstall formulae:\n' ;;
+    esac
+    # More than the 64 KiB pipe buffer, so a reader that exits early would
+    # break the writer under pipefail
+    # ([#37](https://github.com/ranokay/dotfiles/issues/37)).
+    for ((i = 0; i < 10000; i++)); do
+      printf 'pkg-%s\n' "$i"
+    done
     printf 'Run `brew bundle cleanup --force` to make these changes.\n'
     exit 1
     ;;
@@ -80,6 +119,18 @@ make_closure() { # name, Brewfile marker, mas bin dir, flags, cask, declare mas
 
 sets() { bash -c 'set -euo pipefail; . "$1"; cleanup_sets "$2"' _ "$lib" "$1"; }
 guard() { bash -c 'set -euo pipefail; . "$1"; cleanup_guard "$2" "$3"' _ "$lib" "$1" "$2"; }
+expect_guard_lists() { # closure, records, heading, name
+  local out status
+  out=$(sets "$1")
+  [ "$out" = "$2" ] || fail "removal records are '$out', want '$2'"
+  status=0
+  out=$(guard "$1" false </dev/null 2>&1) || status=$?
+  [ "$status" -eq 1 ] || fail "$3 without a TTY exited $status, want 1"
+  case $out in
+    *"$3"*"$4"*) ;;
+    *) fail "the guard did not print '$3' with '$4': $out" ;;
+  esac
+}
 
 # A closure without a bundle line removes nothing; the guard skips.
 mkdir -p "$work/none"
@@ -96,8 +147,11 @@ out=$(sets "$work/empty")
 out=$(guard "$work/empty" false </dev/null) ||
   fail "the guard rejected an empty removal set"
 case $out in
-  *"no casks or App Store apps to remove"*) ;;
+  *"no casks, formulae, taps or App Store apps to remove"*) ;;
   *) fail "the guard did not report an empty set: $out" ;;
+esac
+case $out in
+  *"Proceed with Homebrew cleanup?"*) fail "the guard asked about an empty set: $out" ;;
 esac
 
 # A closure with cleanup flags but no removal flags skips the check too.
@@ -105,11 +159,11 @@ make_closure plain removals "" "--no-upgrade"
 out=$(sets "$work/plain")
 [ "$out" = $'mode\tnone' ] || fail "cleanup none returned '$out'"
 
-# Non-empty sets: casks come from brew, App Store rows from mas list and the
-# Brewfile, never from the dry run's (possibly missing) section.
+# App Store rows come from mas list and the Brewfile, never the dry run's
+# sections ([#47](https://github.com/ranokay/dotfiles/issues/47)).
 make_closure removals removals "$work/mas-ok"
 out=$(sets "$work/removals")
-want=$'mode\tzap\ncask\talpha\nmas\t3333333333\tThree Beta'
+want=$'mode\tzap\ncask\talpha\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
 [ "$out" = "$want" ] || fail "removal records are '$out', want '$want'"
 
 status=0
@@ -144,6 +198,67 @@ esac
 case $out in
   *"casks to zap:"*) fail "cleanup without zap said zap: $out" ;;
 esac
+
+make_closure formulae formulae ""
+expect_guard_lists "$work/formulae" $'mode\tzap\nformula\tfoo' "formulae to uninstall:" foo
+
+make_closure taps taps ""
+expect_guard_lists "$work/taps" $'mode\tzap\ntap\tsome/tap' "taps to untap:" some/tap
+
+make_closure mixed mixed "$work/mas-ok"
+out=$(sets "$work/mixed")
+want=$'mode\tzap\ncask\talpha\nformula\tfoo\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
+[ "$out" = "$want" ] || fail "mixed records are '$out', want '$want'"
+status=0
+out=$(guard "$work/mixed" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "a mixed set without a TTY exited $status, want 1"
+for heading in "casks to zap:" "formulae to uninstall:" "taps to untap:" "App Store apps to uninstall:"; do
+  case $out in
+    *"$heading"*) ;;
+    *) fail "the guard did not print '$heading': $out" ;;
+  esac
+done
+case $out in
+  *"Ignored Store App"*) fail "the guard listed the dry run's App Store section: $out" ;;
+esac
+
+make_closure unexpected unexpected ""
+out=$(sets "$work/unexpected")
+case $out in
+  *$'mode\tunknown'*"Would uninstall npm Packages:"*) ;;
+  *) fail "an unknown section returned '$out'" ;;
+esac
+status=0
+out=$(guard "$work/unexpected" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "an unknown section exited $status, want 2"
+case $out in
+  *"Would uninstall npm Packages:"*) ;;
+  *) fail "the guard did not name the unknown heading: $out" ;;
+esac
+status=0
+out=$(guard "$work/unexpected" true </dev/null 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "an unknown section with --allow-cleanup exited $status, want 0: $out"
+
+make_closure large-unexpected large-unexpected ""
+status=0
+out=$(sets "$work/large-unexpected" 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "a large unknown section exited $status, want 0: $out"
+case $out in
+  *$'mode\tunknown'*"Would uninstall npm Packages:"*) ;;
+  *) fail "a large unknown section returned '$out'" ;;
+esac
+status=0
+out=$(guard "$work/large-unexpected" true </dev/null 2>&1) || status=$?
+[ "$status" -eq 0 ] || fail "a large unknown section with --allow-cleanup exited $status, want 0: $out"
+
+make_closure large-formulae large-formulae ""
+status=0
+guard "$work/large-formulae" true >"$work/large-formulae.log" 2>&1 || status=$?
+[ "$status" -eq 0 ] || fail "a large known set with --allow-cleanup exited $status, want 0"
+grep -qx 'formulae to uninstall:' "$work/large-formulae.log" ||
+  fail "a large known set did not name the formulae"
+grep -qx '  pkg-9999' "$work/large-formulae.log" ||
+  fail "a large known set did not list the last formula"
 
 # A dry run that fails without a removal section is unknown (2), never empty.
 make_closure broken error ""
@@ -195,7 +310,7 @@ case $out in
   *) fail "the guard did not name the mas failure: $out" ;;
 esac
 case $out in
-  *"no casks or App Store apps to remove"*) fail "a failed mas read was treated as empty: $out" ;;
+  *"no casks, formulae, taps or App Store apps to remove"*) fail "a failed mas read was treated as empty: $out" ;;
 esac
 
 # Declared-cask reading still backs doctor.

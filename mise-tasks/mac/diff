@@ -23,15 +23,25 @@ reason=$(printf '%s\n' "$report" | report_reason)
 unknown=false
 if [ "$cleanup" = unknown ]; then
   unknown=true
-  casks="unknown (${reason:-unreadable closure})"
-  app_store="unknown (${reason:-unreadable closure})"
+  unreadable="unknown (${reason:-unreadable closure})"
+  casks=$unreadable
+  formulae=$unreadable
+  taps=$unreadable
+  app_store=$unreadable
   casks_json=null
+  formulae_json=null
+  taps_json=null
   app_store_json=null
 else
-  casks=$(printf '%s\n' "$report" | report_casks | paste -sd ' ' -)
+  casks=$(printf '%s\n' "$report" | report_space_joined report_casks)
   casks=${casks:-none}
-  casks_json=$(printf '%s\n' "$report" | report_casks |
-    jq -R -s 'split("\n") | map(select(length > 0))')
+  casks_json=$(printf '%s\n' "$report" | report_json report_casks)
+  formulae=$(printf '%s\n' "$report" | report_space_joined report_formulae)
+  formulae=${formulae:-none}
+  formulae_json=$(printf '%s\n' "$report" | report_json report_formulae)
+  taps=$(printf '%s\n' "$report" | report_space_joined report_taps)
+  taps=${taps:-none}
+  taps_json=$(printf '%s\n' "$report" | report_json report_taps)
   app_store=$(printf '%s\n' "$report" | report_mas |
     awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
   app_store=${app_store:-none}
@@ -45,11 +55,14 @@ verb=remove
 
 if [ "$next" = "$current" ]; then
   if [ "$json" = true ]; then
-    jq -n --argjson casks "$casks_json" --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
-      '{ drift: false, cleanup: $cleanup, casks_to_remove: $casks, app_store_apps_to_uninstall: $apps }'
+    jq -n --argjson casks "$casks_json" --argjson formulae "$formulae_json" \
+      --argjson taps "$taps_json" --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
+      '{ drift: false, cleanup: $cleanup, casks_to_remove: $casks, formulae_to_uninstall: $formulae, taps_to_untap: $taps, app_store_apps_to_uninstall: $apps }'
   else
     say "no drift"
     say "casks to $verb: $casks"
+    say "formulae to uninstall: $formulae"
+    say "taps to untap: $taps"
     say "App Store apps to uninstall: $app_store"
   fi
   if [ "$unknown" = true ]; then
@@ -60,8 +73,9 @@ fi
 
 if [ "$json" = true ]; then
   jq -n --arg next "$next" --arg current "$current" --argjson casks "$casks_json" \
+    --argjson formulae "$formulae_json" --argjson taps "$taps_json" \
     --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
-    '{ drift: true, next: $next, current: $current, cleanup: $cleanup, casks_to_remove: $casks, app_store_apps_to_uninstall: $apps }'
+    '{ drift: true, next: $next, current: $current, cleanup: $cleanup, casks_to_remove: $casks, formulae_to_uninstall: $formulae, taps_to_untap: $taps, app_store_apps_to_uninstall: $apps }'
   if [ "$unknown" = true ]; then
     exit 2
   fi
@@ -70,6 +84,8 @@ fi
 
 say "drift: $next"
 say "casks to $verb: $casks"
+say "formulae to uninstall: $formulae"
+say "taps to untap: $taps"
 say "App Store apps to uninstall: $app_store"
 closure_diff "$next" "$current"
 if [ "$unknown" = true ]; then
