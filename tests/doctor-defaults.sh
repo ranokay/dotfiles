@@ -24,9 +24,9 @@ cat >"$work/bin/defaults" <<'EOF'
 #!/usr/bin/env bash
 # defaults [-currentHost] read <domain> <key>: answer from DEFAULTS_TABLE,
 # or from DEFAULTS_HOST_TABLE for -currentHost.
-table=$DEFAULTS_TABLE
+table=${DEFAULTS_TABLE:?}
 if [ "$1" = -currentHost ]; then
-  table=$DEFAULTS_HOST_TABLE
+  table=${DEFAULTS_HOST_TABLE:?}
   shift
 fi
 awk -F '\t' -v d="$2" -v k="$3" '$1 == d && $2 == k { print $3; found = 1 } END { exit !found }' "$table"

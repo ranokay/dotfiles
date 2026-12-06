@@ -8,6 +8,7 @@
     _1password-cli
     bat # `cat` with paging and syntax highlighting
     bun
+    dix # mac diff and mac apply print its closure diff
     eza # `ls` with git status and a tree view
     exiftool # image and video metadata, read and written directly
     fd # `find` that respects .gitignore
@@ -21,6 +22,8 @@
     jq # mac tasks read the generated expectations with this, not Apple's jq
     lazygit # terminal git UI, aliased as `lg`
     neovim
+    nh # mac clean --generations prunes generations with it (ADR 0015)
+    nix-output-monitor # `nom`: build progress for mac diff and mac apply
     nodejs # current LTS, with npx
     # Periphery Pro is proprietary; packages/periphery-cli.nix pins the release.
     inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.periphery-cli

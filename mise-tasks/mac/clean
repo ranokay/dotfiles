@@ -91,56 +91,25 @@ clean_backups() {
   [ "$found" -eq 1 ] || say "no *.before-nix-darwin files found"
 }
 
+# nh applies ADR 0015's retention to every profile: the newest N generations
+# and everything younger than the window stay, and so does each profile's
+# active generation. It removes stale gcroots (keeping one per direnv
+# project), elevates itself for the root-owned profiles, then runs store GC.
 clean_generations() {
-  local rows plan profile number action reason active_sys active_hm
-  local sys=() hm=()
+  local keep age retention
   need_expected
-  rows=$(generation_rows)
-  if [ -z "$rows" ]; then
-    say "no system or Home Manager generations found"
-    return
-  fi
-  active_sys=${MAC_ACTIVE_SYSTEM:-$(active_system_generation)}
-  active_hm=${MAC_ACTIVE_HM:-$(active_hm_generation)}
-  plan=$(printf '%s\n' "$rows" | plan_generations "$active_sys" "$active_hm")
-  # Deleting a profile's active generation would break rollback and the
-  # running system; refuse rather than guess when it cannot be identified.
-  if printf '%s\n' "$plan" | awk -F '\t' '$1 == "system" { found = 1 } END { exit !found }'; then
-    [ -n "$active_sys" ] || die "cannot identify the active system generation; refusing to prune"
-  fi
-  if printf '%s\n' "$plan" | awk -F '\t' '$1 == "home-manager" { found = 1 } END { exit !found }'; then
-    [ -n "$active_hm" ] || die "cannot identify the active Home Manager generation; refusing to prune"
-  fi
-  while IFS=$'\t' read -r profile number action reason; do
-    [ -n "$profile" ] || continue
-    if [ "$action" = delete ]; then
-      if [ "$dry" = true ]; then
-        say "would delete $profile generation $number ($reason)"
-      fi
-      case "$profile" in
-        system) sys+=("$number") ;;
-        home-manager) hm+=("$number") ;;
-      esac
-    elif [ "$dry" = true ]; then
-      say "keep $profile generation $number ($reason)"
-    fi
-  done <<<"$plan"
+  keep=$(expected '.budgets.keepGenerations')
+  age=$(expected '.budgets.generationAgeDays')
+  retention=(--keep "$keep" --keep-since "${age}d")
   if [ "$dry" = true ]; then
-    say "dry run: nothing deleted, no store GC"
+    # `nh clean all --dry` still asks for sudo. These two need no root: the
+    # system profile, and this user's profiles and gcroots.
+    "$NH" clean profile "$SYSTEM_PROFILE" --dry --no-gc "${retention[@]}"
+    "$NH" clean user --dry --no-gc --keep-one "${retention[@]}"
+    say "dry run: nothing deleted, no store GC; the real run also covers root's profiles"
     return
   fi
-  if [ ${#sys[@]} -gt 0 ]; then
-    say "deleting system generations: ${sys[*]}"
-    sudo "$NIX_ENV" -p "$SYSTEM_PROFILE" --delete-generations "${sys[@]}"
-  fi
-  if [ ${#hm[@]} -gt 0 ]; then
-    say "deleting Home Manager generations: ${hm[*]}"
-    "$NIX_ENV" -p "$HM_PROFILE" --delete-generations "${hm[@]}"
-  fi
-  # GC after pruning is the point of clean: it collects paths the deleted
-  # generations kept alive and anything else the current system does not use.
-  say "collecting store garbage"
-  sudo "$NIX" store gc
+  "$NH" clean all --keep-one "${retention[@]}"
 }
 
 case "$mode" in

@@ -24,7 +24,8 @@ says what failed otherwise.
 
 `generation` is `unknown` when the running system is not a generation link.
 `nix_store` is the space used on the `/nix` volume as `df` reports it, such as
-`19.0G`; it is `du -sh /nix/store` only when `/nix` is not a mount point.
+`19.0G`; it is `du -sh /nix/store` only when `/nix` is not a mount point,
+and `unknown` when neither answers.
 `flake_lock_age_days` is the age, in days, of the committer time of the last
 commit that touched `flake.lock`: a checkout or `git restore` does not reset
 it (a rebase that replays that commit does). It is `0` while `flake.lock` has

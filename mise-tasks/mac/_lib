@@ -17,12 +17,19 @@ EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 # MAC_SYSTEM_PROFILE is the fixture's profile root; rollback and clean read
 # the same profile the real tasks use so a fixture never touches /nix.
 SYSTEM_PROFILE=${MAC_SYSTEM_PROFILE:-/nix/var/nix/profiles/system}
-HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
+# The running system's link; MAC_RUNNING_SYSTEM is the fixtures' stand-in.
+RUNNING_SYSTEM=${MAC_RUNNING_SYSTEM:-/run/current-system}
 # Exported so shellcheck sees the absolute tools; tasks use them instead of
-# trusting sudo's PATH. MAC_NIX is the fixture's stand-in, like MAC_BREW, so
-# mac diff runs end to end without a real build.
+# trusting sudo's PATH. MAC_NIX and MAC_NIX_ENV are the fixtures' stand-ins,
+# like MAC_BREW, so mac diff and mac apply run end to end without a real
+# build or activation.
 export NIX=${MAC_NIX:-/nix/var/nix/profiles/default/bin/nix}
 export NIX_ENV=${MAC_NIX_ENV:-/nix/var/nix/profiles/default/bin/nix-env}
+# Home Manager installs these; MAC_NH, MAC_DIX and MAC_NOM are the fixtures'
+# stand-ins. Exported like NIX: clean uses NH.
+export NH=${MAC_NH:-nh}
+export DIX=${MAC_DIX:-dix}
+export NOM=${MAC_NOM:-nom}
 
 say() { printf '%s\n' "$*"; }
 warning() { printf 'warning: %s\n' "$*" >&2; }
@@ -119,8 +126,16 @@ activate_system() {
 # The system closure diff and apply inspect, validated: a stray stdout line
 # must not become a path the cleanup guard reads.
 build_system_closure() {
-  local out status=0
-  out=$("$NIX" build --no-link --print-out-paths "$DOTFILES#darwinConfigurations.mac.system") || status=$?
+  local out status=0 flake="$DOTFILES#darwinConfigurations.mac.system"
+  if use_nom; then
+    # nom reads nix's JSON log on stdin and draws progress on stderr. nix's
+    # stdout, the out path, leaves the pipe on fd 3 into $out; pipefail makes
+    # a failed build fail the pipe whatever nom exits with.
+    out=$({ "$NIX" build --no-link --print-out-paths --log-format internal-json -v "$flake" 2>&1 >&3 |
+      "$NOM" --json >&2; } 3>&1) || status=$?
+  else
+    out=$("$NIX" build --no-link --print-out-paths "$flake") || status=$?
+  fi
   [ "$status" -eq 0 ] || die "nix build failed with exit $status"
   out=$(printf '%s\n' "$out" | awk 'NF { n++; v=$0 } END { if (n == 1) print v; else exit 1 }') ||
     die "nix build did not return a single system closure"
@@ -128,14 +143,36 @@ build_system_closure() {
   printf '%s' "$out"
 }
 
-# The closure diff is longer than anyone reads, so print only its first 80
-# lines. awk reads all input: head would close the pipe, and pipefail would
-# turn the writer's SIGPIPE (141) into neither drift (1) nor an error (2).
-# The caller passes the current closure it printed, so both sides agree.
-# tests/mac-diff.sh runs a fake NIX through this pipeline. [#37]
-closure_diff() { # next closure [current closure]
-  "$NIX" store diff-closures "${2-/run/current-system}" "$1" 2>/dev/null | awk 'NR <= 80'
+# Build progress goes through nom when someone watches stderr. MAC_PROGRESS
+# overrides the guess: `nom` or `plain`; any other value is reported, not
+# silently read as auto.
+use_nom() {
+  case "${MAC_PROGRESS:-auto}" in
+    nom)
+      command -v "$NOM" >/dev/null 2>&1 || die "MAC_PROGRESS=nom, but $NOM is not on PATH"
+      return 0
+      ;;
+    plain) return 1 ;;
+    auto) ;;
+    *) warning "MAC_PROGRESS=$MAC_PROGRESS is not nom, plain or auto; guessing from the terminal" ;;
+  esac
+  [ -t 2 ] && command -v "$NOM" >/dev/null 2>&1
 }
+
+# dix groups the closure diff into changed, added and removed packages with
+# versions and size, so it is printed whole. The diff is information: a dix
+# failure warns and never turns drift (1) into an error (2). With no running
+# system (a first activation) there is nothing to diff against.
+closure_diff() { # next-closure current-closure
+  if [ -z "$2" ]; then
+    say "no running system at $RUNNING_SYSTEM; nothing to diff $1 against"
+    return 0
+  fi
+  "$DIX" diff "$2" "$1" || warning "dix could not diff the closures"
+}
+
+# The running system's closure, or nothing before the first activation.
+running_system() { readlink "$RUNNING_SYSTEM" 2>/dev/null || true; }
 
 # The one list of agent cache directories clean removes and doctor sizes.
 agent_cache_dirs() {
@@ -185,7 +222,7 @@ spotlight_status() {
 # must warn. Doctor and the fixture read the variables.
 # shellcheck disable=SC2034 # doctor and the fixture test read these
 spotlight_check() {
-  local status generation recorded path state detail findings=()
+  local status version generation recorded path state detail findings=()
   spotlight_state=warn
   spotlight_detail=
   status=$(spotlight_status)
@@ -201,11 +238,18 @@ spotlight_check() {
     spotlight_detail="no Spotlight status at $status; run mac apply"
     return 0
   fi
-  if jq -e '.version == 1' "$status" >/dev/null 2>&1; then
-    spotlight_detail="Spotlight status at $status is stale (format 1); run mac apply"
+  version=$(jq -r '.version | numbers' "$status" 2>/dev/null || true)
+  if [ -n "$version" ] && [ "$version" != 2 ]; then
+    if awk -v v="$version" 'BEGIN { exit !(v < 2) }'; then
+      spotlight_detail="Spotlight status at $status is stale (format $version); run mac apply"
+    else
+      spotlight_detail="Spotlight status at $status is format $version, newer than this doctor reads (2); update the checkout"
+    fi
     return 0
   fi
-  if ! jq -e '.version == 2 and (.paths | type == "object")' "$status" >/dev/null 2>&1; then
+  # Every entry must be an object, or a per-path lookup would read a broken
+  # entry as a missing path instead of an unreadable file.
+  if ! jq -e '.version == 2 and (.paths | type == "object") and all(.paths[]; type == "object")' "$status" >/dev/null 2>&1; then
     spotlight_detail="Spotlight status at $status is unreadable; run mac apply"
     return 0
   fi
@@ -225,7 +269,7 @@ spotlight_check() {
     detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$status" 2>/dev/null || true)
     case "$state" in
       applied) ;;
-      not-present) findings+=("$path=not-present (create it, or remove it from vars.spotlightPaths)") ;;
+      not-present) findings+=("$path=not-present${detail:+ ($detail)} (create it, or remove it from vars.spotlightPaths)") ;;
       *) findings+=("$path=${state:-missing}${detail:+ ($detail)}") ;;
     esac
   done < <(jq -r '.spotlight[]' "$EXPECTED")
@@ -592,7 +636,7 @@ previous_system_generation() {
 # PATH would be a second owner the flake does not declare, so PATH is not
 # consulted.
 mas_command() {
-  local line system=${MAC_RUNNING_SYSTEM:-/run/current-system}
+  local line system=$RUNNING_SYSTEM
   if [ -n "${MAC_MAS:-}" ]; then
     printf '%s' "$MAC_MAS"
     return 0
@@ -604,24 +648,26 @@ mas_command() {
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
 # /nix is its own APFS volume, so df reads its usage in milliseconds where du
 # walks the whole store for about 20 s (#57). A /nix that is not a mount point
-# would report its parent volume through df, so that falls back to du.
+# would report its parent volume through df, so that falls back to du. -P
+# keeps one line per filesystem with the used KiB in the third column; a row
+# that is not /nix or has no number is no answer, and so is an empty du.
 nix_size() {
-  local line
-  line=$(df -k /nix 2>/dev/null | awk 'NR == 2') || true
-  if [ -n "$line" ] && [ "$(awk '{ print $NF }' <<<"$line")" = /nix ]; then
+  local line size=
+  line=$(df -Pk /nix 2>/dev/null | awk 'NR == 2') || true
+  if awk '$NF == "/nix" && $3 ~ /^[0-9]+$/ { found = 1 } END { exit !found }' <<<"$line"; then
     awk '{ printf "%.1fG\n", $3 / 1024 / 1024 }' <<<"$line"
-  else
-    du -sh /nix/store 2>/dev/null | awk '{ print $1 }'
+    return
   fi
+  size=$(du -sh /nix/store 2>/dev/null | awk '{ print $1 }') || true
+  printf '%s\n' "${size:-unknown}"
 }
 
 # The OS PATH base directories; doctor reads these instead of listing them,
 # and scans /usr/local/bin separately because it is still a shadow zone.
 os_path_dirs() { sed '/^[[:space:]]*$/d' /etc/paths; }
 
-# The generation a profile is currently running. A missing answer is not a
-# reason to guess: clean refuses to prune a profile whose active generation
-# it cannot identify.
+# The system generation the machine is running, for mac status; empty when
+# /run/current-system is not one of the profile's links.
 active_system_generation() {
   local link number current
   current=$(readlink /run/current-system 2>/dev/null) || return 0
@@ -634,84 +680,12 @@ active_system_generation() {
   done
 }
 
-active_hm_generation() {
-  local link number target current name
-  current=$(readlink "$HM_PROFILE" 2>/dev/null) || return 0
-  name=${current##*/}
-  if [[ $name =~ ^home-manager-([0-9]+)-link$ ]]; then
-    printf '%s' "${BASH_REMATCH[1]}"
-    return 0
-  fi
-  for link in "$HM_PROFILE"-*-link; do
-    [ -L "$link" ] || continue
-    target=$(readlink "$link")
-    [ "$target" = "$current" ] || continue
-    number=${link##*/home-manager-}
-    printf '%s' "${number%-link}"
-    return 0
-  done
-}
-
-# Rows of profile<TAB>number<TAB>age-days. MAC_GENERATIONS_FILE replaces the
-# live profiles with a fixture, which is how tests/generations.sh drives the
-# selection without touching real links.
-generation_rows() {
-  local link number mtime age now
-  now=$(date +%s)
-  if [ -n "${MAC_GENERATIONS_FILE:-}" ]; then
-    cat "$MAC_GENERATIONS_FILE"
-    return 0
-  fi
+# The system profile's generation links. Home Manager runs inside nix-darwin,
+# so it has no profile of its own.
+system_generation_count() {
+  local link count=0
   for link in "$SYSTEM_PROFILE"-*-link; do
-    [ -L "$link" ] || continue
-    number=${link##*/system-}
-    number=${number%-link}
-    mtime=$(/usr/bin/stat -f %m "$link" 2>/dev/null) || continue
-    age=$(((now - mtime) / 86400))
-    [ "$age" -ge 0 ] || age=0
-    printf 'system\t%s\t%s\n' "$number" "$age"
+    if [ -L "$link" ]; then count=$((count + 1)); fi
   done
-  for link in "$HM_PROFILE"-*-link; do
-    [ -L "$link" ] || continue
-    number=${link##*/home-manager-}
-    number=${number%-link}
-    mtime=$(/usr/bin/stat -f %m "$link" 2>/dev/null) || continue
-    age=$(((now - mtime) / 86400))
-    [ "$age" -ge 0 ] || age=0
-    printf 'home-manager\t%s\t%s\n' "$number" "$age"
-  done
-}
-
-# Keep the newest N generations by number, everything at most max-age days
-# old, and the active generation of either profile. Print one decision per
-# row: profile<TAB>number<TAB>keep|delete<TAB>reason.
-plan_generations() {
-  local active_sys=$1 active_hm=$2 keep max_age
-  keep=$(expected '.budgets.keepGenerations')
-  max_age=$(expected '.budgets.generationAgeDays')
-  awk -F '\t' -v OFS='\t' -v keep="$keep" -v max_age="$max_age" \
-    -v active_sys="$active_sys" -v active_hm="$active_hm" '
-    { profile[NR] = $1; number[NR] = $2; age[NR] = $3 }
-    END {
-      # Rank within the profile: how many generations have a higher number.
-      # The newest ten are the ten lowest ranks, even when numbers have gaps.
-      for (i = 1; i <= NR; i++) {
-        rankOf[i] = 0
-        for (j = 1; j <= NR; j++)
-          if (profile[j] == profile[i] && number[j] + 0 > number[i] + 0) rankOf[i]++
-      }
-      for (i = 1; i <= NR; i++) {
-        p = profile[i]; n = number[i] + 0; a = age[i] + 0
-        active = (p == "system" && active_sys != "" && n == active_sys + 0) \
-          || (p == "home-manager" && active_hm != "" && n == active_hm + 0)
-        if (active)
-          print p, n, "keep", "active generation"
-        else if (rankOf[i] < keep)
-          print p, n, "keep", "newest " keep
-        else if (a <= max_age)
-          print p, n, "keep", "younger than " max_age " days"
-        else
-          print p, n, "delete", "older than " max_age " days and outside the newest " keep
-      }
-    }'
+  printf '%s' "$count"
 }

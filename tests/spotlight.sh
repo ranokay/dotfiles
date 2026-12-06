@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The Spotlight doctor row reads the status activation wrote. These fixtures
 # drive both the helper and the doctor task itself: missing, stale, applied,
-# failed, not-present, a version 1 file, malformed, a path the status does not
-# mention, the expected.json status path, an empty path list, and an empty
-# status path.
+# failed, not-present, a version 1 or 3 file, a non-object entry, malformed,
+# a path the status does not mention, the expected.json status path, an
+# empty path list, and an empty status path.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -103,12 +103,23 @@ status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current failed applied
 expect "activation failed" warn "/nix=failed"
 
 status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied not-present
-expect "path not present" warn "/Users/fixture/Developer=not-present (create it, or remove it from vars.spotlightPaths)"
+expect "path not present" warn "/Users/fixture/Developer=not-present (fixture) (create it, or remove it from vars.spotlightPaths)"
 
 status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
 jq '.version = 1' "$MAC_SPOTLIGHT_STATUS" >"$scratch/v1.json"
 mv "$scratch/v1.json" "$MAC_SPOTLIGHT_STATUS"
 expect "version 1 status" warn "stale (format 1)"
+
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
+jq '.version = 3' "$MAC_SPOTLIGHT_STATUS" >"$scratch/v3.json"
+mv "$scratch/v3.json" "$MAC_SPOTLIGHT_STATUS"
+expect "version 3 status" warn "format 3, newer than this doctor reads (2); update the checkout"
+
+# A broken entry makes the file unreadable, not the path missing.
+status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
+jq '.paths["/nix"] = "applied"' "$MAC_SPOTLIGHT_STATUS" >"$scratch/entry.json"
+mv "$scratch/entry.json" "$MAC_SPOTLIGHT_STATUS"
+expect "non-object entry" warn "is unreadable"
 
 status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
 expect "applied" ok "verified at last activation (generation gen-current)"

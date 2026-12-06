@@ -11,7 +11,7 @@ json=${usage_json:-false}
 need_repo
 
 next=$(build_system_closure)
-current=$(readlink /run/current-system 2>/dev/null || true)
+current=$(running_system)
 
 # The removal sets belong to the next closure, not the working tree: its
 # activate script embeds the Brewfile and cleanup flags ([#34]). A set the
