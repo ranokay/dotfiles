@@ -183,9 +183,9 @@ run_diff "$unknown" true "$scratch/unknown.json" || status=$?
 [ "$status" -eq 2 ] || fail "unknown json" "exit $status, want 2: $(cat "$scratch/unknown.json")"
 assert_json "unknown json drift" "$scratch/unknown.json" '.drift == true'
 assert_json "unknown json cleanup" "$scratch/unknown.json" '.cleanup == "unknown"'
-assert_json "unknown json casks" "$scratch/unknown.json" '.casks_to_remove == null'
-assert_json "unknown json formulae" "$scratch/unknown.json" '.formulae_to_uninstall == null'
-assert_json "unknown json taps" "$scratch/unknown.json" '.taps_to_untap == null'
-assert_json "unknown json apps" "$scratch/unknown.json" '.app_store_apps_to_uninstall == null'
+assert_json "unknown json casks" "$scratch/unknown.json" 'has("casks_to_remove") and .casks_to_remove == null'
+assert_json "unknown json formulae" "$scratch/unknown.json" 'has("formulae_to_uninstall") and .formulae_to_uninstall == null'
+assert_json "unknown json taps" "$scratch/unknown.json" 'has("taps_to_untap") and .taps_to_untap == null'
+assert_json "unknown json apps" "$scratch/unknown.json" 'has("app_store_apps_to_uninstall") and .app_store_apps_to_uninstall == null'
 
 printf 'ok mac diff\n'
