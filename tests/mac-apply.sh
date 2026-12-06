@@ -3,6 +3,11 @@
 # second evaluation between the guard and activation (darwin-rebuild switch
 # --flake) could activate a different system. The stub nix returns a new
 # closure on every build, so a second build would be caught.
+#
+# Without the MAC_ACTIVATE seam, activation is what the pinned
+# `darwin-rebuild switch` does: `nix-env -p <profile> --set <closure>` (the
+# new generation link), then `<closure>/activate` (which links
+# /run/current-system), both as root. Stub sudo and nix-env record the order.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,7 +24,10 @@ touch "$work/dotfiles/flake.nix"
 for n in 1 2; do
   mkdir -p "$work/closure-$n"
   # No bundle line: the guard finds nothing to remove and does not ask.
-  printf 'echo activated\n' >"$work/closure-$n/activate"
+  cat >"$work/closure-$n/activate" <<'EOF'
+#!/usr/bin/env bash
+printf 'activate %s\n' "$0" >>"$STUB_DIR/log"
+EOF
   chmod +x "$work/closure-$n/activate"
 done
 
@@ -33,17 +41,51 @@ EOF
 cat >"$work/bin/activate" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >>"$STUB_DIR/activated"
+printf 'activated\n' >>"$STUB_DIR/log"
 EOF
-printf '#!/usr/bin/env bash\nexit 0\n' >"$work/bin/doctor"
-chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/doctor"
+cat >"$work/bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >>"$STUB_DIR/log"
+exec "$@"
+EOF
+cat >"$work/bin/nix-env" <<'EOF'
+#!/usr/bin/env bash
+printf 'nix-env %s\n' "$*" >>"$STUB_DIR/log"
+EOF
+cat >"$work/bin/doctor" <<'EOF'
+#!/usr/bin/env bash
+printf 'doctor\n' >>"$STUB_DIR/log"
+EOF
+chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/sudo" "$work/bin/nix-env" "$work/bin/doctor"
 
-STUB_DIR=$work MAC_DOTFILES="$work/dotfiles" MAC_NIX="$work/bin/nix" \
-  MAC_ACTIVATE="$work/bin/activate" MAC_DOCTOR="$work/bin/doctor" \
-  MAC_HOMEBREW_TAPS="$work/taps" \
-  bash "$here/../mise-tasks/mac/apply" >"$work/out" 2>&1 ||
-  fail "apply" "exit $?: $(cat "$work/out")"
+apply() { # env...
+  local status=0
+  rm -f "$work/builds" "$work/activated" "$work/log"
+  env STUB_DIR="$work" MAC_DOTFILES="$work/dotfiles" MAC_NIX="$work/bin/nix" \
+    MAC_DOCTOR="$work/bin/doctor" MAC_HOMEBREW_TAPS="$work/taps" \
+    MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" "$@" \
+    bash "$here/../mise-tasks/mac/apply" >"$work/out" 2>&1 || status=$?
+  [ "$status" -eq 0 ] || fail "apply" "exit $status: $(cat "$work/out")"
+}
 
+apply MAC_ACTIVATE="$work/bin/activate"
 [ "$(cat "$work/builds")" = 1 ] || fail "apply" "built $(cat "$work/builds") times, want 1"
 [ "$(cat "$work/activated")" = "$work/closure-1" ] ||
   fail "apply" "activated [$(cat "$work/activated")], want the guarded $work/closure-1"
+[ "$(cat "$work/log")" = "$(printf 'activated\ndoctor')" ] ||
+  fail "apply" "order [$(cat "$work/log")], want activation then doctor"
 printf 'ok apply activates the guarded closure\n'
+
+profile=$work/profiles/system
+apply MAC_NIX_ENV="$work/bin/nix-env" MAC_SYSTEM_PROFILE="$profile"
+want=$(printf '%s\n' \
+  "sudo $work/bin/nix-env -p $profile --set $work/closure-1" \
+  "nix-env -p $profile --set $work/closure-1" \
+  "sudo $work/closure-1/activate" \
+  "activate $work/closure-1/activate" \
+  doctor)
+[ "$(cat "$work/log")" = "$want" ] || fail "switch steps" "got:
+$(cat "$work/log")
+want:
+$want"
+printf 'ok apply sets the profile, then activates, as darwin-rebuild switch does\n'

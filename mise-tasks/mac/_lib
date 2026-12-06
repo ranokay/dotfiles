@@ -22,7 +22,7 @@ HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
 # trusting sudo's PATH. MAC_NIX is the fixture's stand-in, like MAC_BREW, so
 # mac diff runs end to end without a real build.
 export NIX=${MAC_NIX:-/nix/var/nix/profiles/default/bin/nix}
-export NIX_ENV=/nix/var/nix/profiles/default/bin/nix-env
+export NIX_ENV=${MAC_NIX_ENV:-/nix/var/nix/profiles/default/bin/nix-env}
 
 say() { printf '%s\n' "$*"; }
 warning() { printf 'warning: %s\n' "$*" >&2; }
