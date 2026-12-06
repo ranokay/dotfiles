@@ -69,7 +69,9 @@ bump() {
   cp "$path" "$backup"
 
   local old
-  old=$(sed -n -E 's/^[[:space:]]*version = "(.*)";$/\1/p' "$path" | head -n 1)
+  # The first match only, without a pipe into head: under pipefail a SIGPIPE
+  # to sed would fail the read. BSD and GNU sed both take this form.
+  old=$(sed -n -E '/^[[:space:]]*version = "(.*)";$/{s//\1/p;q;}' "$path")
   [[ -n "$old" ]] || die "$name: cannot read the pinned version from $file"
 
   local list
@@ -117,7 +119,7 @@ bump() {
   actual=$(nix hash file --type sha256 --base16 "$tmp/asset") || die "$name: cannot hash $want"
   [[ "$actual" == "$digest" ]] ||
     die "$name: checksum mismatch for $want (published: $digest, downloaded: $actual)"
-  hash=$(nix hash convert --hash-algo sha256 --to sri "$digest") || die "$name: cannot convert the digest"
+  hash=$(nix hash convert --hash-algo sha256 --from base16 --to sri "$digest") || die "$name: cannot convert the digest"
 
   # Rewrite through a temp file: `sed -i` differs between BSD and GNU sed.
   pending=$path
