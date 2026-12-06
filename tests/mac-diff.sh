@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # mac diff prints only the first 80 lines of the closure diff, and the reader
 # must consume all input: head closes the pipe, and under pipefail the writer's
-# SIGPIPE made a long diff exit 141 instead of drift (1). The fake nix emits
-# more than the 64 KiB pipe buffer, so a reader that exits early really kills
-# the writer. The pipeline is the one mac diff calls; the call-site check keeps
-# the task calling it. [#37]
+# SIGPIPE made a long diff exit 141 instead of drift (1). The fake `nix-long`
+# emits more than the 64 KiB pipe buffer, so a reader that exits early really
+# kills the writer. The pipeline is the one mac diff calls; the call-site check
+# keeps the task calling it. [#37]
 #
 # mac diff also prints the Homebrew removals the next closure's activate
 # script declares ([#47]). The task is run end to end against a fake nix and a
@@ -26,16 +26,12 @@ fail() {
   exit 1
 }
 
-# The truncation fixture emits more than the 64 KiB pipe buffer: a reader that
-# exits early really kills the writer. [#37]
 cat >"$scratch/bin/nix-long" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >"$scratch/nix-args"
 seq 200000
 EOF
 
-# The mac diff fixture keeps the closure diff short so the task's whole stdout
-# stays assertable.
 cat >"$scratch/bin/nix" <<EOF
 #!/usr/bin/env bash
 case \${1:-} in
@@ -100,8 +96,7 @@ fi
 grep -Eq 'closure_diff[[:space:]]+"?[$][{]?next[}]?"?[[:space:]]+"?[$][{]?current[}]?"?' "$task" ||
   fail "call site" "mac diff does not pass the current closure to closure_diff"
 
-# The closure shape mac diff reads: an activate script naming a Brewfile.
-make_closure() { # name, Brewfile case marker
+make_closure() {
   local dir=$scratch/$1
   mkdir -p "$dir"
   printf '# case: %s\ncask "alpha"\n' "$2" >"$dir/Brewfile"
@@ -109,21 +104,21 @@ make_closure() { # name, Brewfile case marker
     "$dir/Brewfile" >"$dir/activate"
 }
 
-run_diff() { # closure, json (true|false), stdout file; returns the task's exit
+run_diff() {
   local status=0
   MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DOTFILES="$here/.." \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
   return "$status"
 }
 
-expect_text() { # label, expected file, actual file
+expect_text() {
   if ! cmp -s "$2" "$3"; then
     printf 'want:\n%s\ngot:\n%s\n' "$(cat "$2")" "$(cat "$3")" >&2
     fail "$1" "output differs"
   fi
 }
 
-assert_json() { # label, file, filter, jq options
+assert_json() {
   local label=$1 file=$2 filter=$3
   shift 3
   jq -e "$@" "$filter" "$file" >/dev/null || fail "$label" "$(cat "$file")"
