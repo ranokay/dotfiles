@@ -137,6 +137,7 @@ painted=$(table -u NO_COLOR CLICOLOR_FORCE=1)
 [[ $plain != *"$esc"* ]] || fail "table" "escape codes with NO_COLOR"
 [[ $painted == *"${esc}[1mcheck"* && $painted == *"${esc}[32mok     ${esc}[0m"* ]] ||
   fail "table" "no painted header or state: $painted"
+# paint emits only SGR codes (ESC[<n>m), so stripping those is enough.
 # shellcheck disable=SC2001 # the codes vary; a bash pattern cannot repeat a digit
 [ "$(sed "s/${esc}\[[0-9]*m//g" <<<"$painted")" = "$plain" ] ||
   fail "table" "the painted table is not the plain one once unpainted"

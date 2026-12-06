@@ -89,14 +89,19 @@ has_gum() { command -v "$GUM" >/dev/null 2>&1; }
 # Asks a yes/no question, no by default; gum when it is installed, a plain
 # prompt otherwise. Callers check interactive first and call it as a
 # condition (`if confirm …`): bare, a decline would trip the ERR trap and
-# exit 2. Anything but yes is no:
-# gum's decline (1), its cancel (130) and its failure alike, so a broken
-# prompt never proceeds.
+# exit 2. A decline or a cancel is no (1); a gum that fails otherwise is an
+# error (2). Neither proceeds.
 confirm() { # question
-  local answer=
+  local answer="" status=0
   if has_gum; then
-    "$GUM" confirm --default=false "$1"
-    return
+    # gum confirm: 0 yes, 1 no, 130 interrupted. Anything else is a broken
+    # prompt, an error rather than a decline.
+    "$GUM" confirm --default=false "$1" || status=$?
+    case $status in
+      0) return 0 ;;
+      1 | 130) return 1 ;;
+      *) die "gum confirm failed with exit $status" ;;
+    esac
   fi
   read -r -p "$1 [y/N] " answer || true
   case $answer in

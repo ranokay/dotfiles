@@ -30,6 +30,8 @@ EOF
 cat >"$scratch/tasks/status" <<'EOF'
 #!/usr/bin/env bash
 #MISE description="Show the generation"
+#USAGE flag "--at:time" help="Colon in the flag"
+#USAGE flag "--dry-run" help="Second flag"
 EOF
 cat >"$scratch/tasks/_lib" <<'EOF'
 #MISE description="Shared helpers"
@@ -94,18 +96,15 @@ printf 'ok %s\n' "$name"
 
 # The installed program has no MAC_TASKS; inside the repository it reads the
 # repo copy, with or without a trailing slash on the checkout's path.
-in_repo() { (cd "$scratch/dotfiles" && env -u MAC_TASKS "$@" bash "$mac" "${args[@]}"); }
+in_repo() { (cd "$scratch/dotfiles" && env -u MAC_TASKS "$@"); } # [VAR=value...] command...
 
 name="inside the repository the repo copy wins"
-args=()
-out=$(in_repo) || fail "$name" "exited $?"
+out=$(in_repo bash "$mac") || fail "$name" "exited $?"
 [[ $out == *"repo-only"* ]] || fail "$name" "missing the repo task: $out"
 [[ $out != *"doctor"* ]] || fail "$name" "listed the global tasks inside the repository"
-args=(repo-only)
-in_repo || fail "$name" "repo-only exited $?"
+in_repo bash "$mac" repo-only || fail "$name" "repo-only exited $?"
 [ "$(cat "$scratch/mise-args")" = "run mac:repo-only --" ] || fail "$name" "mise got '$(cat "$scratch/mise-args")'"
-args=()
-out=$(in_repo MAC_DOTFILES="$scratch/dotfiles/") || fail "$name" "exited $? with a trailing slash"
+out=$(in_repo MAC_DOTFILES="$scratch/dotfiles/" bash "$mac") || fail "$name" "exited $? with a trailing slash"
 [[ $out == *"repo-only"* ]] || fail "$name" "a trailing slash on MAC_DOTFILES hid the repo copy: $out"
 printf 'ok %s\n' "$name"
 
@@ -138,26 +137,29 @@ printf 'ok %s\n' "$name"
 name="color follows NO_COLOR and CLICOLOR_FORCE"
 [[ $(CLICOLOR_FORCE=1 run) == *"${esc}[1mdoctor"* ]] || fail "$name" "no bold with CLICOLOR_FORCE"
 [[ $(NO_COLOR=1 CLICOLOR_FORCE=1 run) != *"$esc"* ]] || fail "$name" "escape codes with NO_COLOR"
-paint() { bash -c '. "$1"; paint 1 "$2" text; warning text 2>&1' _ "$lib" "$1"; }
-[ "$(CLICOLOR_FORCE=1 paint ok)" = "${esc}[32mtext${esc}[0m${esc}[33mwarning:${esc}[0m text" ] ||
-  fail "$name" "_lib painted '$(CLICOLOR_FORCE=1 paint ok)'"
-[ "$(paint ok)" = "textwarning: text" ] || fail "$name" "_lib painted a pipe: '$(paint ok)'"
-[ "$(NO_COLOR=1 CLICOLOR_FORCE=1 paint fail)" = "textwarning: text" ] ||
+lib_paint() { bash -c '. "$1"; paint 1 "$2" text; warning text 2>&1' _ "$lib" "$1"; }
+got=$(CLICOLOR_FORCE=1 lib_paint ok)
+[ "$got" = "${esc}[32mtext${esc}[0m${esc}[33mwarning:${esc}[0m text" ] || fail "$name" "_lib painted '$got'"
+got=$(lib_paint ok)
+[ "$got" = "textwarning: text" ] || fail "$name" "_lib painted a pipe: '$got'"
+[ "$(NO_COLOR=1 CLICOLOR_FORCE=1 lib_paint fail)" = "textwarning: text" ] ||
   fail "$name" "_lib painted with NO_COLOR"
 lib_call() { bash -c '. "$1"; shift; "$@"' _ "$lib" "$@"; }
-[ "$(CLICOLOR_FORCE=1 lib_call section head)" = "${esc}[1mhead${esc}[0m" ] ||
-  fail "$name" "section printed '$(CLICOLOR_FORCE=1 lib_call section head)'"
+got=$(CLICOLOR_FORCE=1 lib_call section head)
+[ "$got" = "${esc}[1mhead${esc}[0m" ] || fail "$name" "section printed '$got'"
 # A style paint does not know prints plain, never as a bold header.
-[ "$(CLICOLOR_FORCE=1 lib_call paint 1 skip text)" = text ] ||
-  fail "$name" "an unknown style painted '$(CLICOLOR_FORCE=1 lib_call paint 1 skip text)'"
+got=$(CLICOLOR_FORCE=1 lib_call paint 1 skip text)
+[ "$got" = text ] || fail "$name" "an unknown style painted '$got'"
 printf 'ok %s\n' "$name"
 
 name="--commands and --flags list what help shows"
-[ "$(run --commands)" = "$(printf 'doctor\tAudit the machine\nstatus\tShow the generation')" ] ||
-  fail "$name" "--commands printed '$(run --commands)'"
-[ "$(run --flags doctor)" = "$(printf -- '--json\tMachine-readable output')" ] ||
-  fail "$name" "--flags doctor printed '$(run --flags doctor)'"
-[ -z "$(run --flags status)" ] || fail "$name" "--flags status printed '$(run --flags status)'"
+got=$(run --commands)
+[ "$got" = "$(printf 'doctor\tAudit the machine\nstatus\tShow the generation')" ] ||
+  fail "$name" "--commands printed '$got'"
+got=$(run --flags status)
+[ "$got" = "$(printf -- '--at:time\tColon in the flag\n--dry-run\tSecond flag')" ] ||
+  fail "$name" "--flags status printed '$got'"
+got=$(run --flags repo-only 2>/dev/null) && fail "$name" "--flags accepted a task outside MAC_TASKS: '$got'"
 for args in "--flags" "--flags nope" "--flags _lib" "--flags hidden-task" "--flags doctor status"; do
   status=0
   # shellcheck disable=SC2086 # each row is several arguments
@@ -183,10 +185,19 @@ complete() { # words...
     _describe() { print -rl -- "${(@P)4}"; }
     shift; words=("$@"); CURRENT=$#; _mac' _ "$scratch/fpath" "$@"
 }
-[ "$(complete mac "")" = "$(printf 'doctor:Audit the machine\nstatus:Show the generation')" ] ||
-  fail "$name" "commands: '$(complete mac "")'"
-[ "$(complete mac doctor "")" = "--json:Machine-readable output" ] ||
-  fail "$name" "flags: '$(complete mac doctor "")'"
+got=$(complete mac "")
+[ "$got" = "$(printf 'doctor:Audit the machine\nstatus:Show the generation')" ] || fail "$name" "commands: '$got'"
+# A colon in a flag is escaped, since _describe splits at the first one.
+got=$(complete mac status "")
+[ "$got" = "$(printf '%s\n' '--at\:time:Colon in the flag' '--dry-run:Second flag')" ] || fail "$name" "flags: '$got'"
+printf 'ok %s\n' "$name"
+
+name="zsh completion offers nothing when mac fails"
+mkdir -p "$scratch/failbin"
+printf '#!/usr/bin/env bash\nprintf "mac: broken\\n" >&2\nexit 2\n' >"$scratch/failbin/mac"
+chmod +x "$scratch/failbin/mac"
+got=$(PATH="$scratch/failbin:$PATH" complete mac "" 2>&1) || fail "$name" "the completion failed: $got"
+[ -z "$got" ] || fail "$name" "offered '$got'"
 printf 'ok %s\n' "$name"
 
 printf 'ok mac-cli\n'

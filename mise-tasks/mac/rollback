@@ -30,9 +30,10 @@ say ""
 # ([#34]). A missing previous generation is an error (2), not a guess.
 target=$(previous_system_generation)
 [ -n "$target" ] || die "no previous system generation in $SYSTEM_PROFILE"
-# previous_system_generation prints "<digits> <closure>"; $number is compared
-# with $previous as a string, so it must come from the same listing.
-read -r previous closure <<<"$target"
+# previous_system_generation prints "<digits><TAB><closure>"; a picked
+# $number is matched against the menu as a string, so it is always one of
+# the listing's own numbers.
+IFS=$'\t' read -r previous closure <<<"$target"
 number=$previous
 
 # Every generation but the running one, previous first so it is gum's
@@ -49,13 +50,16 @@ choices() {
     *) current= ;;
   esac
   list_generations | sort -rn | awk -F '\t' -v current="$current" -v previous="$previous" '
+    $1 "" == current "" { next }
     $1 "" == previous "" { first = $0; next }
-    $1 "" != current "" { rest = rest $0 "\n" }
+    { rest = rest $0 "\n" }
     END { if (first != "") print first; printf "%s", rest }'
 }
 
 # At a terminal with gum, any other generation can be picked; otherwise the
-# previous one, exactly as darwin-rebuild --rollback picks it.
+# previous one, the generation darwin-rebuild --rollback would pick. The menu
+# is never empty: list_generations lists every link, dangling ones included,
+# and previous_system_generation found one below the current.
 if interactive && has_gum; then
   menu=$(choices)
   choice=$(awk -F '\t' '{ print $1 "  " $2 }' <<<"$menu" | "$GUM" choose --header "Roll back to") || {
@@ -71,8 +75,6 @@ fi
 
 say "rollback target: generation $number -> $closure"
 cleanup_guard "$closure" "$allow"
-if [ "$number" = "$previous" ]; then
-  rebuild --rollback
-else
-  rebuild --switch-generation "$number"
-fi
+# The generation the guard inspected, by number: --rollback would pick "the
+# one before the current" again, and the profile could move in between.
+rebuild --switch-generation "$number"

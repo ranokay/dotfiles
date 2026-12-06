@@ -381,7 +381,7 @@ fi
 if printf '%s\n' "$out" | grep -qx '  expected-only'; then
   fail "rollback read the working tree's expected.json: $out"
 fi
-[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+[ "$(cat "$work/rebuild-args")" = "--switch-generation 1" ] ||
   fail "rollback called the rebuild stub with '$(cat "$work/rebuild-args")'"
 
 # No generation below the current one is an error (2) before any rebuild.
@@ -469,6 +469,17 @@ for row in "0 0" "1 1" "130 1"; do
   fi
 done
 
+# A gum that fails other than by a decline or a cancel is an error, not a no.
+rm -f "$work/gum-calls"
+status=0
+out=$(MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/gum" GUM_EXIT=2 \
+  guard "$work/formulae" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "a failing gum confirm made the guard exit $status, want 2: $out"
+case $out in
+  *"gum confirm failed with exit 2"*) ;;
+  *) fail "a failing gum confirm was not named: $out" ;;
+esac
+
 # MAC_GUM names a gum that does not exist, so the plain prompt answers.
 for row in "y 0" "n 1" "x 1"; do
   read -r answer want <<<"$row"
@@ -489,8 +500,8 @@ esac
 [ ! -e "$work/gum-calls" ] || fail "gum ran without a terminal"
 
 # At a terminal, rollback offers every other generation through gum choose,
-# previous first, and switches to the one picked; the previous one keeps
-# darwin-rebuild --rollback. Without a terminal gum never runs.
+# previous first, and switches to the one picked by number, the previous one
+# included. Without a terminal gum never runs.
 mkdir -p "$work/profile-three"
 make_closure gen-three removals "" "--no-upgrade --zap --force-cleanup" gen-three
 ln -s "$work/gen-one" "$work/profile-three/system-1-link"
@@ -519,7 +530,7 @@ printf '%s\n' "$out" | grep -qx '  gen-one' || fail "rollback did not read the p
 
 rm -f "$work/rebuild-args"
 out=$(roll 2 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1) || fail "picking the previous generation exited $?: $out"
-[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+[ "$(cat "$work/rebuild-args")" = "--switch-generation 2" ] ||
   fail "picking the previous generation called rebuild with '$(cat "$work/rebuild-args")'"
 
 rm -f "$work/rebuild-args"
@@ -549,13 +560,13 @@ esac
 rm -f "$work/rebuild-args" "$work/gum-calls"
 out=$(roll 1 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/no-gum") ||
   fail "rollback at a terminal without gum exited $?: $out"
-[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+[ "$(cat "$work/rebuild-args")" = "--switch-generation 2" ] ||
   fail "rollback at a terminal without gum called rebuild with '$(cat "$work/rebuild-args")'"
 
 rm -f "$work/rebuild-args" "$work/gum-calls"
 out=$(roll 1 0) || fail "rollback without a terminal exited $?: $out"
 [ ! -e "$work/gum-calls" ] || fail "gum ran without a terminal"
-[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+[ "$(cat "$work/rebuild-args")" = "--switch-generation 2" ] ||
   fail "rollback without a terminal called rebuild with '$(cat "$work/rebuild-args")'"
 
 printf 'ok homebrew cleanup\n'
