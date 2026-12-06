@@ -19,8 +19,9 @@ EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 SYSTEM_PROFILE=${MAC_SYSTEM_PROFILE:-/nix/var/nix/profiles/system}
 HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
 # Exported so shellcheck sees the absolute tools; tasks use them instead of
-# trusting sudo's PATH.
-export NIX=/nix/var/nix/profiles/default/bin/nix
+# trusting sudo's PATH. MAC_NIX is the fixture's stand-in, like MAC_BREW, so
+# mac diff runs end to end without a real build.
+export NIX=${MAC_NIX:-/nix/var/nix/profiles/default/bin/nix}
 export NIX_ENV=/nix/var/nix/profiles/default/bin/nix-env
 
 say() { printf '%s\n' "$*"; }
