@@ -19,11 +19,14 @@ set -euo pipefail
 # Only a signature needs the key. git runs this program for -Y verify,
 # find-principals and check-novalidate too (git log --show-signature); those
 # go straight to ssh-keygen and never need a token, op or the network.
+# git passes the operation first (-Y sign -n git -f key -U file); -Ysign is
+# the same option written as one word.
 sign=false
 previous=
 for arg in "$@"; do
-  case "$previous $arg" in
-    "-Y sign" | *" -Ysign") sign=true ;;
+  case $arg in
+    -Ysign) sign=true ;;
+    sign) if [ "$previous" = -Y ]; then sign=true; fi ;;
   esac
   previous=$arg
 done
@@ -83,8 +86,13 @@ if ! loaded; then
   fi
   # A rotated key in 1Password that vars.signing.publicKey does not name yet
   # loads fine and then fails inside ssh-keygen; say which side disagrees.
+  # This agent holds only signing keys, so emptying it removes the stray one.
   if ! loaded; then
-    printf 'git-ssh-sign: the key at %s is not vars.signing.publicKey\n' "$SIGNING_REF" >&2
+    held=$(ssh-add -l 2>/dev/null | awk '{ printf "%s%s", sep, $2; sep = " " }') || held=
+    declared=$(ssh-keygen -lf - <<<"$SIGNING_KEY" 2>/dev/null | awk '{ print $2 }') || declared=
+    ssh-add -D >/dev/null 2>&1 || true
+    printf 'git-ssh-sign: the key at %s (%s) is not vars.signing.publicKey (%s)\n' \
+      "$SIGNING_REF" "${held:-unknown}" "${declared:-unknown}" >&2
     exit 1
   fi
 fi

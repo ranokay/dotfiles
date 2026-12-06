@@ -149,14 +149,30 @@ verify exported
 [ "$(calls '^security')" = 0 ] || fail "$name" "security ran although the token was exported"
 printf 'ok %s\n' "$name"
 
-name="a different key in 1Password is named"
+name="a different key in 1Password is named and not kept"
 empty_agent
 status=0
 OP_KEY=other sign other || status=$?
 [ "$status" -ne 0 ] || fail "$name" "signed with a key that is not the declared one"
-grep -qF "is not vars.signing.publicKey" "$scratch/out" ||
-  fail "$name" "message does not name the mismatch: $(cat "$scratch/out")"
+held=$(ssh-keygen -lf "$scratch/other.pub" | awk '{ print $2 }')
+declared=$(ssh-keygen -lf "$scratch/key.pub" | awk '{ print $2 }')
+grep -qF "($held) is not vars.signing.publicKey ($declared)" "$scratch/out" ||
+  fail "$name" "message does not name both keys: $(cat "$scratch/out")"
 [ ! -e "$scratch/other.msg.sig" ] || fail "$name" "a signature was written"
+status=0
+SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -l >/dev/null 2>&1 || status=$?
+[ "$status" -eq 1 ] || fail "$name" "the agent kept the stray key (ssh-add -l exit $status)"
+printf 'ok %s\n' "$name"
+
+# -Ysign is -Y sign written as one word.
+name="-Ysign signs too"
+empty_agent
+: >"$scratch/calls"
+printf 'commit joined\n' >"$scratch/joined.msg"
+bash "$script" -Ysign -n git -f "$scratch/key.pub" -U "$scratch/joined.msg" >"$scratch/out" 2>&1 ||
+  fail "$name" "$(cat "$scratch/out")"
+verify joined
+[ "$(calls '^op read')" = 1 ] || fail "$name" "op read $(calls '^op read') times, want 1"
 printf 'ok %s\n' "$name"
 
 # Failing fast is never calling op: without a token nothing can wait on the

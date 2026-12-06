@@ -27,8 +27,14 @@ let
     text = builtins.readFile ./git-ssh-sign.sh;
   };
 
-  # A stale socket from a crash would make ssh-agent refuse to bind.
+  # ~/Library/Logs exists for every macOS user; launchd opens the file.
+  log = "${vars.homeDirectory}/Library/Logs/signing-ssh-agent.log";
+
+  # A stale socket from a crash would make ssh-agent refuse to bind. Emptying
+  # the log at each start keeps only the latest failure, so a restart loop
+  # cannot grow it.
   signingAgent = pkgs.writeShellScript "signing-ssh-agent" ''
+    : >${lib.escapeShellArg log}
     umask 077
     mkdir -p ${lib.escapeShellArg (dirOf socket)}
     rm -f ${lib.escapeShellArg socket}
@@ -59,7 +65,7 @@ in
       KeepAlive = true;
       # A socket that cannot be bound restarts every ten seconds (launchd's
       # default throttle); the reason lands here instead of nowhere.
-      StandardErrorPath = "${vars.homeDirectory}/Library/Logs/signing-ssh-agent.log";
+      StandardErrorPath = log;
     };
   };
 }
