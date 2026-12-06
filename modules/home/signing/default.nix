@@ -57,6 +57,9 @@ in
       ProgramArguments = [ "${signingAgent}" ];
       RunAtLoad = true;
       KeepAlive = true;
+      # A socket that cannot be bound restarts every ten seconds (launchd's
+      # default throttle); the reason lands here instead of nowhere.
+      StandardErrorPath = "${vars.homeDirectory}/Library/Logs/signing-ssh-agent.log";
     };
   };
 }

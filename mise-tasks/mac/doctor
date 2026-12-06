@@ -423,12 +423,9 @@ check_manual() {
   fdesetup status 2>/dev/null | grep -q 'FileVault is On' || findings+=("FileVault off")
   xcode-select -p >/dev/null 2>&1 || findings+=("no Xcode CLT")
   [ -d "/Applications/1Password.app" ] || findings+=("1Password not installed")
-  [ -f "$HOME/.ssh/id_ed25519_signing" ] || findings+=("no SSH signing key")
-  [ -f "$HOME/.ssh/id_ed25519_signing.pub" ] || findings+=("no SSH signing public key")
-  [ -f "$HOME/.ssh/allowed_signers" ] || findings+=("no allowed signers")
   grep -q 'pam_tid.so' /etc/pam.d/sudo_local 2>/dev/null || findings+=("Touch ID sudo inactive")
   if [ ${#findings[@]} -eq 0 ]; then
-    ok manual "FileVault, CLT, 1Password, SSH signing and Touch ID are present"
+    ok manual "FileVault, CLT, 1Password and Touch ID are present"
   else
     warn manual "${findings[*]}"
   fi
@@ -539,7 +536,7 @@ check_signing() {
   socket=$(expected '.signing.socket')
   item=$(expected '.signing.keychainItem')
   if ! "${MAC_SECURITY:-/usr/bin/security}" find-generic-password -s "$item" >/dev/null 2>&1; then
-    warn signing "no login Keychain item $item; commits cannot be signed (docs/runbook.md)"
+    warn signing "login Keychain item $item missing or locked; commits cannot be signed (docs/runbook.md)"
     return
   fi
   fingerprint=$(ssh-keygen -lf - <<<"$pub" 2>/dev/null | awk '{ print $2 }') || true

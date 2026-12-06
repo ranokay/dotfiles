@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # git-ssh-sign (ADR 0019) against a real ssh-agent and ssh-keygen, with stub
-# op and security. The key is generated here, so no private key is checked
-# in. The wrapper must load the key once through op, sign with it, use a
-# private agent when the signing agent is down, take an exported token before
-# the Keychain, and fail fast without ever calling op when there is no token.
+# op and security. The keys are generated here, so no private key is checked
+# in. The wrapper must load the key once through op, sign with it, leave
+# verification alone, use a private agent when the signing agent is down,
+# take an exported token before the Keychain, name a 1Password key that is
+# not the declared one, and fail fast without ever calling op when there is
+# no token.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../modules/home/signing/git-ssh-sign.sh
-# Unix socket paths are short on macOS; keep the agent's under /tmp.
+# A Unix socket path is at most 104 bytes on macOS, and the build sandbox's
+# TMPDIR is long; /tmp keeps the agent's socket short. The keys are throwaway
+# test keys in a 0700 directory.
 scratch=$(mktemp -d /tmp/sign.XXXXXX)
 agent_pid=
 trap 'if [ -n "$agent_pid" ]; then kill "$agent_pid" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
@@ -19,15 +23,17 @@ fail() {
 }
 
 ssh-keygen -q -t ed25519 -N "" -C test -f "$scratch/key"
+ssh-keygen -q -t ed25519 -N "" -C other -f "$scratch/other"
 public=$(awk '{ print $1 " " $2 }' "$scratch/key.pub")
 printf 'test@example.com %s\n' "$public" >"$scratch/allowed"
 
+# op serves the declared key, or with OP_KEY=other a different one.
 mkdir "$scratch/bin"
 cat >"$scratch/bin/op" <<EOF
 #!/usr/bin/env bash
 printf 'op %s\n' "\$*" >>"$scratch/calls"
 [ "\${OP_SERVICE_ACCOUNT_TOKEN:-}" = test-token ] || { printf 'op: not signed in\n' >&2; exit 1; }
-cat "$scratch/key"
+cat "$scratch/\${OP_KEY:-key}"
 EOF
 cat >"$scratch/bin/security" <<EOF
 #!/usr/bin/env bash
@@ -45,6 +51,8 @@ export SECURITY=$scratch/bin/security
 export PATH="$scratch/bin:$PATH"
 unset OP_SERVICE_ACCOUNT_TOKEN SSH_AGENT_PID
 
+# The signing agent is a child of this test; stop_agent, crash_agent and the
+# EXIT trap stop it.
 start_agent() {
   rm -f "$SIGNING_SOCKET"
   ssh-agent -D -a "$SIGNING_SOCKET" >/dev/null 2>&1 &
@@ -56,11 +64,18 @@ start_agent() {
   fail "agent" "no socket at $SIGNING_SOCKET"
 }
 
-stop_agent() {
-  kill "$agent_pid"
+# A crash: SIGKILL leaves the socket file behind with nothing listening, the
+# state launchd's agent is in between dying and its restart.
+crash_agent() {
+  kill -KILL "$agent_pid"
   wait "$agent_pid" 2>/dev/null || true
   agent_pid=
-  rm -f "$SIGNING_SOCKET"
+  [ -S "$SIGNING_SOCKET" ] || fail "agent" "the crash left no socket behind"
+}
+
+# An agent that is up and holds no key, as after a restart.
+empty_agent() {
+  SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -D >/dev/null 2>&1 || fail "agent" "cannot empty the agent"
 }
 
 # Signs the way git does: a literal key file and -U, so the agent signs.
@@ -78,7 +93,11 @@ verify() { # name
 }
 
 calls() { # pattern
-  grep -c -- "$1" "$scratch/calls" 2>/dev/null || true
+  [ -f "$scratch/calls" ] || {
+    printf '0\n'
+    return
+  }
+  grep -c -- "$1" "$scratch/calls" || true
 }
 
 start_agent
@@ -93,8 +112,20 @@ verify second
 [ "$(calls '^op read')" = 1 ] || fail "$name" "op read again although the agent holds the key"
 printf 'ok %s\n' "$name"
 
+# git log --show-signature runs the program with -Y verify: an empty agent
+# and no token must not matter.
+name="verification needs no key"
+empty_agent
+: >"$scratch/calls"
+SECURITY_FAIL=1 bash "$script" -Y verify -f "$scratch/allowed" -I test@example.com -n git \
+  -s "$scratch/first.msg.sig" <"$scratch/first.msg" >"$scratch/out" 2>&1 ||
+  fail "$name" "$(cat "$scratch/out")"
+[ "$(calls '^op')" = 0 ] || fail "$name" "op ran to verify"
+[ "$(calls '^security')" = 0 ] || fail "$name" "security ran to verify"
+printf 'ok %s\n' "$name"
+
 name="private agent when the signing agent is down"
-stop_agent
+crash_agent
 : >"$scratch/calls"
 mkdir "$scratch/tmp"
 TMPDIR=$scratch/tmp sign down || fail "$name" "$(cat "$scratch/out")"
@@ -118,15 +149,24 @@ verify exported
 [ "$(calls '^security')" = 0 ] || fail "$name" "security ran although the token was exported"
 printf 'ok %s\n' "$name"
 
+name="a different key in 1Password is named"
+empty_agent
+status=0
+OP_KEY=other sign other || status=$?
+[ "$status" -ne 0 ] || fail "$name" "signed with a key that is not the declared one"
+grep -qF "is not vars.signing.publicKey" "$scratch/out" ||
+  fail "$name" "message does not name the mismatch: $(cat "$scratch/out")"
+[ ! -e "$scratch/other.msg.sig" ] || fail "$name" "a signature was written"
+printf 'ok %s\n' "$name"
+
+# Failing fast is never calling op: without a token nothing can wait on the
+# network or the desktop app.
 name="no token fails fast without op"
-stop_agent
-start_agent
+empty_agent
 : >"$scratch/calls"
 status=0
-started=$(date +%s)
 SECURITY_FAIL=1 sign none || status=$?
 [ "$status" -ne 0 ] || fail "$name" "signed without a token"
-[ $(($(date +%s) - started)) -le 2 ] || fail "$name" "took more than 2 s"
 grep -qF "the login Keychain item test.signing.op-token is missing or locked" "$scratch/out" ||
   fail "$name" "message does not name the Keychain item: $(cat "$scratch/out")"
 [ "$(calls '^op')" = 0 ] || fail "$name" "op ran without a token"

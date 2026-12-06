@@ -16,6 +16,19 @@ set -euo pipefail
 
 : "${SIGNING_SOCKET:?}" "${SIGNING_KEY:?}" "${SIGNING_REF:?}" "${SIGNING_KEYCHAIN_ITEM:?}" "${SECURITY:?}"
 
+# Only a signature needs the key. git runs this program for -Y verify,
+# find-principals and check-novalidate too (git log --show-signature); those
+# go straight to ssh-keygen and never need a token, op or the network.
+sign=false
+previous=
+for arg in "$@"; do
+  case "$previous $arg" in
+    "-Y sign" | *" -Ysign") sign=true ;;
+  esac
+  previous=$arg
+done
+[ "$sign" = true ] || exec ssh-keygen "$@"
+
 export SSH_AUTH_SOCK=$SIGNING_SOCKET
 private=
 
@@ -45,7 +58,12 @@ if ! loaded; then
     # this one signature and stops on exit.
     # An explicit template: macOS mktemp -d ignores TMPDIR without one.
     private=$(mktemp -d "${TMPDIR:-/tmp}/git-ssh-sign.XXXXXX")
-    eval "$(ssh-agent -s -a "$private/agent.sock")" >/dev/null
+    # eval would hide a failed start and leave the dead socket in place.
+    agent=$(ssh-agent -s -a "$private/agent.sock") || {
+      printf 'git-ssh-sign: no agent answers at %s, and a private one did not start\n' "$SIGNING_SOCKET" >&2
+      exit 1
+    }
+    eval "$agent" >/dev/null
   fi
 
   token=${OP_SERVICE_ACCOUNT_TOKEN:-}
@@ -61,6 +79,12 @@ if ! loaded; then
   # The private key goes from op to the agent through a pipe, never to disk.
   if ! OP_SERVICE_ACCOUNT_TOKEN=$token op read "$SIGNING_REF" | ssh-add -q -; then
     printf 'git-ssh-sign: cannot load the signing key from %s\n' "$SIGNING_REF" >&2
+    exit 1
+  fi
+  # A rotated key in 1Password that vars.signing.publicKey does not name yet
+  # loads fine and then fails inside ssh-keygen; say which side disagrees.
+  if ! loaded; then
+    printf 'git-ssh-sign: the key at %s is not vars.signing.publicKey\n' "$SIGNING_REF" >&2
     exit 1
   fi
 fi

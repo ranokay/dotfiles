@@ -32,7 +32,9 @@ Signing never asks the desktop app:
   the Keychain) and pipes `op read` into `ssh-add -`. Then it runs
   `ssh-keygen` against that agent. Without a token it fails at once and never
   calls `op`, so it cannot fall back to the desktop app. When no agent answers
-  at all, a private agent serves the one signature and stops with it.
+  at all, a private agent serves the one signature and stops with it. Only
+  `-Y sign` loads the key; verification (`git log --show-signature`) goes
+  straight to `ssh-keygen`.
 - `user.signingkey` is the literal public key from `vars.signing`, so git
   passes `-U` and the agent signs. Home Manager writes
   `~/.ssh/allowed_signers` from the same key.
