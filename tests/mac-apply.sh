@@ -99,3 +99,18 @@ $(cat "$work/log")
 want:
 $want"
 printf 'ok apply sets the profile, then activates, as darwin-rebuild switch does\n'
+
+# A closure without an activate script is refused before sudo runs anything.
+mkdir -p "$work/no-activate"
+: >"$work/log"
+status=0
+out=$(STUB_DIR="$work" MAC_NIX_ENV="$work/bin/nix-env" MAC_SYSTEM_PROFILE="$profile" \
+  MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" bash -c '. "$1"; activate_system "$2"' \
+  _ "$here/../mise-tasks/mac/_lib" "$work/no-activate" 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "no activate script" "exit $status, want 2: $out"
+case $out in
+  *"no activate script in $work/no-activate"*) ;;
+  *) fail "no activate script" "did not name the closure: $out" ;;
+esac
+[ ! -s "$work/log" ] || fail "no activate script" "ran [$(cat "$work/log")] before refusing"
+printf 'ok a closure without activate is refused before sudo\n'

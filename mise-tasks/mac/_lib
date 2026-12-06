@@ -18,8 +18,9 @@ EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 # the same profile the real tasks use so a fixture never touches /nix.
 SYSTEM_PROFILE=${MAC_SYSTEM_PROFILE:-/nix/var/nix/profiles/system}
 # Exported so shellcheck sees the absolute tools; tasks use them instead of
-# trusting sudo's PATH. MAC_NIX is the fixture's stand-in, like MAC_BREW, so
-# mac diff runs end to end without a real build.
+# trusting sudo's PATH. MAC_NIX and MAC_NIX_ENV are the fixtures' stand-ins,
+# like MAC_BREW, so mac diff and mac apply run end to end without a real
+# build or activation.
 export NIX=${MAC_NIX:-/nix/var/nix/profiles/default/bin/nix}
 export NIX_ENV=${MAC_NIX_ENV:-/nix/var/nix/profiles/default/bin/nix-env}
 # Home Manager installs these; MAC_NH, MAC_DIX and MAC_NOM are the fixtures'
@@ -143,11 +144,17 @@ build_system_closure() {
 }
 
 # Build progress goes through nom when someone watches stderr. MAC_PROGRESS
-# overrides the guess: `nom` or `plain`.
+# overrides the guess: `nom` or `plain`; any other value is reported, not
+# silently read as auto.
 use_nom() {
   case "${MAC_PROGRESS:-auto}" in
-    nom) return 0 ;;
+    nom)
+      command -v "$NOM" >/dev/null 2>&1 || die "MAC_PROGRESS=nom, but $NOM is not on PATH"
+      return 0
+      ;;
     plain) return 1 ;;
+    auto) ;;
+    *) warning "MAC_PROGRESS=$MAC_PROGRESS is not nom, plain or auto; guessing from the terminal" ;;
   esac
   [ -t 2 ] && command -v "$NOM" >/dev/null 2>&1
 }
@@ -207,7 +214,7 @@ spotlight_status() {
 # must warn. Doctor and the fixture read the variables.
 # shellcheck disable=SC2034 # doctor and the fixture test read these
 spotlight_check() {
-  local status generation recorded path state detail findings=()
+  local status version generation recorded path state detail findings=()
   spotlight_state=warn
   spotlight_detail=
   status=$(spotlight_status)
@@ -223,11 +230,18 @@ spotlight_check() {
     spotlight_detail="no Spotlight status at $status; run mac apply"
     return 0
   fi
-  if jq -e '.version == 1' "$status" >/dev/null 2>&1; then
-    spotlight_detail="Spotlight status at $status is stale (format 1); run mac apply"
+  version=$(jq -r '.version | numbers' "$status" 2>/dev/null || true)
+  if [ -n "$version" ] && [ "$version" != 2 ]; then
+    if awk -v v="$version" 'BEGIN { exit !(v < 2) }'; then
+      spotlight_detail="Spotlight status at $status is stale (format $version); run mac apply"
+    else
+      spotlight_detail="Spotlight status at $status is format $version, newer than this doctor reads (2); update the checkout"
+    fi
     return 0
   fi
-  if ! jq -e '.version == 2 and (.paths | type == "object")' "$status" >/dev/null 2>&1; then
+  # Every entry must be an object, or a per-path lookup would read a broken
+  # entry as a missing path instead of an unreadable file.
+  if ! jq -e '.version == 2 and (.paths | type == "object") and all(.paths[]; type == "object")' "$status" >/dev/null 2>&1; then
     spotlight_detail="Spotlight status at $status is unreadable; run mac apply"
     return 0
   fi
@@ -247,7 +261,7 @@ spotlight_check() {
     detail=$(jq -r --arg path "$path" '.paths[$path].detail // empty' "$status" 2>/dev/null || true)
     case "$state" in
       applied) ;;
-      not-present) findings+=("$path=not-present (create it, or remove it from vars.spotlightPaths)") ;;
+      not-present) findings+=("$path=not-present${detail:+ ($detail)} (create it, or remove it from vars.spotlightPaths)") ;;
       *) findings+=("$path=${state:-missing}${detail:+ ($detail)}") ;;
     esac
   done < <(jq -r '.spotlight[]' "$EXPECTED")
@@ -626,15 +640,18 @@ mas_command() {
 free_gib() { df -k / | awk 'NR==2 { print int($4 / 1024 / 1024) }'; }
 # /nix is its own APFS volume, so df reads its usage in milliseconds where du
 # walks the whole store for about 20 s (#57). A /nix that is not a mount point
-# would report its parent volume through df, so that falls back to du.
+# would report its parent volume through df, so that falls back to du. -P
+# keeps one line per filesystem with the used KiB in the third column; a row
+# that is not /nix or has no number is no answer, and so is an empty du.
 nix_size() {
-  local line
-  line=$(df -k /nix 2>/dev/null | awk 'NR == 2') || true
-  if [ -n "$line" ] && [ "$(awk '{ print $NF }' <<<"$line")" = /nix ]; then
+  local line size=
+  line=$(df -Pk /nix 2>/dev/null | awk 'NR == 2') || true
+  if awk '$NF == "/nix" && $3 ~ /^[0-9]+$/ { found = 1 } END { exit !found }' <<<"$line"; then
     awk '{ printf "%.1fG\n", $3 / 1024 / 1024 }' <<<"$line"
-  else
-    du -sh /nix/store 2>/dev/null | awk '{ print $1 }'
+    return
   fi
+  size=$(du -sh /nix/store 2>/dev/null | awk '{ print $1 }') || true
+  printf '%s\n' "${size:-unknown}"
 }
 
 # The OS PATH base directories; doctor reads these instead of listing them,

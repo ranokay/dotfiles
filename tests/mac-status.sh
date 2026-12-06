@@ -14,21 +14,22 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
 # status also sizes /nix and the free space. df and du are stubs: df reports
-# 20 GiB used and 80 GiB free on whatever mount it is asked about (or on
-# DF_MOUNT when set), and du reports 7.0G. The markers prove the task used
-# them instead of a df or du earlier on its own PATH. [#57]
+# 20 GiB used (or DF_USED) and 80 GiB free on whatever mount it is asked
+# about (or on DF_MOUNT when set), and du reports 7.0G, or nothing with
+# DU_EMPTY. The markers prove the task used them instead of a df or du
+# earlier on its own PATH. [#57]
 stub=$scratch/bin
 mkdir -p "$stub"
 cat >"$stub/df" <<EOF
 #!/usr/bin/env bash
 touch "$scratch/df-used"
 printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
-printf '/dev/fixture 104857600 20971520 83886080 20%% %s\n' "\${DF_MOUNT:-\${!#}}"
+printf '/dev/fixture 104857600 %s 83886080 20%% %s\n' "\${DF_USED:-20971520}" "\${DF_MOUNT:-\${!#}}"
 EOF
 cat >"$stub/du" <<EOF
 #!/usr/bin/env bash
 touch "$scratch/du-used"
-printf '7.0G\t%s\n' "\${!#}"
+[ -n "\${DU_EMPTY:-}" ] || printf '7.0G\t%s\n' "\${!#}"
 EOF
 chmod +x "$stub/df" "$stub/du"
 
@@ -71,14 +72,29 @@ expect "committed" 3 "$stub" "$repo"
 [ -f "$scratch/df-used" ] || fail "stub" "the fixture's df was shadowed"
 
 # /nix is a mount point: df gives its size, and du never walks the store.
-line=$(task_env "$stub" "$repo" | sed -n 's/^disk        //p')
+# Each case clears the markers so it sees only its own run.
+disk() { # env...
+  rm -f "$scratch/df-used" "$scratch/du-used"
+  env "$@" MAC_NO_PROFILE_PATH=1 GIT_CEILING_DIRECTORIES="$scratch" \
+    PATH="$stub:$PATH" MAC_DOTFILES="$repo" bash "$task" | sed -n 's/^disk        //p'
+}
+line=$(disk)
 [ "$line" = "80 GiB free, /nix 20.0G" ] || fail "df size" "[$line], want [80 GiB free, /nix 20.0G]"
 [ ! -e "$scratch/du-used" ] || fail "df size" "du ran although /nix is a mount point"
 
 # /nix is not a mount point: df would size its parent volume, so du does.
-line=$(DF_MOUNT=/ task_env "$stub" "$repo" | sed -n 's/^disk        //p')
+line=$(disk DF_MOUNT=/)
 [ "$line" = "80 GiB free, /nix 7.0G" ] || fail "du fallback" "[$line], want [80 GiB free, /nix 7.0G]"
 [ -f "$scratch/du-used" ] || fail "du fallback" "du did not run"
+
+# A df row without a number is no answer either, so du sizes the store.
+line=$(disk DF_USED=-)
+[ "$line" = "80 GiB free, /nix 7.0G" ] || fail "df without a number" "[$line], want [80 GiB free, /nix 7.0G]"
+[ -f "$scratch/du-used" ] || fail "df without a number" "du did not run"
+
+# Neither answers: the row says unknown instead of ending blank.
+line=$(disk DF_MOUNT=/ DU_EMPTY=1)
+[ "$line" = "80 GiB free, /nix unknown" ] || fail "no size" "[$line], want [80 GiB free, /nix unknown]"
 
 # The human row says the same age as the JSON field.
 line=$(task_env "$stub" "$repo" | sed -n 's/^flake\.lock  //p')

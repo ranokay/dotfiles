@@ -36,7 +36,7 @@ run() { # name want-exit env...
   local name=$1 want=$2 status=0
   shift 2
   : >"$scratch/nh.log"
-  env MAC_NH="$scratch/nh" MAC_SYSTEM_PROFILE="$profile" "$@" \
+  env MAC_NH="$scratch/nh" MAC_SYSTEM_PROFILE="$profile" MAC_EXPECTED="$MAC_EXPECTED" "$@" \
     bash "$task" >"$scratch/out" 2>&1 || status=$?
   [ "$status" -eq "$want" ] || fail "$name" "exit $status, want $want: $(cat "$scratch/out")"
 }

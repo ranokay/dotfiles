@@ -108,7 +108,7 @@ make_closure() {
 run_diff() {
   local status=0
   MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DIX="$scratch/bin/dix" \
-    MAC_NOM="$scratch/bin/nom" MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$here/.." \
+    MAC_NOM=${NOM_STUB:-$scratch/bin/nom} MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$here/.." \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
   return "$status"
 }
@@ -167,6 +167,23 @@ expect_text "nom text" "$scratch/known.expected" "$scratch/nom.out"
 grep -qF '@nix {"action":"msg","msg":"building"}' "$scratch/nom-input" ||
   fail "nom input" "got [$(cat "$scratch/nom-input")]"
 grep -qx 'nom drew progress' "$scratch/nom.out.err" || fail "nom output" "got [$(cat "$scratch/nom.out.err")]"
+
+# A forced nom that is not installed is an error naming it, before any build.
+status=0
+: >"$scratch/nix-build-args"
+NOM_STUB=$scratch/bin/no-nom PROGRESS=nom run_diff "$known" false "$scratch/no-nom.out" || status=$?
+[ "$status" -eq 2 ] || fail "missing nom" "exit $status, want 2: $(cat "$scratch/no-nom.out.err")"
+grep -qF "MAC_PROGRESS=nom, but $scratch/bin/no-nom is not on PATH" "$scratch/no-nom.out.err" ||
+  fail "missing nom" "got [$(cat "$scratch/no-nom.out.err")]"
+[ ! -s "$scratch/nix-build-args" ] || fail "missing nom" "built anyway"
+
+# Any other MAC_PROGRESS warns and guesses; without a terminal that is plain.
+status=0
+PROGRESS=bogus run_diff "$known" false "$scratch/bogus.out" || status=$?
+[ "$status" -eq 1 ] || fail "unknown progress" "exit $status, want 1: $(cat "$scratch/bogus.out.err")"
+expect_text "unknown progress" "$scratch/known.expected" "$scratch/bogus.out"
+grep -qF "MAC_PROGRESS=bogus is not nom, plain or auto" "$scratch/bogus.out.err" ||
+  fail "unknown progress" "no warning: [$(cat "$scratch/bogus.out.err")]"
 
 status=0
 run_diff "$known" true "$scratch/known.json" || status=$?
