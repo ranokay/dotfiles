@@ -43,13 +43,30 @@ cleanup guard still exits 1 unless `--allow-cleanup` is passed.
   scripts could not call it, every call paid about 0.1 s for
   `mise tasks --json`, and `mac help` was a hand-written copy of the task
   descriptions.
-- **Porting `_lib` to Nushell.** Structured records would replace the
-  tab-separated ones, at the cost of a second language beside bash. Deferred
-  until [#57](https://github.com/ranokay/dotfiles/issues/57) and
-  [#58](https://github.com/ranokay/dotfiles/issues/58) landed; `_lib` is still
-  719 lines after them, so
-  [#72](https://github.com/ranokay/dotfiles/issues/72) measures a port of one
-  slice before deciding.
+- **Porting `_lib` to Nushell.** Rejected after a measured port of one slice
+  ([#72](https://github.com/ranokay/dotfiles/issues/72)): the Homebrew cleanup
+  report, which is `cleanup_sets`, its helpers and the `report_*` readers,
+  rewritten in Nushell 0.117 to return one structured record. It matched the
+  bash output on all 16 fixture closures of `tests/homebrew-cleanup.sh`
+  without changing a fixture input. The 13 assertions on the tab records and
+  the 3 helper tests would change shape.
+  - Lines: 156 lines of bash code (199 with comments) became 105 of Nushell
+    (132) after `nufmt`, a third fewer.
+  - Startup per task, by hyperfine over 40 runs: `bash -c :` 7.7 ms,
+    `nu -n --no-std-lib` 9.0 ms, `nu -n` 11.7 ms. On the fixtures the slice
+    ran faster in Nushell (43 ms against 71 ms) because bash forks sed, awk
+    and grep.
+  - Lines and startup favour the port; the cost is elsewhere. Nushell is a
+    134.1 MiB closure the machine does not otherwise carry. It is pre-1.0 and
+    changes syntax between releases: `get -i`, which older releases
+    documented, is a parse error in 0.117, so a daily lock update can fail the
+    gate until the tasks are rewritten. Its formatter is `nufmt`
+    0.1.6-unstable, and nothing lints it the way shellcheck lints bash.
+  - The saving also needs whole tasks in Nushell. `diff`, `apply`, `rollback`
+    and `doctor` share the slice, and a bash task that reads its JSON still
+    needs jq.
+  - Revisit when Nushell reaches 1.0, or when it is on the machine for another
+    reason.
 
 ## Consequences
 
