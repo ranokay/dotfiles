@@ -15,6 +15,9 @@ export MAC_EXPECTED="$scratch/expected.json"
 export MAC_SYSTEM_GENERATION=gen-current
 export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
 
+# Every field check_expected requires, so the file passes its schema. Each run
+# selects spotlight alone, so the empty signing values never reach a check;
+# tests/doctor-signing.sh drives that row and the missing-field error.
 jq -n --arg status "$declared_status_path" '{
   version: 1,
   defaults: [],

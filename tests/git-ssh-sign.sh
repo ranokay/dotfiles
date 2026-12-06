@@ -4,15 +4,16 @@
 # in. The wrapper must load the key once through op, sign with it, leave
 # verification alone, use a private agent when the signing agent is down,
 # take an exported token before the Keychain, name a 1Password key that is
-# not the declared one, and fail fast without ever calling op when there is
-# no token.
+# not the declared one, sign with the declared key beside a stray one, say
+# when op cannot read the key, and fail fast without ever calling op when
+# there is no token.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/../modules/home/signing/git-ssh-sign.sh
 # A Unix socket path is at most 104 bytes on macOS, and the build sandbox's
 # TMPDIR is long; /tmp keeps the agent's socket short. The keys are throwaway
-# test keys in a 0700 directory.
+# test keys in a directory mkdtemp(3) creates 0700.
 scratch=$(mktemp -d /tmp/sign.XXXXXX)
 agent_pid=
 trap 'if [ -n "$agent_pid" ]; then kill "$agent_pid" 2>/dev/null || true; fi; rm -rf "$scratch"' EXIT
@@ -51,9 +52,13 @@ export SECURITY=$scratch/bin/security
 export PATH="$scratch/bin:$PATH"
 unset OP_SERVICE_ACCOUNT_TOKEN SSH_AGENT_PID
 
-# The signing agent is a child of this test; stop_agent, crash_agent and the
-# EXIT trap stop it.
+# The signing agent is a child of this test; crash_agent and the EXIT trap
+# stop it, and a second start replaces the first.
 start_agent() {
+  if [ -n "$agent_pid" ]; then
+    kill "$agent_pid" 2>/dev/null || true
+    wait "$agent_pid" 2>/dev/null || true
+  fi
   rm -f "$SIGNING_SOCKET"
   ssh-agent -D -a "$SIGNING_SOCKET" >/dev/null 2>&1 &
   agent_pid=$!
@@ -173,6 +178,33 @@ bash "$script" -Ysign -n git -f "$scratch/key.pub" -U "$scratch/joined.msg" >"$s
   fail "$name" "$(cat "$scratch/out")"
 verify joined
 [ "$(calls '^op read')" = 1 ] || fail "$name" "op read $(calls '^op read') times, want 1"
+printf 'ok %s\n' "$name"
+
+# The agent holds only signing keys, but one added by hand must not change
+# which key signs: the declared key loads beside it and the signature is its.
+name="a stray key in the agent does not sign"
+empty_agent
+SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -q "$scratch/other" 2>/dev/null || fail "$name" "cannot add the stray key"
+: >"$scratch/calls"
+sign stray || fail "$name" "$(cat "$scratch/out")"
+verify stray
+[ "$(calls '^op read')" = 1 ] || fail "$name" "op read $(calls '^op read') times, want 1"
+printf 'ok %s\n' "$name"
+
+# A revoked token: op's own error reaches the terminal above the wrapper's,
+# and nothing is signed or loaded.
+name="op cannot read the key"
+empty_agent
+status=0
+OP_SERVICE_ACCOUNT_TOKEN=revoked sign revoked || status=$?
+[ "$status" -ne 0 ] || fail "$name" "signed although op failed"
+grep -qF "op: not signed in" "$scratch/out" || fail "$name" "op's error is hidden: $(cat "$scratch/out")"
+grep -qF "cannot load the signing key from $SIGNING_REF" "$scratch/out" ||
+  fail "$name" "message does not name the reference: $(cat "$scratch/out")"
+[ ! -e "$scratch/revoked.msg.sig" ] || fail "$name" "a signature was written"
+status=0
+SSH_AUTH_SOCK=$SIGNING_SOCKET ssh-add -l >/dev/null 2>&1 || status=$?
+[ "$status" -eq 1 ] || fail "$name" "the agent is not empty (ssh-add -l exit $status)"
 printf 'ok %s\n' "$name"
 
 # Failing fast is never calling op: without a token nothing can wait on the

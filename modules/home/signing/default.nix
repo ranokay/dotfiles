@@ -27,15 +27,18 @@ let
     text = builtins.readFile ./git-ssh-sign.sh;
   };
 
-  # ~/Library/Logs exists for every macOS user; launchd opens the file.
+  # ~/Library/Logs exists for every macOS user, inside the 0700 ~/Library;
+  # launchd creates and opens the file before this script runs.
   log = "${vars.homeDirectory}/Library/Logs/signing-ssh-agent.log";
 
-  # A stale socket from a crash would make ssh-agent refuse to bind. Emptying
-  # the log at each start keeps only the latest failure, so a restart loop
-  # cannot grow it.
+  # A stale socket from a crash would make ssh-agent refuse to bind. Each
+  # start copies the last run's output to .1 and empties the log: a failure
+  # survives the restart that clears it, and a restart loop grows neither file.
+  # cp, not mv: launchd's open descriptor would follow a renamed file.
   signingAgent = pkgs.writeShellScript "signing-ssh-agent" ''
-    : >${lib.escapeShellArg log}
     umask 077
+    if [ -s ${lib.escapeShellArg log} ]; then cp ${lib.escapeShellArg log} ${lib.escapeShellArg "${log}.1"}; fi
+    : >${lib.escapeShellArg log}
     mkdir -p ${lib.escapeShellArg (dirOf socket)}
     rm -f ${lib.escapeShellArg socket}
     exec ${pkgs.openssh}/bin/ssh-agent -D -a ${lib.escapeShellArg socket}

@@ -203,6 +203,17 @@ done
 keep warning. On a fresh machine the jobs and files do not exist, so the block
 is a no-op.
 
+OrbStack is retired as well ([ADR 0019](adr/0019-signing-and-ssh.md)). Its
+privileged helper is a root launch daemon that uninstalling the app leaves
+behind, and `launchd-exceptions.nix` no longer lists it. Remove it once, as
+root:
+
+```sh
+sudo launchctl bootout system/dev.orbstack.OrbStack.privhelper 2>/dev/null || true
+sudo rm -f /Library/LaunchDaemons/dev.orbstack.OrbStack.privhelper.plist \
+  /Library/PrivilegedHelperTools/dev.orbstack.OrbStack.privhelper
+```
+
 ### Removing pre-Nix mise state
 
 A machine that predates this configuration still has global mise installs and
