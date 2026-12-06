@@ -171,6 +171,7 @@
                 pkgs.coreutils
                 pkgs.gawk
                 pkgs.gnugrep
+                pkgs.jq
               ];
             }
             ''
