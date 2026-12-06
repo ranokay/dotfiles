@@ -82,11 +82,6 @@
       DisableConsoleAccess = true;
     };
 
-    CustomSystemPreferences."com.apple.SoftwareUpdate".AutomaticCheckForUpdates = true;
-
-    # macOS updates are applied deliberately, not overnight.
-    SoftwareUpdate.AutomaticallyInstallMacOSUpdates = false;
-
     WindowManager = {
       GloballyEnabled = false;
       AutoHide = false;

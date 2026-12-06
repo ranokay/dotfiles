@@ -7,7 +7,10 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$TASK_DIR/_lib"
 
 file=$(docs_file runbook.md)
-if [ ! -t 0 ]; then
+# The pause reads the terminal, never stdin: stdin is the runbook inside the
+# loop. MAC_TTY stands in for the terminal in tests/mac-restore.sh.
+tty=${MAC_TTY:-/dev/tty}
+if [ -z "${MAC_TTY:-}" ] && [ ! -t 0 ]; then
   cat "$file"
   exit 0
 fi
@@ -15,7 +18,8 @@ section=""
 while IFS= read -r line; do
   if [[ "$line" == "## "* ]]; then
     if [ -n "$section" ]; then
-      read -r -p "Press Enter for the next restore step..." _
+      printf 'Press Enter for the next restore step...' >&2
+      read -r _ <"$tty"
     fi
     section=$line
   fi

@@ -22,7 +22,7 @@ HM_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager"
 # trusting sudo's PATH. MAC_NIX is the fixture's stand-in, like MAC_BREW, so
 # mac diff runs end to end without a real build.
 export NIX=${MAC_NIX:-/nix/var/nix/profiles/default/bin/nix}
-export NIX_ENV=/nix/var/nix/profiles/default/bin/nix-env
+export NIX_ENV=${MAC_NIX_ENV:-/nix/var/nix/profiles/default/bin/nix-env}
 
 say() { printf '%s\n' "$*"; }
 warning() { printf 'warning: %s\n' "$*" >&2; }
@@ -100,6 +100,20 @@ rebuild() {
   else
     sudo "$(command -v nix)" run "$DOTFILES#darwin-rebuild" -- "$@"
   fi
+}
+
+# Activate a built closure the way `darwin-rebuild switch` does after its own
+# build: point the system profile at it, then run its activate script, both
+# as root. MAC_ACTIVATE stands in for both steps in tests/mac-apply.sh.
+activate_system() {
+  local closure=$1
+  if [ -n "${MAC_ACTIVATE:-}" ]; then
+    "$MAC_ACTIVATE" "$closure"
+    return
+  fi
+  [ -x "$closure/activate" ] || die "no activate script in $closure"
+  sudo "$NIX_ENV" -p "$SYSTEM_PROFILE" --set "$closure"
+  sudo "$closure/activate"
 }
 
 # The system closure diff and apply inspect, validated: a stray stdout line

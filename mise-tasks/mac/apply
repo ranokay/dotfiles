@@ -12,14 +12,15 @@ need_repo
 need_pinned_taps
 
 next=$(build_system_closure)
-# The closure about to be activated owns the Homebrew removal set; list it
-# before switch, the only step that runs it ([#34]).
+# The closure about to be activated owns the Homebrew removal set; list it,
+# then activate that same closure. Evaluating the flake again here could
+# activate a system whose removals were never shown.
 cleanup_guard "$next" "$allow"
-rebuild switch --flake "$DOTFILES#mac"
+activate_system "$next"
 
 # Doctor findings (1) are information; an error (2) is still an error.
 status=0
-"$TASK_DIR/doctor" || status=$?
+"${MAC_DOCTOR:-$TASK_DIR/doctor}" || status=$?
 case "$status" in
   0) ;;
   1) warning "mac doctor reported findings" ;;
