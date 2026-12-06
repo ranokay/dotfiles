@@ -33,13 +33,13 @@ if [ "$cleanup" = unknown ]; then
   taps_json=null
   app_store_json=null
 else
-  casks=$(printf '%s\n' "$report" | report_joined report_casks)
+  casks=$(printf '%s\n' "$report" | report_space_joined report_casks)
   casks=${casks:-none}
   casks_json=$(printf '%s\n' "$report" | report_json report_casks)
-  formulae=$(printf '%s\n' "$report" | report_joined report_formulae)
+  formulae=$(printf '%s\n' "$report" | report_space_joined report_formulae)
   formulae=${formulae:-none}
   formulae_json=$(printf '%s\n' "$report" | report_json report_formulae)
-  taps=$(printf '%s\n' "$report" | report_joined report_taps)
+  taps=$(printf '%s\n' "$report" | report_space_joined report_taps)
   taps=${taps:-none}
   taps_json=$(printf '%s\n' "$report" | report_json report_taps)
   app_store=$(printf '%s\n' "$report" | report_mas |

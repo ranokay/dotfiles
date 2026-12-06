@@ -104,7 +104,7 @@ make_closure() { # name, Brewfile marker, mas bin dir, flags, cask, declare mas
 
 sets() { bash -c 'set -euo pipefail; . "$1"; cleanup_sets "$2"' _ "$lib" "$1"; }
 guard() { bash -c 'set -euo pipefail; . "$1"; cleanup_guard "$2" "$3"' _ "$lib" "$1" "$2"; }
-expect_listed() { # closure, records, heading, name
+expect_guard_lists() { # closure, records, heading, name
   local out status
   out=$(sets "$1")
   [ "$out" = "$2" ] || fail "removal records are '$out', want '$2'"
@@ -144,9 +144,8 @@ make_closure plain removals "" "--no-upgrade"
 out=$(sets "$work/plain")
 [ "$out" = $'mode\tnone' ] || fail "cleanup none returned '$out'"
 
-# Non-empty sets: casks, formulae and taps come from brew; App Store rows
-# come from mas list and the Brewfile, never from the dry run's sections
-# ([#47](https://github.com/ranokay/dotfiles/issues/47)).
+# App Store rows come from mas list and the Brewfile, never the dry run's
+# sections ([#47](https://github.com/ranokay/dotfiles/issues/47)).
 make_closure removals removals "$work/mas-ok"
 out=$(sets "$work/removals")
 want=$'mode\tzap\ncask\talpha\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
@@ -186,10 +185,10 @@ case $out in
 esac
 
 make_closure formulae formulae ""
-expect_listed "$work/formulae" $'mode\tzap\nformula\tfoo' "formulae to uninstall:" foo
+expect_guard_lists "$work/formulae" $'mode\tzap\nformula\tfoo' "formulae to uninstall:" foo
 
 make_closure taps taps ""
-expect_listed "$work/taps" $'mode\tzap\ntap\tsome/tap' "taps to untap:" some/tap
+expect_guard_lists "$work/taps" $'mode\tzap\ntap\tsome/tap' "taps to untap:" some/tap
 
 make_closure mixed mixed "$work/mas-ok"
 out=$(sets "$work/mixed")

@@ -431,13 +431,14 @@ report_casks() { awk -F '\t' '$1 == "cask" { print $2 }'; }
 report_formulae() { awk -F '\t' '$1 == "formula" { print $2 }'; }
 report_taps() { awk -F '\t' '$1 == "tap" { print $2 }'; }
 report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
-report_joined() { "$1" | paste -sd ' ' -; }
-report_json() { "$1" | jq -R -s 'split("\n") | map(select(length > 0))'; }
 
 list_removals() { # heading, records
   say "$1"
   printf '%s\n' "$2" | sed 's/^/  /'
 }
+
+report_space_joined() { "$1" | paste -sd ' ' -; }
+report_json() { "$1" | jq -R -s 'split("\n") | map(select(length > 0))'; }
 
 # Refuse an unknown set, list a non-empty one and confirm on a TTY before
 # apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
