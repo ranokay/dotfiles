@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# git's gpg.ssh.program (ADR 0019). Signs with the key in the dedicated
+# signing agent, loading it first from the read-only 1Password service account
+# when the agent lacks it. The token comes from OP_SERVICE_ACCOUNT_TOKEN or
+# the login Keychain; without one this fails at once and never calls `op`, so
+# it can never fall back to the desktop app and wait for Touch ID.
+#
+# The Nix wrapper sets SIGNING_SOCKET, SIGNING_KEY (the public key),
+# SIGNING_REF (the op:// reference), SIGNING_KEYCHAIN_ITEM and SECURITY, and
+# puts op and OpenSSH first on PATH. tests/git-ssh-sign.sh sets them itself.
+set -euo pipefail
+
+: "${SIGNING_SOCKET:?}" "${SIGNING_KEY:?}" "${SIGNING_REF:?}" "${SIGNING_KEYCHAIN_ITEM:?}" "${SECURITY:?}"
+
+export SSH_AUTH_SOCK=$SIGNING_SOCKET
+private=
+
+# shellcheck disable=SC2329 # the EXIT trap runs it
+cleanup() {
+  if [ -n "$private" ]; then
+    ssh-agent -k >/dev/null 2>&1 || true
+    rm -rf "$private"
+  fi
+}
+trap cleanup EXIT
+
+# Read the agent's keys whole: grep -q exiting early would SIGPIPE ssh-add,
+# and pipefail would report a held key as missing.
+loaded() {
+  local keys
+  keys=$(ssh-add -L 2>/dev/null) || return 1
+  grep -qF -- "$SIGNING_KEY" <<<"$keys"
+}
+
+if ! loaded; then
+  status=0
+  ssh-add -l >/dev/null 2>&1 || status=$?
+  if [ "$status" -eq 2 ]; then
+    # No agent answers (launchd may be restarting it): a private agent serves
+    # this one signature and stops on exit.
+    # An explicit template: macOS mktemp -d ignores TMPDIR without one.
+    private=$(mktemp -d "${TMPDIR:-/tmp}/git-ssh-sign.XXXXXX")
+    eval "$(ssh-agent -s -a "$private/agent.sock")" >/dev/null
+  fi
+
+  token=${OP_SERVICE_ACCOUNT_TOKEN:-}
+  if [ -z "$token" ]; then
+    token=$("$SECURITY" find-generic-password -s "$SIGNING_KEYCHAIN_ITEM" -w 2>/dev/null) || token=
+  fi
+  if [ -z "$token" ]; then
+    printf 'git-ssh-sign: no 1Password service account token: the login Keychain item %s is missing or locked, and OP_SERVICE_ACCOUNT_TOKEN is unset\n' \
+      "$SIGNING_KEYCHAIN_ITEM" >&2
+    exit 1
+  fi
+
+  # The private key goes from op to the agent through a pipe, never to disk.
+  if ! OP_SERVICE_ACCOUNT_TOKEN=$token op read "$SIGNING_REF" | ssh-add -q -; then
+    printf 'git-ssh-sign: cannot load the signing key from %s\n' "$SIGNING_REF" >&2
+    exit 1
+  fi
+fi
+
+status=0
+ssh-keygen "$@" || status=$?
+exit "$status"

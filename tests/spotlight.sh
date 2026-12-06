@@ -32,7 +32,8 @@ jq -n --arg status "$declared_status_path" '{
     generationAgeDays: 1,
     installerAgeDays: 1
   },
-  nix: {determinateVersion: "0.0.0"}
+  nix: {determinateVersion: "0.0.0"},
+  signing: {publicKey: "", socket: "", keychainItem: ""}
 }' >"$MAC_EXPECTED"
 
 # shellcheck disable=SC1091

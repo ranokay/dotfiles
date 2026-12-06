@@ -234,6 +234,35 @@ declare tools; run `exec zsh` in any shell that predates the purge.
 3. `gh auth login` — HTTPS, so agents and unattended pushes work.
 4. Let Factory bootstrap store its service-account token in Keychain. Do not
    create a token file or export the token into the global environment.
+5. Store the signing token in the login Keychain (see Commit signing).
+
+### Commit signing
+
+Commits are signed with the key in the 1Password vault `Signing`, item
+`Mac signing`, through the read-only service account `mac-signing`
+([ADR 0019](adr/0019-signing-and-ssh.md)). `vars.signing` names the public
+key, the vault and item IDs, and the Keychain item. Store the service account
+token; `security` prompts for it, so it never reaches shell history:
+
+```sh
+security add-generic-password -U -a "$USER" -s mac.signing.op-token -w
+```
+
+1Password shows a token only once, when it is created. Without a saved copy,
+create a new one under 1Password.com → Developer → Service Accounts →
+`mac-signing`, then run the command above again. After `mac apply`,
+`mac doctor`'s `signing` row reports the agent and the Keychain item, and
+`git commit --allow-empty -m test` followed by `git log --show-signature -1`
+proves the chain.
+
+To rotate the key, generate a new SSH key item in `Signing`, set
+`vars.signing.publicKey` and `vars.signing.item` to it, `mac apply`, and add
+the new public key on GitHub as a signing key
+(`gh ssh-key add --type signing`). A service account's vault access cannot
+change after creation; a new vault needs a new service account.
+
+Hosts this repository must not name go in `~/.ssh/config.d/` (directory mode
+700, files 600). Home Manager's `~/.ssh/config` includes every file there.
 
 ### Repository secrets
 

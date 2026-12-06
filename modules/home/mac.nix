@@ -298,6 +298,12 @@ let
     # and writes the measured result to the same status path.
     spotlight = vars.spotlightPaths;
     inherit (vars) spotlightStatus;
+    # Doctor checks the signing agent holds this key and the token's Keychain
+    # item exists; it never reads the token.
+    signing = {
+      inherit (vars.signing) publicKey keychainItem;
+      socket = "${config.home.homeDirectory}/.ssh/agent/signing.sock";
+    };
   };
 
   taskDir = ../../mise-tasks/mac;

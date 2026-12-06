@@ -45,6 +45,9 @@ check_expected() {
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
+    and (.signing.publicKey | type == "string")
+    and (.signing.socket | type == "string")
+    and (.signing.keychainItem | type == "string")
     and (.path.allowed | type == "array")
     and (.path.nixDirs | type == "array")
     and (.path.nixPrefixes | type == "array")
@@ -526,6 +529,38 @@ check_spotlight() {
   fi
 }
 
+# Commit signing (ADR 0019): the token's Keychain item exists (doctor never
+# reads the token) and the signing agent answers. The key loads at the first
+# signature after the agent starts, so an empty agent is healthy; any other
+# key in it is not. MAC_SECURITY is the fixture's stand-in for security(1).
+check_signing() {
+  local pub socket item fingerprint listed status=0
+  pub=$(expected '.signing.publicKey')
+  socket=$(expected '.signing.socket')
+  item=$(expected '.signing.keychainItem')
+  if ! "${MAC_SECURITY:-/usr/bin/security}" find-generic-password -s "$item" >/dev/null 2>&1; then
+    warn signing "no login Keychain item $item; commits cannot be signed (docs/runbook.md)"
+    return
+  fi
+  fingerprint=$(ssh-keygen -lf - <<<"$pub" 2>/dev/null | awk '{ print $2 }') || true
+  if [ -z "$fingerprint" ]; then
+    warn signing "cannot fingerprint the declared signing key"
+    return
+  fi
+  listed=$(SSH_AUTH_SOCK=$socket ssh-add -l 2>/dev/null) || status=$?
+  case "$status" in
+    0)
+      if grep -qF -- "$fingerprint" <<<"$listed"; then
+        ok signing "agent holds $fingerprint"
+      else
+        warn signing "the agent at $socket holds other keys, not $fingerprint"
+      fi
+      ;;
+    1) ok signing "agent up; $fingerprint loads from 1Password at the next signature" ;;
+    *) warn signing "no signing agent answers at $socket; launchd starts it at login (mac apply)" ;;
+  esac
+}
+
 check_generations() {
   local count max
   count=$(system_generation_count)
@@ -565,6 +600,7 @@ if selected check_installers; then check_installers; fi
 if selected check_launchd; then check_launchd; fi
 if selected check_startup; then check_startup; fi
 if selected check_spotlight; then check_spotlight; fi
+if selected check_signing; then check_signing; fi
 if selected check_generations; then check_generations; fi
 
 if [ "$json" = true ]; then
