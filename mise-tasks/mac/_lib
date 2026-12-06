@@ -43,6 +43,8 @@ color_on() { # fd
 }
 
 # Prints text in a style when fd takes color: ok, warn, fail, unknown or bold.
+# Any other style prints plain, so a new doctor status never passes for a
+# header.
 paint() { # fd style text
   local fd=$1 style=$2 code
   shift 2
@@ -55,7 +57,11 @@ paint() { # fd style text
     warn) code=33 ;;
     fail) code=31 ;;
     unknown) code=2 ;;
-    *) code=1 ;;
+    bold) code=1 ;;
+    *)
+      printf '%s' "$*"
+      return
+      ;;
   esac
   printf '\033[%sm%s\033[0m' "$code" "$*"
 }
@@ -81,7 +87,9 @@ interactive() {
 has_gum() { command -v "$GUM" >/dev/null 2>&1; }
 
 # Asks a yes/no question, no by default; gum when it is installed, a plain
-# prompt otherwise. Callers check interactive first.
+# prompt otherwise. Callers check interactive first. Anything but yes is no:
+# gum's decline (1), its cancel (130) and its failure alike, so a broken
+# prompt never proceeds.
 confirm() { # question
   local answer=
   if has_gum; then

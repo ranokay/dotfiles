@@ -124,6 +124,24 @@ expect "non-object entry" warn "is unreadable"
 status_fixture "$MAC_SPOTLIGHT_STATUS" gen-current applied applied
 expect "applied" ok "verified at last activation (generation gen-current)"
 
+# The table paints the header and state only when color is forced, and pads
+# before painting, so without the escapes it is the plain table byte for byte.
+table() { # env arguments
+  env -u usage_json "$@" MAC_FIXTURE=1 MAC_FIXTURE_ONLY=spotlight MAC_EXPECTED="$MAC_EXPECTED" \
+    MAC_SYSTEM_GENERATION=gen-current MAC_SPOTLIGHT_STATUS="$MAC_SPOTLIGHT_STATUS" \
+    bash "$here/../mise-tasks/mac/doctor"
+}
+esc=$'\033'
+plain=$(table NO_COLOR=1)
+painted=$(table -u NO_COLOR CLICOLOR_FORCE=1)
+[[ $plain != *"$esc"* ]] || fail "table" "escape codes with NO_COLOR"
+[[ $painted == *"${esc}[1mcheck"* && $painted == *"${esc}[32mok     ${esc}[0m"* ]] ||
+  fail "table" "no painted header or state: $painted"
+# shellcheck disable=SC2001 # the codes vary; a bash pattern cannot repeat a digit
+[ "$(sed "s/${esc}\[[0-9]*m//g" <<<"$painted")" = "$plain" ] ||
+  fail "table" "the painted table is not the plain one once unpainted"
+printf 'ok painted table\n'
+
 # The status path is normally read from expected.json, not the fixture
 # override; this case proves doctor reads the declared path.
 status_fixture "$declared_status_path" gen-current applied applied

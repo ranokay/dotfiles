@@ -2,9 +2,10 @@
 # The `mac` program (ADR 0010) against fixture tasks and a stub mise: help is
 # generated from every visible task's #MISE description and #USAGE flags, a
 # command forwards to `mise run mac:<command> -- …`, an unknown or hidden one
-# exits 2, and the repo copy wins inside the repository. The real task
-# headers must produce a line per task. Color follows _lib's rule: never with
-# NO_COLOR or a pipe, always with CLICOLOR_FORCE unless NO_COLOR is set.
+# exits 2, and the repo copy wins inside the repository unless MAC_TASKS names
+# another. The real task headers must produce a line per task. Color follows
+# _lib's rule: never with NO_COLOR or a pipe, always with CLICOLOR_FORCE
+# unless NO_COLOR is set.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -34,6 +35,11 @@ cat >"$scratch/tasks/_lib" <<'EOF'
 #MISE description="Shared helpers"
 #MISE hide=true
 EOF
+# A hidden task with a name mac would accept: only the header hides it.
+cat >"$scratch/tasks/hidden-task" <<'EOF'
+#MISE description="Not for people"
+#MISE hide=true
+EOF
 cp "$scratch/tasks/status" "$scratch/dotfiles/mise-tasks/mac/repo-only"
 cat >"$scratch/bin/mise" <<EOF
 #!/usr/bin/env bash
@@ -53,6 +59,7 @@ for want in "doctor    Audit the machine" "--json           Machine-readable out
   [[ $out == *"$want"* ]] || fail "$name" "missing '$want' in: $out"
 done
 [[ $out != *"Shared helpers"* ]] || fail "$name" "listed the hidden _lib"
+[[ $out != *"Not for people"* ]] || fail "$name" "listed hidden-task"
 [[ $out != *repo-only* ]] || fail "$name" "listed the repo copy outside the repository"
 [[ $out != *"$esc"* ]] || fail "$name" "escape codes in piped output"
 printf 'ok %s\n' "$name"
@@ -71,7 +78,7 @@ printf 'ok %s\n' "$name"
 
 name="unknown, hidden and malformed commands exit 2"
 rm -f "$scratch/mise-args"
-for arg in nope _lib ../tasks/doctor DOCTOR; do
+for arg in nope _lib hidden-task ../tasks/doctor DOCTOR; do
   status=0
   err=$(run "$arg" 2>&1 >/dev/null) || status=$?
   [ "$status" -eq 2 ] || fail "$name" "mac $arg exited $status"
@@ -80,12 +87,33 @@ done
 [ ! -e "$scratch/mise-args" ] || fail "$name" "mise ran for an unknown command"
 printf 'ok %s\n' "$name"
 
+# The installed program has no MAC_TASKS; inside the repository it reads the
+# repo copy, with or without a trailing slash on the checkout's path.
+in_repo() { (cd "$scratch/dotfiles" && env -u MAC_TASKS "$@" bash "$mac" "${args[@]}"); }
+
 name="inside the repository the repo copy wins"
-out=$(cd "$scratch/dotfiles" && run) || fail "$name" "exited $?"
+args=()
+out=$(in_repo) || fail "$name" "exited $?"
 [[ $out == *"repo-only"* ]] || fail "$name" "missing the repo task: $out"
 [[ $out != *"doctor"* ]] || fail "$name" "listed the global tasks inside the repository"
-(cd "$scratch/dotfiles" && run repo-only) || fail "$name" "repo-only exited $?"
+args=(repo-only)
+in_repo || fail "$name" "repo-only exited $?"
 [ "$(cat "$scratch/mise-args")" = "run mac:repo-only --" ] || fail "$name" "mise got '$(cat "$scratch/mise-args")'"
+args=()
+out=$(in_repo MAC_DOTFILES="$scratch/dotfiles/") || fail "$name" "exited $? with a trailing slash"
+[[ $out == *"repo-only"* ]] || fail "$name" "a trailing slash on MAC_DOTFILES hid the repo copy: $out"
+printf 'ok %s\n' "$name"
+
+name="an explicit MAC_TASKS wins inside the repository"
+out=$(cd "$scratch/dotfiles" && run) || fail "$name" "exited $?"
+[[ $out == *"doctor"* && $out != *"repo-only"* ]] || fail "$name" "did not read MAC_TASKS: $out"
+printf 'ok %s\n' "$name"
+
+name="a missing task directory is an error naming it"
+status=0
+err=$(MAC_TASKS=$scratch/none run doctor 2>&1 >/dev/null) || status=$?
+[ "$status" -eq 2 ] || fail "$name" "exited $status, want 2"
+[[ $err == "mac: no tasks at $scratch/none;"* ]] || fail "$name" "printed: $err"
 printf 'ok %s\n' "$name"
 
 name="the real task headers"
@@ -111,6 +139,12 @@ paint() { bash -c '. "$1"; paint 1 "$2" text; warning text 2>&1' _ "$lib" "$1"; 
 [ "$(paint ok)" = "textwarning: text" ] || fail "$name" "_lib painted a pipe: '$(paint ok)'"
 [ "$(NO_COLOR=1 CLICOLOR_FORCE=1 paint fail)" = "textwarning: text" ] ||
   fail "$name" "_lib painted with NO_COLOR"
+lib_call() { bash -c '. "$1"; shift; "$@"' _ "$lib" "$@"; }
+[ "$(CLICOLOR_FORCE=1 lib_call section head)" = "${esc}[1mhead${esc}[0m" ] ||
+  fail "$name" "section printed '$(CLICOLOR_FORCE=1 lib_call section head)'"
+# A style paint does not know prints plain, never as a bold header.
+[ "$(CLICOLOR_FORCE=1 lib_call paint 1 skip text)" = text ] ||
+  fail "$name" "an unknown style painted '$(CLICOLOR_FORCE=1 lib_call paint 1 skip text)'"
 printf 'ok %s\n' "$name"
 
 name="zsh completion parses"

@@ -441,19 +441,24 @@ case \$1 in
   choose)
     cat >"$work/gum-menu"
     [ "\${GUM_EXIT:-0}" = 0 ] || exit "\$GUM_EXIT"
-    awk -v n="\$GUM_PICK" '\$1 == n' "$work/gum-menu"
+    if [ -n "\${GUM_ECHO:-}" ]; then
+      printf '%s\n' "\$GUM_ECHO"
+    else
+      awk -v n="\$GUM_PICK" '\$1 == n' "$work/gum-menu"
+    fi
     ;;
 esac
 EOF
 chmod +x "$work/gum"
 
-for case in "0 0" "1 1" "130 1"; do
-  read -r gum_exit want <<<"$case"
+for row in "0 0" "1 1" "130 1"; do
+  read -r gum_exit want <<<"$row"
   rm -f "$work/gum-calls"
   status=0
   out=$(MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/gum" GUM_EXIT="$gum_exit" \
     guard "$work/formulae" false </dev/null 2>&1) || status=$?
   [ "$status" -eq "$want" ] || fail "gum confirm exiting $gum_exit made the guard exit $status, want $want: $out"
+  [ -e "$work/gum-calls" ] || fail "the guard never called gum: $out"
   [ "$(cat "$work/gum-calls")" = "confirm --default=false Proceed with Homebrew cleanup?" ] ||
     fail "the guard called gum with '$(cat "$work/gum-calls")'"
   if [ "$want" -ne 0 ]; then
@@ -464,8 +469,9 @@ for case in "0 0" "1 1" "130 1"; do
   fi
 done
 
-for case in "y 0" "n 1" "x 1"; do
-  read -r answer want <<<"$case"
+# MAC_GUM names a gum that does not exist, so the plain prompt answers.
+for row in "y 0" "n 1" "x 1"; do
+  read -r answer want <<<"$row"
   status=0
   out=$(printf '%s\n' "$answer" | MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/no-gum" \
     guard "$work/formulae" false 2>&1) || status=$?
@@ -499,6 +505,8 @@ roll() { # pick, gum exit, extra env
 
 rm -f "$work/rebuild-args" "$work/gum-calls"
 out=$(roll 1 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1) || fail "picking generation 1 exited $?: $out"
+[ "$(cat "$work/gum-calls")" = "choose --header Roll back to" ] ||
+  fail "rollback called gum with '$(cat "$work/gum-calls")'"
 [ "$(cat "$work/gum-menu")" = "2  $work/gen-two
 1  $work/gen-one" ] || fail "rollback offered '$(cat "$work/gum-menu")'"
 [ "$(cat "$work/rebuild-args")" = "--switch-generation 1" ] ||
@@ -522,6 +530,18 @@ out=$(roll 1 130 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1) || status=$?
 case $out in
   *"no generation chosen"*) ;;
   *) fail "a cancelled pick did not say so: $out" ;;
+esac
+
+# A pick that is not one of the menu's numbers, such as 01 for generation 1,
+# is an error before anything is rebuilt.
+rm -f "$work/rebuild-args"
+status=0
+out=$(roll 1 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 GUM_ECHO="01  $work/gen-one") || status=$?
+[ "$status" -eq 2 ] || fail "an unknown pick exited $status, want 2: $out"
+[ ! -e "$work/rebuild-args" ] || fail "an unknown pick still rebuilt"
+case $out in
+  *"gum returned an unknown generation: 01  $work/gen-one"*) ;;
+  *) fail "an unknown pick did not say so: $out" ;;
 esac
 
 rm -f "$work/rebuild-args" "$work/gum-calls"

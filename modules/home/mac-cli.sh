@@ -5,14 +5,22 @@
 # scripts can run it. The task files are Home Manager's links in
 # ~/.config/mise/tasks/mac; inside the repository mise runs the repo copy, so
 # help and the command check read that copy there too. MAC_TASKS and
-# MAC_DOTFILES are the fixture's stand-ins (tests/mac-cli.sh).
+# MAC_DOTFILES are the fixture's stand-ins (tests/mac-cli.sh); an explicit
+# MAC_TASKS always wins. mac-completion.zsh picks the same directory.
 set -euo pipefail
 
 dotfiles=${MAC_DOTFILES:-$HOME/dotfiles}
-tasks=${MAC_TASKS:-${XDG_CONFIG_HOME:-$HOME/.config}/mise/tasks/mac}
+dotfiles=${dotfiles%/}
+tasks=${XDG_CONFIG_HOME:-$HOME/.config}/mise/tasks/mac
 case $PWD/ in
   "$dotfiles"/*) if [ -d "$dotfiles/mise-tasks/mac" ]; then tasks=$dotfiles/mise-tasks/mac; fi ;;
 esac
+tasks=${MAC_TASKS:-$tasks}
+if [ ! -d "$tasks" ]; then
+  printf 'mac: no tasks at %s; Home Manager links them, and inside %s the repo copy is used\n' \
+    "$tasks" "$dotfiles" >&2
+  exit 2
+fi
 
 # The same rule as the tasks' _lib: color only on a terminal, never with
 # NO_COLOR, always with CLICOLOR_FORCE.

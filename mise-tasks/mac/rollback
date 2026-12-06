@@ -30,6 +30,8 @@ say ""
 # ([#34]). A missing previous generation is an error (2), not a guess.
 target=$(previous_system_generation)
 [ -n "$target" ] || die "no previous system generation in $SYSTEM_PROFILE"
+# previous_system_generation prints "<digits> <closure>"; $number is compared
+# with $previous as a string, so it must come from the same listing.
 read -r previous closure <<<"$target"
 number=$previous
 
@@ -37,14 +39,19 @@ number=$previous
 # default, then the rest newest first: "number<TAB>closure".
 choices() {
   local current
-  current=$(readlink "$SYSTEM_PROFILE")
+  current=$(readlink "$SYSTEM_PROFILE" 2>/dev/null) || current=
   current=${current##*/}
-  current=${current#system-}
-  current=${current%-link}
+  case $current in
+    system-*-link)
+      current=${current#system-}
+      current=${current%-link}
+      ;;
+    *) current= ;;
+  esac
   list_generations | sort -rn | awk -F '\t' -v current="$current" -v previous="$previous" '
-    $1 == previous { first = $0; next }
-    $1 != current { rest = rest $0 "\n" }
-    END { print first; printf "%s", rest }'
+    $1 "" == previous "" { first = $0; next }
+    $1 "" != current "" { rest = rest $0 "\n" }
+    END { if (first != "") print first; printf "%s", rest }'
 }
 
 # At a terminal with gum, any other generation can be picked; otherwise the
@@ -56,7 +63,9 @@ if interactive && has_gum; then
     exit 1
   }
   number=${choice%% *}
-  closure=$(awk -F '\t' -v number="$number" '$1 == number { print $2 }' <<<"$menu")
+  # A string match: "02" is not generation 2, so $number is always one of the
+  # menu's own numbers.
+  closure=$(awk -F '\t' -v number="$number" '$1 "" == number "" { print $2 }' <<<"$menu")
   [ -n "$closure" ] || die "gum returned an unknown generation: $choice"
 fi
 
