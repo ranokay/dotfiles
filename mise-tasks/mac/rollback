@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Activate the previous system generation (sudo)"
+#MISE description="Activate the previous system generation, or one picked at a terminal (sudo)"
 #MISE quiet=true
 #USAGE flag "--allow-cleanup" help="Run Homebrew cleanup without confirming removals"
 set -euo pipefail
@@ -21,7 +21,7 @@ list_generations() {
   done | sort -n
 }
 
-say "generations:"
+section "generations:"
 list_generations
 say ""
 
@@ -30,7 +30,40 @@ say ""
 # ([#34]). A missing previous generation is an error (2), not a guess.
 target=$(previous_system_generation)
 [ -n "$target" ] || die "no previous system generation in $SYSTEM_PROFILE"
-read -r number closure <<<"$target"
+read -r previous closure <<<"$target"
+number=$previous
+
+# Every generation but the running one, previous first so it is gum's
+# default, then the rest newest first: "number<TAB>closure".
+choices() {
+  local current
+  current=$(readlink "$SYSTEM_PROFILE")
+  current=${current##*/}
+  current=${current#system-}
+  current=${current%-link}
+  list_generations | sort -rn | awk -F '\t' -v current="$current" -v previous="$previous" '
+    $1 == previous { first = $0; next }
+    $1 != current { rest = rest $0 "\n" }
+    END { print first; printf "%s", rest }'
+}
+
+# At a terminal with gum, any other generation can be picked; otherwise the
+# previous one, exactly as darwin-rebuild --rollback picks it.
+if interactive && has_gum; then
+  menu=$(choices)
+  choice=$(awk -F '\t' '{ print $1 "  " $2 }' <<<"$menu" | "$GUM" choose --header "Roll back to") || {
+    warning "no generation chosen"
+    exit 1
+  }
+  number=${choice%% *}
+  closure=$(awk -F '\t' -v number="$number" '$1 == number { print $2 }' <<<"$menu")
+  [ -n "$closure" ] || die "gum returned an unknown generation: $choice"
+fi
+
 say "rollback target: generation $number -> $closure"
 cleanup_guard "$closure" "$allow"
-rebuild --rollback
+if [ "$number" = "$previous" ]; then
+  rebuild --rollback
+else
+  rebuild --switch-generation "$number"
+fi

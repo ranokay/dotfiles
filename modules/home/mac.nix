@@ -6,6 +6,7 @@
 {
   config,
   lib,
+  pkgs,
   inputs,
   osConfig,
   vars,
@@ -312,22 +313,18 @@ in
     ".config/mac/expected.json".text = builtins.toJSON expected;
   };
 
-  # A shortcut, not a second implementation (ADR 0010): every subcommand is a
-  # mise task, and the repo copy wins inside ~/dotfiles.
-  programs.zsh.initContent = ''
-    mac() {
-      if (( $# == 0 )); then
-        mise run mac:help
-        return
-      fi
-      local sub=$1
-      shift
-      if ! mise tasks --json | jq -e --arg name "mac:$sub" 'any(.[]; .name == $name)' >/dev/null 2>&1; then
-        print -u2 "mac: unknown subcommand: $sub"
-        mise run mac:help >&2
-        return 2
-      fi
-      mise run "mac:$sub" -- "$@"
-    }
-  '';
+  # A program, not a second implementation (ADR 0010): it forwards to the
+  # mise tasks and generates help and zsh completion from their headers.
+  home.packages = [
+    (pkgs.symlinkJoin {
+      name = "mac";
+      paths = [
+        (pkgs.writeShellApplication {
+          name = "mac";
+          text = builtins.readFile ./mac-cli.sh;
+        })
+        (pkgs.writeTextDir "share/zsh/site-functions/_mac" (builtins.readFile ./mac-completion.zsh))
+      ];
+    })
+  ];
 }

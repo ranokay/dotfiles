@@ -9,6 +9,12 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 need_repo
 # Before the lock moves and before apply builds anything.
 need_pinned_taps
-(cd "$DOTFILES" && nix flake update)
+# nom draws apply's build; the lock update fetches every input first, so a
+# terminal gets a spinner and the list of moved inputs.
+if interactive && has_gum; then
+  (cd "$DOTFILES" && "$GUM" spin --show-output --title "Updating flake inputs" -- "$NIX" flake update)
+else
+  (cd "$DOTFILES" && "$NIX" flake update)
+fi
 "$TASK_DIR/apply"
 say "flake.lock updated in the working tree; review and commit it explicitly"

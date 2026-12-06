@@ -30,12 +30,69 @@ export NIX_ENV=${MAC_NIX_ENV:-/nix/var/nix/profiles/default/bin/nix-env}
 export NH=${MAC_NH:-nh}
 export DIX=${MAC_DIX:-dix}
 export NOM=${MAC_NOM:-nom}
+# gum draws prompts and spinners, only on a terminal (ADR 0010); MAC_GUM is
+# the fixtures' stand-in.
+export GUM=${MAC_GUM:-gum}
+
+# Color only for a terminal, never with NO_COLOR (no-color.org), always with
+# CLICOLOR_FORCE; the fixtures run with NO_COLOR=1.
+color_on() { # fd
+  [ -z "${NO_COLOR:-}" ] || return 1
+  [ "${CLICOLOR_FORCE:-0}" = 0 ] || return 0
+  [ -t "$1" ]
+}
+
+# Prints text in a style when fd takes color: ok, warn, fail, unknown or bold.
+paint() { # fd style text
+  local fd=$1 style=$2 code
+  shift 2
+  if ! color_on "$fd"; then
+    printf '%s' "$*"
+    return
+  fi
+  case $style in
+    ok) code=32 ;;
+    warn) code=33 ;;
+    fail) code=31 ;;
+    unknown) code=2 ;;
+    *) code=1 ;;
+  esac
+  printf '\033[%sm%s\033[0m' "$code" "$*"
+}
 
 say() { printf '%s\n' "$*"; }
-warning() { printf 'warning: %s\n' "$*" >&2; }
+section() { printf '%s\n' "$(paint 1 bold "$*")"; }
+warning() { printf '%s %s\n' "$(paint 2 warn warning:)" "$*" >&2; }
 die() {
-  printf 'error: %s\n' "$*" >&2
+  printf '%s %s\n' "$(paint 2 fail error:)" "$*" >&2
   exit 2
+}
+
+# A person is at a terminal: both streams, so a prompt is never answered
+# blind from a log. MAC_FIXTURE_TTY stands in for one, honored only with
+# MAC_FIXTURE=1 so an exported value cannot fake a terminal.
+interactive() {
+  if [ "${MAC_FIXTURE:-}" = 1 ] && [ -n "${MAC_FIXTURE_TTY:-}" ]; then
+    return 0
+  fi
+  [ -t 0 ] && [ -t 1 ]
+}
+
+has_gum() { command -v "$GUM" >/dev/null 2>&1; }
+
+# Asks a yes/no question, no by default; gum when it is installed, a plain
+# prompt otherwise. Callers check interactive first.
+confirm() { # question
+  local answer=
+  if has_gum; then
+    "$GUM" confirm --default=false "$1"
+    return
+  fi
+  read -r -p "$1 [y/N] " answer || true
+  case $answer in
+    y | Y | yes | YES) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 # A command that fails unexpectedly is an error (2), never drift (1).
@@ -46,7 +103,7 @@ on_error() {
   # A subshell may already have reported the real failure; do not print a
   # second line for its mapped exit 2 in the parent.
   if [ "$status" -ne 2 ]; then
-    printf 'error: task failed with exit %s\n' "$status" >&2
+    printf '%s task failed with exit %s\n' "$(paint 2 fail error:)" "$status" >&2
   fi
   exit 2
 }
@@ -504,7 +561,7 @@ report_taps() { awk -F '\t' '$1 == "tap" { print $2 }'; }
 report_mas() { awk -F '\t' '$1 == "mas" { print $2 "\t" $3 }'; }
 
 list_removals() { # heading, records
-  say "$1"
+  section "$1"
   printf '%s\n' "$2" | sed 's/^/  /'
 }
 
@@ -515,7 +572,7 @@ report_json() { "$1" | jq -R -s 'split("\n") | map(select(length > 0))'; }
 # apply or rollback runs activation. Exits 2 for unknown and 1 when nobody
 # confirms; no cleanup, empty sets and --allow-cleanup return 0.
 cleanup_guard() { # system store path, allow (true|false)
-  local closure=$1 allow=${2:-false} report mode reason="" casks formulae taps mas_names answer=
+  local closure=$1 allow=${2:-false} report mode reason="" casks formulae taps mas_names
   report=$(cleanup_sets "$closure")
   mode=$(printf '%s\n' "$report" | report_mode)
   if [ -z "$mode" ]; then
@@ -566,18 +623,14 @@ cleanup_guard() { # system store path, allow (true|false)
   fi
   # Both streams must be terminals: a run redirected to a log would otherwise
   # prompt with the removal list hidden.
-  if [ ! -t 0 ] || [ ! -t 1 ]; then
+  if ! interactive; then
     warning "no TTY to show and confirm Homebrew cleanup; pass --allow-cleanup to proceed"
     exit 1
   fi
-  read -r -p "Proceed with Homebrew cleanup? [y/N] " answer || true
-  case $answer in
-    y | Y | yes | YES) return 0 ;;
-    *)
-      warning "Homebrew cleanup not confirmed"
-      exit 1
-      ;;
-  esac
+  if ! confirm "Proceed with Homebrew cleanup?"; then
+    warning "Homebrew cleanup not confirmed"
+    exit 1
+  fi
 }
 
 # The store path a generation link names; a relative target resolves against

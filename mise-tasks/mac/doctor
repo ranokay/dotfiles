@@ -570,10 +570,11 @@ if selected check_generations; then check_generations; fi
 if [ "$json" = true ]; then
   jq -s '.' "$report"
 else
-  printf '%-10s %-7s %s\n' "check" "state" "detail"
+  printf '%s\n' "$(paint 1 bold "$(printf '%-10s %-7s %s' "check" "state" "detail")")"
+  # Pad before painting: escape codes would count toward printf's width.
   jq -rs '.[] | "\(.id)\t\(.status)\t\(.detail)"' "$report" |
     while IFS=$'\t' read -r id status detail; do
-      printf '%-10s %-7s %s\n' "$id" "$status" "$detail"
+      printf '%-10s %s %s\n' "$id" "$(paint 1 "$status" "$(printf '%-7s' "$status")")" "$detail"
     done
   printf '\n'
   jq -rs '"\(map(select(.status=="ok"))|length) ok, \(map(select(.status=="warn"))|length) warn, \(map(select(.status=="fail"))|length) fail, \(map(select(.status=="unknown"))|length) unknown"' "$report"

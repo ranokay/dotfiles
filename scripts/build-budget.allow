@@ -72,6 +72,8 @@
 ^nix-index-database$                                 # links the prebuilt index into one directory
 ^nix-index-with-full-db-[0-9]+\.[0-9]+\.[0-9]+$      # wraps nix-index with the prebuilt index (a one-file binary wrapper)
 ^comma-with-db-[0-9]+\.[0-9]+\.[0-9]+$               # wraps comma with the prebuilt index (a one-file binary wrapper)
+^mac$                                                 # the mac program and its zsh completion (ADR 0010)
+^_mac$                                                # the zsh completion file for mac
 ^mise-[0-9]{4}\.[0-9]+\.[0-9]+$                      # installs the pinned mise binary
 ^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download
 ^periphery-cli-[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?$ # installs the pinned Periphery Pro binary

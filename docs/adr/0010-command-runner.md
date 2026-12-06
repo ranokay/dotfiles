@@ -13,12 +13,21 @@ duplicates `mac apply`.
 
 mise is the only command runner. The `mac` subcommands become file tasks under
 `mise-tasks/mac/` (apply, diff, status, update, rollback, doctor, clean,
-manual, restore, plus `help`), with arguments declared by `#USAGE` comments.
+manual, restore), with arguments declared by `#USAGE` comments.
 Home Manager links those files to `~/.config/mise/tasks/mac/`, so
 `mise run mac:apply` works in every directory; inside this repository the repo
-copy wins. A small zsh function named `mac` forwards its first argument to the
-matching task. The packaged binary and `scripts/mac.sh` go away. Exit codes
-stay 0 clean, 1 drift, 2 error, and status, diff and doctor keep stable JSON.
+copy wins. A small program named `mac` forwards its first argument to the
+matching task and prints help generated from each task's `#MISE description`
+and `#USAGE` flags; its zsh completion reads the same headers. It holds no
+command logic, so it is not a second runner. Exit codes stay 0 clean, 1 drift,
+2 error, and status, diff and doctor keep stable JSON.
+
+Output is plain unless a terminal reads it: color only on a terminal, never
+with `NO_COLOR`, always with `CLICOLOR_FORCE`. gum is used only where it adds
+behavior, and only at a terminal: `gum confirm` for the Homebrew cleanup
+prompt, `gum spin` around `nix flake update`, and `gum choose` to pick any
+generation in `mac rollback`. Without a terminal, gum never runs, and the
+cleanup guard still exits 1 unless `--allow-cleanup` is passed.
 
 ## Alternatives considered
 
@@ -29,6 +38,17 @@ stay 0 clean, 1 drift, 2 error, and status, diff and doctor keep stable JSON.
   it.
 - **Per-subcommand shell aliases.** No discovery and guaranteed drift.
 - **A Python or Go CLI.** A new runtime for no gain over mise tasks.
+- **A zsh function for `mac`.** It was the first shortcut; bash, agents and
+  scripts could not call it, every call paid about 0.1 s for
+  `mise tasks --json`, and `mac help` was a hand-written copy of the task
+  descriptions.
+- **Porting `_lib` to Nushell.** Structured records would replace the
+  tab-separated ones, at the cost of a second language beside bash. Deferred
+  until [#57](https://github.com/ranokay/dotfiles/issues/57) and
+  [#58](https://github.com/ranokay/dotfiles/issues/58) landed; `_lib` is still
+  719 lines after them, so
+  [#72](https://github.com/ranokay/dotfiles/issues/72) measures a port of one
+  slice before deciding.
 
 ## Consequences
 
@@ -38,5 +58,7 @@ Built ([#5](https://github.com/ranokay/dotfiles/issues/5)): the repository's
 file tasks in `mise-tasks/mac/`, Home Manager links them to
 `~/.config/mise/tasks/mac/`, a zsh function forwards to them, and the packaged
 binary and `scripts/mac.sh` are gone. `status`, `diff` and `doctor` keep their
-JSON shapes ([docs/json.md](../json.md)). The zsh function is a shortcut, not a
-second implementation.
+JSON shapes ([docs/json.md](../json.md)). Built
+([#62](https://github.com/ranokay/dotfiles/issues/62)): the zsh function and
+the hand-written `help` task gave way to the `mac` program, generated help,
+the color rule and the three gum uses.

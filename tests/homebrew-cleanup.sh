@@ -430,4 +430,104 @@ case $out in
   *) fail "the dangling closure was not reported unknown: $out" ;;
 esac
 
+# At a terminal the guard asks through gum when it is installed, and through
+# a plain prompt otherwise; only yes proceeds. MAC_FIXTURE_TTY stands in for
+# the terminal and is ignored without MAC_FIXTURE=1.
+cat >"$work/gum" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$work/gum-calls"
+case \$1 in
+  confirm) exit "\${GUM_EXIT:-0}" ;;
+  choose)
+    cat >"$work/gum-menu"
+    [ "\${GUM_EXIT:-0}" = 0 ] || exit "\$GUM_EXIT"
+    awk -v n="\$GUM_PICK" '\$1 == n' "$work/gum-menu"
+    ;;
+esac
+EOF
+chmod +x "$work/gum"
+
+for case in "0 0" "1 1" "130 1"; do
+  read -r gum_exit want <<<"$case"
+  rm -f "$work/gum-calls"
+  status=0
+  out=$(MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/gum" GUM_EXIT="$gum_exit" \
+    guard "$work/formulae" false </dev/null 2>&1) || status=$?
+  [ "$status" -eq "$want" ] || fail "gum confirm exiting $gum_exit made the guard exit $status, want $want: $out"
+  [ "$(cat "$work/gum-calls")" = "confirm --default=false Proceed with Homebrew cleanup?" ] ||
+    fail "the guard called gum with '$(cat "$work/gum-calls")'"
+  if [ "$want" -ne 0 ]; then
+    case $out in
+      *"Homebrew cleanup not confirmed"*) ;;
+      *) fail "a declined gum confirm did not say so: $out" ;;
+    esac
+  fi
+done
+
+for case in "y 0" "n 1" "x 1"; do
+  read -r answer want <<<"$case"
+  status=0
+  out=$(printf '%s\n' "$answer" | MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/no-gum" \
+    guard "$work/formulae" false 2>&1) || status=$?
+  [ "$status" -eq "$want" ] || fail "answering '$answer' without gum exited $status, want $want: $out"
+done
+
+status=0
+rm -f "$work/gum-calls"
+out=$(MAC_FIXTURE_TTY=1 MAC_GUM="$work/gum" guard "$work/formulae" false </dev/null 2>&1) || status=$?
+[ "$status" -eq 1 ] || fail "MAC_FIXTURE_TTY without MAC_FIXTURE exited $status, want 1: $out"
+case $out in
+  *"no TTY"*) ;;
+  *) fail "MAC_FIXTURE_TTY alone faked a terminal: $out" ;;
+esac
+[ ! -e "$work/gum-calls" ] || fail "gum ran without a terminal"
+
+# At a terminal, rollback offers every other generation through gum choose,
+# previous first, and switches to the one picked; the previous one keeps
+# darwin-rebuild --rollback. Without a terminal gum never runs.
+mkdir -p "$work/profile-three"
+make_closure gen-three removals "" "--no-upgrade --zap --force-cleanup" gen-three
+ln -s "$work/gen-one" "$work/profile-three/system-1-link"
+ln -s "$work/gen-two" "$work/profile-three/system-2-link"
+ln -s "$work/gen-three" "$work/profile-three/system-3-link"
+ln -s system-3-link "$work/profile-three/system"
+roll() { # pick, gum exit, extra env
+  env MAC_SYSTEM_PROFILE="$work/profile-three/system" MAC_EXPECTED="$work/expected.json" \
+    MAC_REBUILD="$work/rebuild" MAC_DOTFILES="$work/dotfiles" MAC_GUM="$work/gum" \
+    GUM_PICK="$1" GUM_EXIT="$2" usage_allow_cleanup=true "${@:3}" bash "$task_dir/rollback" 2>&1
+}
+
+rm -f "$work/rebuild-args" "$work/gum-calls"
+out=$(roll 1 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1) || fail "picking generation 1 exited $?: $out"
+[ "$(cat "$work/gum-menu")" = "2  $work/gen-two
+1  $work/gen-one" ] || fail "rollback offered '$(cat "$work/gum-menu")'"
+[ "$(cat "$work/rebuild-args")" = "--switch-generation 1" ] ||
+  fail "picking generation 1 called rebuild with '$(cat "$work/rebuild-args")'"
+case $out in
+  *"rollback target: generation 1 -> $work/gen-one"*) ;;
+  *) fail "rollback did not name the picked generation: $out" ;;
+esac
+printf '%s\n' "$out" | grep -qx '  gen-one' || fail "rollback did not read the picked Brewfile: $out"
+
+rm -f "$work/rebuild-args"
+out=$(roll 2 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1) || fail "picking the previous generation exited $?: $out"
+[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+  fail "picking the previous generation called rebuild with '$(cat "$work/rebuild-args")'"
+
+rm -f "$work/rebuild-args"
+status=0
+out=$(roll 1 130 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1) || status=$?
+[ "$status" -eq 1 ] || fail "a cancelled pick exited $status, want 1: $out"
+[ ! -e "$work/rebuild-args" ] || fail "a cancelled pick still rebuilt"
+case $out in
+  *"no generation chosen"*) ;;
+  *) fail "a cancelled pick did not say so: $out" ;;
+esac
+
+rm -f "$work/rebuild-args" "$work/gum-calls"
+out=$(roll 1 0) || fail "rollback without a terminal exited $?: $out"
+[ ! -e "$work/gum-calls" ] || fail "gum ran without a terminal"
+[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+  fail "rollback without a terminal called rebuild with '$(cat "$work/rebuild-args")'"
+
 printf 'ok homebrew cleanup\n'
