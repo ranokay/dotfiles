@@ -9,7 +9,8 @@ succeeded, `mac update`, and a Renovate PR that also manages the flake.
 Nothing checked how much an update would compile locally before it landed.
 GitHub also does not start workflows for a pull request opened with the
 default `GITHUB_TOKEN`, so an updater that used it would open PRs that never
-run `check`.
+run `check`. The default-branch ruleset requires signed commits, so an update
+commit pushed unsigned from a runner can never merge.
 
 ## Decision
 
@@ -21,25 +22,32 @@ run `check`.
 root input in one PR; the input list is read from `flake.lock`, so a new input
 is covered without editing the workflow. Both use
 `peter-evans/create-pull-request`, pinned by commit, request only
-`contents: read` (the fine-grained PAT carries the writes), and have
+`contents: read` (the App token carries the writes), and have
 `workflow_dispatch`.
 Each PR runs `check`, so the full darwin closure builds on GitHub's macOS
 runner before merge ([#6](https://github.com/ranokay/dotfiles/issues/6)).
 
-The update PRs are authored by the `GH_TOKEN_FOR_UPDATES` fine-grained personal
-access token, scoped to this repository with Contents and Pull requests write.
-That is the token choice: a `GITHUB_TOKEN`-authored PR does not start `check`,
-and closing and reopening it is a manual step a scheduled job cannot do. A
-GitHub App token would also work, but needs an App, an installation and two
-secrets; one fine-grained PAT is smaller. The workflows fail with an error
-naming the secret when it is missing or rejected, and never fall back to
-`GITHUB_TOKEN` to author the PR. The daily workflow does pass `github.token`
+The update PRs are authored by the update GitHub App: a private App owned by
+ranokay, installed only on this repository, with Contents and Pull requests
+write. Its client ID is the `UPDATE_APP_CLIENT_ID` repository variable and its
+private key the `UPDATE_APP_PRIVATE_KEY` secret. Each run mints a one-hour
+installation token with `actions/create-github-app-token`, pinned by commit and
+limited to `contents: write` and `pull-requests: write`, and
+`create-pull-request` uses it with `sign-commits: true`. The action then commits
+through the API and GitHub signs the commit as the App's bot, which the
+ruleset's signed-commit rule needs; a PR an App token opens still starts
+`check`. The workflows fail with an error naming the missing variable or
+secret, and never fall back to `GITHUB_TOKEN` to author the PR. The daily workflow does pass `github.token`
 to the Periphery bump as an environment variable, only to lift GitHub's
 anonymous API rate limit; `contents: read` is its whole permission and it
-never reaches `create-pull-request`. A fine-grained PAT expires, so it is
-rotated before its expiry date: create a new token and run
-`gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles`, then delete the old
-one ([docs/runbook.md](../runbook.md)).
+never reaches `create-pull-request`. The App's private key does not expire;
+rotating it means generating a new key, setting the secret and deleting the old
+key ([docs/runbook.md](../runbook.md)).
+
+Each workflow keeps one PR. `create-pull-request` commits to a fixed branch and
+force-pushes it on every run, rebased on `main`, so a newer release updates the
+open PR instead of opening another. When `main` already holds the change, the
+next run closes the PR and deletes its branch (`delete-branch: true`).
 
 The default-branch ruleset requires the `check` status, so an update PR cannot
 merge before the closure build passes. The two updater PRs are merged by hand;
@@ -67,10 +75,17 @@ tree, applies it, and never commits or pushes.
 - **Manual updates as the only path.** Easy to skip, with no closure build
   before merge.
 - **Dependabot instead.** Same missing build budget.
-- **A `GITHUB_TOKEN` updater and closing and reopening each PR.** The action's
-  own documented workaround; it turns a scheduled job back into a manual one.
-- **A GitHub App token.** More setup than one fine-grained PAT for the same
-  result; it stays the option if the PAT becomes a burden.
+- **A fine-grained PAT.** This record's first choice, as the smaller setup.
+  `create-pull-request` cannot sign a commit made with a PAT, so once the
+  ruleset required signed commits every update PR was blocked
+  ([#46](https://github.com/ranokay/dotfiles/pull/46)); the PAT also expired
+  and needed rotating.
+- **A `GITHUB_TOKEN` updater.** `sign-commits` signs its commits, but its PR
+  starts no workflow: the job would need write permissions to dispatch `check`
+  itself, or a person to close and reopen each PR, and AI Review would never
+  run.
+- **A signing key in Actions secrets.** Keeps the PAT, but stores a long-lived
+  key that signs as ranokay in CI.
 
 ## Consequences
 
@@ -85,4 +100,6 @@ still runs `nix flake update` and activation only; it never commits or pushes.
 [#61](https://github.com/ranokay/dotfiles/issues/61) pinned the Factory
 actions by digest and moved the `determinate` input to FlakeHub's 3.x
 releases, so the daily update follows Determinate's releases, not its `main`
-branch.
+branch. Changed by [#77](https://github.com/ranokay/dotfiles/issues/77): the
+update GitHub App replaced the `GH_TOKEN_FOR_UPDATES` PAT, so update commits are
+signed and can merge under the signed-commit rule.
