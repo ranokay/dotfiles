@@ -114,9 +114,9 @@ manual exceptions remain on the checklist.
 
 `brew` is not on PATH by design, so the removal uses its absolute path. Run it
 only after the first activation that installs the Nix replacements (`rtk`,
-`periphery`, `exiftool`, `tesseract`, `mpv`), and only after each of those
-resolves in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never
-be the last owner. The first command is the replaced set, the second is
+`periphery`, `exiftool`, `tesseract`), and only after each of those resolves
+in `/etc/profiles/per-user/ranokay/bin`; the Homebrew copy must never be the
+last owner. `mpv` has no replacement: Movist Pro, IINA and VLC play video. The first command is the replaced set, the second is
 everything the verdicts dropped, and the last two finish the survivors.
 
 ```sh

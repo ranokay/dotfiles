@@ -407,11 +407,11 @@ check_disk() {
     cache_kib=$((cache_kib + ${size:-0}))
   done < <(agent_cache_dirs)
   if [ "$free" -lt 10 ]; then
-    fail disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
+    fail disk "${free} GiB free, /nix ${store}, agent caches $((cache_kib / 1024)) MiB"
   elif [ "$free" -lt 25 ] || [ "$cache_kib" -gt $((10 * 1024 * 1024)) ]; then
-    warn disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
+    warn disk "${free} GiB free, /nix ${store}, agent caches $((cache_kib / 1024)) MiB"
   else
-    ok disk "${free} GiB free, /nix/store ${store}, agent caches $((cache_kib / 1024)) MiB"
+    ok disk "${free} GiB free, /nix ${store}, agent caches $((cache_kib / 1024)) MiB"
   fi
 }
 

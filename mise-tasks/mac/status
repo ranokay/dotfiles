@@ -107,5 +107,5 @@ else
   say "flake.lock  ${age} day(s) old"
 fi
 say "repo        ${dirty} uncommitted file(s)"
-say "disk        ${disk} GiB free, /nix/store $(nix_size)"
+say "disk        ${disk} GiB free, /nix $(nix_size)"
 say "agents      claude $(agent_version claude) · codex $(agent_version codex) · opencode $(agent_version opencode)"
