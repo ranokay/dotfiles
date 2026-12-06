@@ -72,14 +72,14 @@ owned by their installers. They are rebuilt by hand after a restore; see
 
 ## Daily workflow
 
-| Command | What it does |
-| --- | --- |
-| `mac status` | Current generation, lock age, agent versions and disk. |
-| `mac diff` | Drift and removals the next activation would apply. |
-| `mac apply` | Build and activate (sudo, Touch ID). |
-| `mac doctor` | Audit the machine against the generated expectations. |
-| `mac clean` | Clean caches, generations, pre-Nix state or backups. |
-| `mac rollback` | Activate the previous generation (sudo). |
+| Command        | What it does                                           |
+| -------------- | ------------------------------------------------------ |
+| `mac status`   | Current generation, lock age, agent versions and disk. |
+| `mac diff`     | Drift and removals the next activation would apply.    |
+| `mac apply`    | Build and activate (sudo, Touch ID).                   |
+| `mac doctor`   | Audit the machine against the generated expectations.  |
+| `mac clean`    | Clean caches, generations, pre-Nix state or backups.   |
+| `mac rollback` | Activate the previous generation (sudo).               |
 
 When there is a removal set, `mac apply` and `mac rollback` print it for the
 closure they are about to activate. Unless `--allow-cleanup` is passed, they

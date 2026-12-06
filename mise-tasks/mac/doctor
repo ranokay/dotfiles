@@ -492,7 +492,7 @@ check_startup() {
   local budget t times=() median ms
   budget=$(expected '.budgets.zshStartupMs')
   for _ in 1 2 3; do
-    t=$( { /usr/bin/time -p zsh -i -c exit; } 2>&1 | awk '/^real/ { print $2 }' || true)
+    t=$({ /usr/bin/time -p zsh -i -c exit; } 2>&1 | awk '/^real/ { print $2 }' || true)
     [ -n "$t" ] && times+=("$t")
   done
   if [ ${#times[@]} -lt 3 ]; then

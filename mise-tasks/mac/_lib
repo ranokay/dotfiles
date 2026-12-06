@@ -636,7 +636,7 @@ generation_rows() {
     number=${link##*/system-}
     number=${number%-link}
     mtime=$(/usr/bin/stat -f %m "$link" 2>/dev/null) || continue
-    age=$(( (now - mtime) / 86400 ))
+    age=$(((now - mtime) / 86400))
     [ "$age" -ge 0 ] || age=0
     printf 'system\t%s\t%s\n' "$number" "$age"
   done
@@ -645,7 +645,7 @@ generation_rows() {
     number=${link##*/home-manager-}
     number=${number%-link}
     mtime=$(/usr/bin/stat -f %m "$link" 2>/dev/null) || continue
-    age=$(( (now - mtime) / 86400 ))
+    age=$(((now - mtime) / 86400))
     [ "$age" -ge 0 ] || age=0
     printf 'home-manager\t%s\t%s\n' "$number" "$age"
   done

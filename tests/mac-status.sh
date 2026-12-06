@@ -54,7 +54,7 @@ git -C "$repo" add flake.lock
 stamp=$(($(date +%s) - 3 * 86400))
 GIT_AUTHOR_DATE="@$stamp +0000" GIT_COMMITTER_DATE="@$stamp +0000" \
   git -C "$repo" -c user.name=test -c user.email=test@example.com \
-    -c commit.gpgsign=false commit -q -m lock
+  -c commit.gpgsign=false commit -q -m lock
 
 expect "committed" 3 "$stub" "$repo"
 [ -f "$scratch/du-used" ] || fail "stub" "the fixture's du was shadowed"
@@ -104,7 +104,7 @@ printf '{}\n' >"$nested/flake.lock"
 git -C "$nested" add flake.lock
 GIT_AUTHOR_DATE="@$stamp +0000" GIT_COMMITTER_DATE="@$stamp +0000" \
   git -C "$nested" -c user.name=test -c user.email=test@example.com \
-    -c commit.gpgsign=false commit -q -m lock
+  -c commit.gpgsign=false commit -q -m lock
 printf '{}\n' >"$nested/sub/flake.lock"
 expect "subdirectory of a repository" null "$stub" "$nested/sub"
 
@@ -117,7 +117,7 @@ git -C "$future" add flake.lock
 ahead=$(($(date +%s) + 5 * 86400))
 GIT_AUTHOR_DATE="@$ahead +0000" GIT_COMMITTER_DATE="@$ahead +0000" \
   git -C "$future" -c user.name=test -c user.email=test@example.com \
-    -c commit.gpgsign=false commit -q -m future
+  -c commit.gpgsign=false commit -q -m future
 expect "future commit clamps to zero" 0 "$stub" "$future"
 
 # A git that cannot answer: a stub that exits 127, ahead of the real one.

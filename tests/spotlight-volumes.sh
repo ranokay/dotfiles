@@ -55,12 +55,12 @@ field() { # path status field
 expect_mdutil() { # name path status
   local name=$1 path=$2 status=$3
   [ "$(field "$path" "$status" state)" = off ] || fail "$name" "state [$(field "$path" "$status" state)], want [off]"
-  [ "$(field "$path" "$status" detail)" = "mdutil -s: indexing disabled" ] \
-    || fail "$name" "detail [$(field "$path" "$status" detail)]"
-  grep -qxF -- "-i off $path" "$MDUTIL_LOG" \
-    || fail "$name" "mdutil -i off did not run: [$(<"$MDUTIL_LOG")]"
-  grep -qxF -- "-s $path" "$MDUTIL_LOG" \
-    || fail "$name" "mdutil -s did not run: [$(<"$MDUTIL_LOG")]"
+  [ "$(field "$path" "$status" detail)" = "mdutil -s: indexing disabled" ] ||
+    fail "$name" "detail [$(field "$path" "$status" detail)]"
+  grep -qxF -- "-i off $path" "$MDUTIL_LOG" ||
+    fail "$name" "mdutil -i off did not run: [$(<"$MDUTIL_LOG")]"
+  grep -qxF -- "-s $path" "$MDUTIL_LOG" ||
+    fail "$name" "mdutil -s did not run: [$(<"$MDUTIL_LOG")]"
 }
 
 # A nobrowse volume with no store is off, and mdutil is never called. The
@@ -69,8 +69,8 @@ export SPOTLIGHT_STORE_DIR="$scratch/absent"
 status=$scratch/nobrowse-no-store.json
 run /nix "$status"
 [ "$(field /nix "$status" state)" = off ] || fail "nobrowse without store" "state [$(field /nix "$status" state)], want [off]"
-[ "$(field /nix "$status" detail)" = "nobrowse mount, no Spotlight store" ] \
-  || fail "nobrowse without store" "detail [$(field /nix "$status" detail)]"
+[ "$(field /nix "$status" detail)" = "nobrowse mount, no Spotlight store" ] ||
+  fail "nobrowse without store" "detail [$(field /nix "$status" detail)]"
 [ ! -s "$MDUTIL_LOG" ] || fail "nobrowse without store" "mdutil ran: [$(<"$MDUTIL_LOG")]"
 printf 'ok nobrowse without store\n'
 
