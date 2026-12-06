@@ -29,10 +29,10 @@ update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 landed and the zap audit found nothing installed that cleanup would remove.
 When the target closure cleans up, `mac diff` lists the removal set as
 `casks to zap` or `casks to remove` according to the mode, plus
-`formulae to uninstall`, `taps to untap` and `App Store apps to uninstall`;
-`mac doctor` reports declared-but-missing
-casks, formula leaves, declared-but-missing App Store apps and a Taps link
-left on another generation's store path, so the two never repeat each other.
+`formulae to uninstall`, `taps to untap` and `App Store apps to uninstall`.
+`mac doctor` looks at the running state instead: declared-but-missing casks
+and App Store apps, a count of formula leaves, and a Taps link left on
+another generation's store path.
 Fonts come from
 nix-darwin `fonts.packages`, and a `font-*` cask fails evaluation. `masApps`
 is declared because nix-darwin puts a nixpkgs `mas` on the activation

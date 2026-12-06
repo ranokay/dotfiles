@@ -104,6 +104,18 @@ make_closure() { # name, Brewfile marker, mas bin dir, flags, cask, declare mas
 
 sets() { bash -c 'set -euo pipefail; . "$1"; cleanup_sets "$2"' _ "$lib" "$1"; }
 guard() { bash -c 'set -euo pipefail; . "$1"; cleanup_guard "$2" "$3"' _ "$lib" "$1" "$2"; }
+expect_listed() { # closure, records, heading, name
+  local out status
+  out=$(sets "$1")
+  [ "$out" = "$2" ] || fail "removal records are '$out', want '$2'"
+  status=0
+  out=$(guard "$1" false </dev/null 2>&1) || status=$?
+  [ "$status" -eq 1 ] || fail "$3 without a TTY exited $status, want 1"
+  case $out in
+    *"$3"*"$4"*) ;;
+    *) fail "the guard did not print '$3' with '$4': $out" ;;
+  esac
+}
 
 # A closure without a bundle line removes nothing; the guard skips.
 mkdir -p "$work/none"
@@ -132,8 +144,9 @@ make_closure plain removals "" "--no-upgrade"
 out=$(sets "$work/plain")
 [ "$out" = $'mode\tnone' ] || fail "cleanup none returned '$out'"
 
-# Non-empty sets: casks, formulae and taps come from brew, App Store rows
-# from mas list and the Brewfile, never from the dry run's sections.
+# Non-empty sets: casks, formulae and taps come from brew; App Store rows
+# come from mas list and the Brewfile, never from the dry run's sections
+# ([#47](https://github.com/ranokay/dotfiles/issues/47)).
 make_closure removals removals "$work/mas-ok"
 out=$(sets "$work/removals")
 want=$'mode\tzap\ncask\talpha\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
@@ -172,35 +185,12 @@ case $out in
   *"casks to zap:"*) fail "cleanup without zap said zap: $out" ;;
 esac
 
-# Formulae: the dry-run section the parser used to skip. Listed, and the
-# guard asks before running, as it does for casks.
 make_closure formulae formulae ""
-out=$(sets "$work/formulae")
-want=$'mode\tzap\nformula\tfoo'
-[ "$out" = "$want" ] || fail "formula records are '$out', want '$want'"
-status=0
-out=$(guard "$work/formulae" false </dev/null 2>&1) || status=$?
-[ "$status" -eq 1 ] || fail "a formula-only set without a TTY exited $status, want 1"
-case $out in
-  *"formulae to uninstall:"*foo*) ;;
-  *) fail "the guard did not name the formula: $out" ;;
-esac
+expect_listed "$work/formulae" $'mode\tzap\nformula\tfoo' "formulae to uninstall:" foo
 
-# Taps: listed under their own heading and confirmed like the rest.
 make_closure taps taps ""
-out=$(sets "$work/taps")
-want=$'mode\tzap\ntap\tsome/tap'
-[ "$out" = "$want" ] || fail "tap records are '$out', want '$want'"
-status=0
-out=$(guard "$work/taps" false </dev/null 2>&1) || status=$?
-[ "$status" -eq 1 ] || fail "a tap-only set without a TTY exited $status, want 1"
-case $out in
-  *"taps to untap:"*some/tap*) ;;
-  *) fail "the guard did not name the tap: $out" ;;
-esac
+expect_listed "$work/taps" $'mode\tzap\ntap\tsome/tap' "taps to untap:" some/tap
 
-# All four sets together, each under its own heading. The dry run's App Store
-# section is ignored: mas list stays the authority for those apps.
 make_closure mixed mixed "$work/mas-ok"
 out=$(sets "$work/mixed")
 want=$'mode\tzap\ncask\talpha\nformula\tfoo\ntap\tsome/tap\nmas\t3333333333\tThree Beta'
@@ -218,8 +208,6 @@ case $out in
   *"Ignored Store App"*) fail "the guard listed the dry run's App Store section: $out" ;;
 esac
 
-# A non-empty section the helper does not know fails closed and names the
-# heading; --allow-cleanup is the only way past it.
 make_closure unexpected unexpected ""
 out=$(sets "$work/unexpected")
 case $out in

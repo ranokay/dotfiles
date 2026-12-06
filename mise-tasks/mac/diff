@@ -23,27 +23,25 @@ reason=$(printf '%s\n' "$report" | report_reason)
 unknown=false
 if [ "$cleanup" = unknown ]; then
   unknown=true
-  casks="unknown (${reason:-unreadable closure})"
-  formulae="unknown (${reason:-unreadable closure})"
-  taps="unknown (${reason:-unreadable closure})"
-  app_store="unknown (${reason:-unreadable closure})"
+  unreadable="unknown (${reason:-unreadable closure})"
+  casks=$unreadable
+  formulae=$unreadable
+  taps=$unreadable
+  app_store=$unreadable
   casks_json=null
   formulae_json=null
   taps_json=null
   app_store_json=null
 else
-  casks=$(printf '%s\n' "$report" | report_casks | paste -sd ' ' -)
+  casks=$(printf '%s\n' "$report" | report_joined report_casks)
   casks=${casks:-none}
-  casks_json=$(printf '%s\n' "$report" | report_casks |
-    jq -R -s 'split("\n") | map(select(length > 0))')
-  formulae=$(printf '%s\n' "$report" | report_formulae | paste -sd ' ' -)
+  casks_json=$(printf '%s\n' "$report" | report_json report_casks)
+  formulae=$(printf '%s\n' "$report" | report_joined report_formulae)
   formulae=${formulae:-none}
-  formulae_json=$(printf '%s\n' "$report" | report_formulae |
-    jq -R -s 'split("\n") | map(select(length > 0))')
-  taps=$(printf '%s\n' "$report" | report_taps | paste -sd ' ' -)
+  formulae_json=$(printf '%s\n' "$report" | report_json report_formulae)
+  taps=$(printf '%s\n' "$report" | report_joined report_taps)
   taps=${taps:-none}
-  taps_json=$(printf '%s\n' "$report" | report_taps |
-    jq -R -s 'split("\n") | map(select(length > 0))')
+  taps_json=$(printf '%s\n' "$report" | report_json report_taps)
   app_store=$(printf '%s\n' "$report" | report_mas |
     awk -F '\t' 'NF >= 2 { print $2 " (" $1 ")" }' | paste -sd ' ' -)
   app_store=${app_store:-none}
