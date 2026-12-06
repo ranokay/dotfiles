@@ -13,7 +13,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 task=$here/../mise-tasks/mac/diff
-# shellcheck disable=SC1091
+# shellcheck disable=SC1091 # the lib path is computed at runtime
 . "$here/../mise-tasks/mac/_lib"
 
 scratch=$(mktemp -d)
