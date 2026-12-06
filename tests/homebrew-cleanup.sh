@@ -544,6 +544,14 @@ case $out in
   *) fail "an unknown pick did not say so: $out" ;;
 esac
 
+# At a terminal without gum there is no picker: the previous generation, as
+# darwin-rebuild --rollback picks it.
+rm -f "$work/rebuild-args" "$work/gum-calls"
+out=$(roll 1 0 MAC_FIXTURE=1 MAC_FIXTURE_TTY=1 MAC_GUM="$work/no-gum") ||
+  fail "rollback at a terminal without gum exited $?: $out"
+[ "$(cat "$work/rebuild-args")" = --rollback ] ||
+  fail "rollback at a terminal without gum called rebuild with '$(cat "$work/rebuild-args")'"
+
 rm -f "$work/rebuild-args" "$work/gum-calls"
 out=$(roll 1 0) || fail "rollback without a terminal exited $?: $out"
 [ ! -e "$work/gum-calls" ] || fail "gum ran without a terminal"
