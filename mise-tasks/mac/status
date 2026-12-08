@@ -53,13 +53,6 @@ lock_age_days() {
   echo "$age"
 }
 
-# The commit the running system was built from, as nix-darwin records it in
-# darwin-version.json (system.configurationRevision). Empty when the running
-# system predates the record or the file cannot be read. [#81]
-running_revision() {
-  jq -r '.configurationRevision // empty' "$RUNNING_SYSTEM/darwin-version.json" 2>/dev/null || true
-}
-
 # Commits on the checkout's HEAD that the running system lacks: null unless
 # the revision is a hex commit id in this checkout's history. Checking the
 # shape first keeps a recorded value from reaching git as an option.

@@ -114,6 +114,15 @@ in
       jq
     ];
   };
+  mac-updates = shellTest "mac-updates" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      git
+      gnugrep
+      jq
+    ];
+  };
   taps = shellTest "taps" { files = [ tasks ]; };
   homebrew-cleanup = shellTest "homebrew-cleanup" {
     files = [ tasks ];

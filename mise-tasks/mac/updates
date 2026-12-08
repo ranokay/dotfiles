@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+#MISE description="List open update PRs and the commits on GitHub's main not yet applied"
+#MISE quiet=true
+#USAGE flag "--json" help="Machine-readable output"
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+json=${usage_json:-false}
+# gh is this task's only network client, so status stays offline. MAC_GH is
+# the fixtures' stand-in.
+GH=${MAC_GH:-gh}
+
+# owner/name of the checkout's origin on GitHub, or nothing.
+origin_repo() {
+  local url
+  url=$(git -C "$DOTFILES" remote get-url origin 2>/dev/null) || return 0
+  url=${url%.git}
+  case $url in
+    https://github.com/*/*) printf '%s\n' "${url#https://github.com/}" ;;
+    git@github.com:*/*) printf '%s\n' "${url#git@github.com:}" ;;
+    ssh://git@github.com/*/*) printf '%s\n' "${url#ssh://git@github.com/}" ;;
+  esac
+}
+
+# The update workflows push ci/update-* branches (ADR 0005). A check that
+# failed wins over one still running; a PR with no checks yet is pending.
+# shellcheck disable=SC2016
+pr_filter='
+  [ .[] | select(.headRefName | startswith("ci/update-")) | {
+      number, title, url, branch: .headRefName,
+      checks: (.statusCheckRollup // [] |
+        if any(.[]; (.conclusion // .state // "") as $c
+            | ["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "ERROR", "STARTUP_FAILURE"]
+            | index($c)) then "failing"
+        elif length == 0 or any(.[]; (.status // "COMPLETED") != "COMPLETED"
+            or ((.state // "") as $s | ["PENDING", "EXPECTED"] | index($s))) then "pending"
+        else "passing" end),
+      mergeable: ({ MERGEABLE: true, CONFLICTING: false }[.mergeable])
+    } ] | sort_by(.number)'
+
+repo=$(origin_repo)
+prs=null
+behind=null
+if [ -n "$repo" ]; then
+  # A failed gh is unknown; a successful one that prints nothing lists none.
+  if raw=$("$GH" pr list -R "$repo" --state open --limit 100 \
+    --json number,title,url,headRefName,mergeable,statusCheckRollup 2>/dev/null); then
+    prs=$(printf '%s\n' "${raw:-[]}" | jq -c "$pr_filter" 2>/dev/null) || prs=null
+  fi
+  prs=${prs:-null}
+fi
+revision=$(running_revision)
+revision=${revision%-dirty}
+# Only a hex commit id goes into the compare URL.
+case $revision in
+  *[!0-9a-f]*) revision= ;;
+esac
+# GitHub counts main's commits the running commit lacks, so nothing is
+# fetched into the checkout. A commit GitHub has never seen counts nothing.
+if [ "$prs" != null ] && [ -n "$revision" ]; then
+  ahead=$("$GH" api "repos/$repo/compare/$revision...main" --jq .ahead_by 2>/dev/null) || ahead=
+  case $ahead in
+    '' | *[!0-9]*) ;;
+    *) behind=$ahead ;;
+  esac
+fi
+
+status=0
+if [ "$prs" = null ]; then
+  status=2
+elif [ "$(printf '%s\n' "$prs" | jq length)" -gt 0 ] || { [ "$behind" != null ] && [ "$behind" -gt 0 ]; }; then
+  status=1
+fi
+if [ "$status" = 2 ]; then
+  if [ -z "$repo" ]; then
+    warning "the checkout's origin is not a GitHub repository"
+  else
+    warning "cannot list $repo's pull requests: offline, or gh is signed out"
+  fi
+fi
+
+if [ "$json" = true ]; then
+  jq -n --argjson prs "$prs" --argjson behind "$behind" \
+    '{ prs: $prs, commits_behind_main: $behind }'
+  exit "$status"
+fi
+
+if [ "$prs" = null ]; then
+  say "update PRs  unknown"
+elif [ "$(printf '%s\n' "$prs" | jq length)" = 0 ]; then
+  say "update PRs  none open"
+else
+  printf '%s\n' "$prs" | jq -r '.[] | "update PR   #\(.number) \(.title): checks \(.checks)"' |
+    while IFS= read -r line; do say "$line"; done
+fi
+if [ "$behind" != null ]; then
+  if [ "$behind" = 0 ]; then
+    say "main        applied"
+  else
+    say "main        ${behind} commit(s) not applied"
+  fi
+elif [ "$prs" = null ]; then
+  say "main        unknown"
+elif [ -z "$revision" ]; then
+  say "main        unknown (the running system has no recorded revision)"
+else
+  say "main        unknown (GitHub does not know commit ${revision:0:7})"
+fi
+exit "$status"

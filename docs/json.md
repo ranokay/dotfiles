@@ -1,11 +1,11 @@
 # `mac` JSON output
 
-`mac status`, `mac diff` and `mac doctor` accept `--json` and keep the shapes
-below; macbar reads them ([ADR 0020](adr/0020-macbar.md)). Output goes to
-stdout, one JSON document. Exit codes stay 0 clean, 1 drift or findings, 2
-error, so a consumer reads the document and then honours the exit code. An
-error (2) may carry no document; `mac diff` carries one when a removal set is
-unknown, and stderr says what failed otherwise.
+`mac status`, `mac diff`, `mac doctor` and `mac updates` accept `--json` and
+keep the shapes below; macbar reads them ([ADR 0020](adr/0020-macbar.md)).
+Output goes to stdout, one JSON document. Exit codes stay 0 clean, 1 drift or
+findings, 2 error, so a consumer reads the document and then honours the exit
+code. An error (2) may carry no document; `mac diff` carries one when a
+removal set is unknown, and stderr says what failed otherwise.
 
 ## status
 
@@ -108,3 +108,34 @@ written by the setup script `homebrew.setupScript` names, `warn` when the
 link points at another path or the directory holds mutable checkouts, and
 `unknown` when the directory is absent or that script cannot be read or
 carries no Taps line.
+
+## updates
+
+```json
+{
+  "prs": [
+    {
+      "number": 81,
+      "title": "string",
+      "url": "string",
+      "branch": "ci/update-llm-agents",
+      "checks": "passing",
+      "mergeable": true
+    }
+  ],
+  "commits_behind_main": 0
+}
+```
+
+`prs` lists the open pull requests from the update workflows' `ci/update-*`
+branches ([ADR 0005](adr/0005-updates.md)), oldest first. `checks` is
+`failing` when any check failed, `pending` while one is still running or
+none has reported, and `passing` otherwise. `mergeable` is `null` while GitHub
+is still computing it. `commits_behind_main` is how many of GitHub's `main`
+commits the running system's `revision` (see status) lacks, counted by
+GitHub's compare API, so nothing is fetched into the checkout. It is `null`
+when the running system has no recorded revision or GitHub does not know the
+commit. `mac updates` is the only `mac` command that uses the network: offline,
+signed out of `gh`, or with an origin outside GitHub, both values are `null`
+and the task exits 2. It exits 1 when a PR is open or `main` is ahead, and 0
+otherwise.
