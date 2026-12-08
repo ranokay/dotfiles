@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#MISE description="Count what the configuration declares: apps and tools, settings, agents and services"
+#MISE quiet=true
+#USAGE flag "--json" help="The whole inventory, as macbar's Map reads it"
+set -euo pipefail
+TASK_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091
+. "$TASK_DIR/_lib"
+
+json=${usage_json:-false}
+# Home Manager writes the inventory beside the expectations (ADR 0020), so
+# this reads a file and never evaluates the flake. MAC_INVENTORY is the
+# fixtures' stand-in.
+INVENTORY=${MAC_INVENTORY:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/inventory.json}
+
+[ -f "$INVENTORY" ] || die "no inventory at $INVENTORY; run mac apply first"
+jq -e '.version == 1' "$INVENTORY" >/dev/null 2>&1 ||
+  die "$INVENTORY is not a version 1 inventory; run mac apply"
+
+if [ "$json" = true ]; then
+  jq . "$INVENTORY"
+  exit 0
+fi
+
+# One row per section with its total, then a row per source, area or kind,
+# largest first and then by name; the values share one column.
+# shellcheck disable=SC2016
+jq -r '
+  def rows(f): group_by(f) | map({ name: (.[0] | f // "none"), count: length })
+    | sort_by(-.count, .name) | map({ label: "  \(.name)", value: "\(.count)" });
+  [
+    { label: "apps and tools", value: "\(.apps | length)" },
+    (.apps | rows(.source))[],
+    { label: "settings", value: "\(.settings | length)\(
+        [.settings[] | select(.why == null)] | length
+        | if . == 0 then "" else ", \(.) without a reason" end)" },
+    (.settings | rows(.area))[],
+    { label: "agents", value: "\(.agents | length)" },
+    (.agents[] | { label: "  \(.name)", value: (.version // "unknown version") }),
+    { label: "mcp servers", value: "\(.mcpServers | length)" },
+    (.mcpServers[] | { label: "  \(.name)", value: (.agents | join(", ")) }),
+    { label: "services", value: "\(.services | length)" },
+    (.services | rows(if .declared then "declared" else "listed by hand" end))[]
+  ]
+  | (map(.label | length) | max + 2) as $width
+  | .[] | "\(.label)\(" " * ($width - (.label | length)))\(.value)"
+' "$INVENTORY"

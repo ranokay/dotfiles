@@ -1,11 +1,12 @@
 # `mac` JSON output
 
-`mac status`, `mac diff`, `mac doctor` and `mac updates` accept `--json` and
-keep the shapes below; macbar reads them ([ADR 0020](adr/0020-macbar.md)).
-Output goes to stdout, one JSON document. Exit codes stay 0 clean, 1 drift or
-findings, 2 error, so a consumer reads the document and then honours the exit
-code. An error (2) may carry no document; `mac diff` carries one when a
-removal set is unknown, and stderr says what failed otherwise.
+`mac status`, `mac diff`, `mac doctor`, `mac updates` and `mac inventory`
+accept `--json` and keep the shapes below; macbar reads them
+([ADR 0020](adr/0020-macbar.md)). Output goes to stdout, one JSON document.
+Exit codes stay 0 clean, 1 drift or findings, 2 error, so a consumer reads
+the document and then honours the exit code. An error (2) may carry no
+document; `mac diff` carries one when a removal set is unknown, and stderr
+says what failed otherwise.
 
 ## status
 
@@ -139,3 +140,127 @@ commit. `mac updates` is the only `mac` command that uses the network: offline,
 signed out of `gh`, or with an origin outside GitHub, both values are `null`
 and the task exits 2. It exits 1 when a PR is open or `main` is ahead, and 0
 otherwise.
+
+## inventory
+
+```json
+{
+  "version": 1,
+  "apps": [
+    {
+      "name": "warp",
+      "title": "Warp",
+      "id": null,
+      "kind": "app",
+      "source": "cask",
+      "scope": "system",
+      "version": "string",
+      "description": "Rust-based terminal",
+      "file": "modules/darwin/homebrew.nix",
+      "via": null,
+      "line": 104
+    }
+  ],
+  "settings": [
+    {
+      "option": "system.defaults.dock.autohide",
+      "scope": "system",
+      "area": "Dock",
+      "label": "autohide",
+      "description": "string",
+      "value": true,
+      "writes": [
+        {
+          "domain": "com.apple.dock",
+          "key": "autohide",
+          "value": "1",
+          "byHost": false
+        }
+      ],
+      "why": "string",
+      "file": "modules/darwin/defaults/system.nix",
+      "line": 30
+    }
+  ],
+  "agents": [
+    {
+      "name": "claude-code",
+      "version": "string",
+      "source": "llm-agents",
+      "description": "string",
+      "mcp": true,
+      "file": "modules/home/agents/claude.nix",
+      "via": null,
+      "line": null
+    }
+  ],
+  "mcpServers": [
+    {
+      "name": "string",
+      "transport": "stdio",
+      "agents": ["claude-code"],
+      "file": "string",
+      "via": null,
+      "line": null
+    }
+  ],
+  "services": [
+    {
+      "label": "sh.atuin.daemon",
+      "scope": null,
+      "declared": false,
+      "reason": "string",
+      "file": "modules/home/mac/launchd-exceptions.nix",
+      "via": null,
+      "line": 17
+    }
+  ]
+}
+```
+
+The document is `~/.config/mac/inventory.json`, which Home Manager writes from
+the evaluated configuration at build time, so it describes the applied
+generation. `version` changes only when a field changes meaning.
+
+Every item names where it is declared: `file` is a path relative to the
+repository, `line` the line when it is known, and `via` the flake input whose
+module adds the item when no file of this repository does (Home Manager adds
+`git` for `programs.git`, nix-darwin adds `zsh`). Neither is ever a store
+path.
+
+`apps` holds casks, App Store apps (`id` is the store id), the user's and the
+system's Nix packages, fonts and the hand-installed binaries `mac doctor`
+allows. `kind` is `app`, `package`, `font` or `binary`. `source` is the
+owner from [ADR 0001](adr/0001-nix-first-ownership.md): `cask`, `app-store`,
+`manual` (a binary installed by hand), `release` (a pinned release binary in
+`packages/`), `dotfiles` (built in this repository), or the input whose
+package set holds the package's expression, such as `nixpkgs`, `llm-agents`
+or `nix-darwin`; `unknown` when the package records no source position. A
+cask's `title`, `description` and `version` come from its file in the pinned
+tap, a package's from its `meta`.
+
+`settings` holds every setting in the three defaults files (AGENTS.md rule 4).
+`option` is the option path, `scope` says whether the system or the user
+module declares it, and `value` is the value as written. `writes` are the
+`defaults` keys it sets, in the form `mac doctor`'s defaults rows compare:
+values as `defaults read` prints them, empty when activation applies the
+setting another way (the firewall, or a nix-plist-manager setting that runs a
+command). `description` is nix-darwin's option description, `null` for a
+nix-plist-manager setting, whose `area` and `label` follow System Settings
+instead. `why` is the comment block on the lines directly above the setting,
+or above the nearest enclosing attribute set; it is `null` for the older
+settings listed in `checks/settings-without-why.nix`, and the `settings-why`
+check fails on any other setting without one.
+
+`agents` are the programs Home Manager enables that take MCP servers; `mcp`
+says whether each gets the shared servers. `mcpServers` are the servers
+declared in `programs.mcp`, with the agents that receive them; their command,
+environment and headers are left out because they may hold secrets.
+
+`services` are the launchd jobs doctor accepts: those the configuration
+declares (`declared` true, `scope` `system` or `user`, `reason` null) and
+those listed in `modules/home/mac/launchd-exceptions.nix` with their reason.
+
+`mac inventory` without `--json` prints each section's total, then its count
+by source (apps), area (settings) or whether declared (services), and exits
+0; it exits 2 when the file is missing or another version.

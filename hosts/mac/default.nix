@@ -3,6 +3,7 @@
 {
   inputs,
   lib,
+  options,
   vars,
   ...
 }:
@@ -55,6 +56,9 @@
     backupFileExtension = "before-nix-darwin";
     extraSpecialArgs = {
       inherit inputs vars;
+      # The system's option declarations, so `mac inventory` can name the file
+      # that declares a system package, cask or job [#83].
+      osOptions = options;
     };
     sharedModules = [
       inputs.nix-plist-manager.homeManagerModules.default
