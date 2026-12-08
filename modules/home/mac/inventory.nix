@@ -158,6 +158,8 @@ let
     else
       [ value ];
   packagesIn = values: filter lib.isDerivation (concatMap resolve values);
+  # The names an attribute-set definition declares, through the same wrappers.
+  namesIn = value: concatMap builtins.attrNames (filter builtins.isAttrs (resolve value));
 
   packageItems =
     kind: scope: option:
@@ -334,7 +336,8 @@ let
     {
       option = showOption leaf.path;
       inherit (decl) scope file;
-      inherit ((head leaf.positions)) line;
+      # A generated attribute has no position; the set holding it has one.
+      line = (lib.findFirst (pos: pos != null) null leaf.positions).line or null;
       why = whyLib.nearest decl.text leaf.positions;
       # As written: nix-darwin maps some values (Finder's "Home" becomes
       # "PfHm"), and the writes below carry the mapped form.
@@ -488,7 +491,7 @@ let
       line = null;
     }
     // declaredIn (
-      filter (def: def.value ? ${name}) options.programs.mcp.servers.definitionsWithLocations
+      filter (def: elem name (namesIn def.value)) options.programs.mcp.servers.definitionsWithLocations
     )
   ) config.programs.mcp.servers;
 
@@ -509,7 +512,7 @@ let
           }
           // located def.file
         )
-      ) (builtins.attrNames def.value)
+      ) (lib.unique (namesIn def.value))
     ) option.definitionsWithLocations;
   exceptionsFile = ./launchd-exceptions.nix;
   exceptionsText = builtins.readFile exceptionsFile;

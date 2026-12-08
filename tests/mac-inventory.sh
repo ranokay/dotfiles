@@ -17,6 +17,9 @@ fail() {
   exit 1
 }
 
+# mise sets usage_json from this flag, so run() below stands in for --json.
+grep -q '^#USAGE flag "--json"' "$task" || fail usage "the task declares no --json flag"
+
 run() { # inventory [usage_json]
   MAC_NO_PROFILE_PATH=1 MAC_INVENTORY="$1" usage_json="${2:-false}" bash "$task"
 }
@@ -100,6 +103,7 @@ run "$scratch/bare.json" >/dev/null 2>&1 || status=$?
 # file relative to the repository or by a named input, and every section in
 # the documented shape.
 generated=$MAC_GENERATED_INVENTORY
+[ -f "$generated" ] || fail generated "no file at $generated"
 if grep -q '/nix/store/' "$generated"; then
   fail generated "names a store path"
 fi
@@ -111,17 +115,21 @@ jq -e '
   and (.settings | all(.file | type == "string" and (startswith("/") | not)))
   and (.apps | length > 0 and all(
     (.name | type == "string")
-    and ([.kind] | inside(["app", "package", "font", "binary"]))
-    and (.source | type == "string")
-    and ([.scope] | inside(["system", "user"]))))
+    and (.kind | IN("app", "package", "font", "binary"))
+    and (.source | type == "string" and length > 0)
+    and (.scope | IN("system", "user"))))
   and (.settings | length > 0 and all(
     (.option | type == "string") and (.area | type == "string")
     and (.file | type == "string") and (.line | type == "number")
-    and ([.scope] | inside(["system", "user"]))
+    and (.scope | IN("system", "user"))
     and (.writes | all(has("domain") and has("key") and has("value") and has("byHost")))))
   and (.agents | all(.mcp | type == "boolean"))
-  and (.services | all((.label | type == "string") and (.declared | type == "boolean")
-    and (.declared or (.reason | type == "string"))))
+  and (.mcpServers | all((.transport | IN("http", "stdio")) and (.agents | type == "array")))
+  and (.services | all((.label | type == "string")
+    and (.scope | IN("system", "user", null))
+    and (if .declared == true then .reason == null and .scope != null
+      elif .declared == false then .reason | type == "string"
+      else false end)))
 ' "$generated" >/dev/null || fail generated "does not keep the documented shape"
 run "$generated" >/dev/null || fail generated "text output exit $?"
 

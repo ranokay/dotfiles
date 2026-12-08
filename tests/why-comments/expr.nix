@@ -7,7 +7,14 @@ let
   text = builtins.readFile file;
   fixture = import file;
 in
-lib.mapAttrs (
+# A generated key has no position of its own, so the group's reason covers it.
+{
+  unpositioned = whyLib.nearest text [
+    null
+    (builtins.unsafeGetAttrPos "covered" fixture)
+  ];
+}
+// lib.mapAttrs (
   group: keys:
   lib.mapAttrs (
     key: _:

@@ -30,11 +30,15 @@ let
 
   # The first reason along `positions`, the declaration's own position first
   # and then each enclosing attribute's, so a comment over a group covers the
-  # keys inside it. Positions come from builtins.unsafeGetAttrPos.
+  # keys inside it. Positions come from builtins.unsafeGetAttrPos, which has
+  # none for an attribute a function generated; the group's reason still
+  # covers it.
   nearest =
     text: positions:
     let
-      found = lib.filter (why: why != null) (map (pos: above text pos.line) positions);
+      found = lib.filter (why: why != null) (
+        map (pos: if pos == null then null else above text pos.line) positions
+      );
     in
     if found == [ ] then null else builtins.head found;
 in

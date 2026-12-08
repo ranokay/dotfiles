@@ -1,4 +1,5 @@
 {
+  unpositioned = "The group's reason covers its keys.";
   group = {
     commented = "Its own reason, on two lines.";
     uncommented = null;
