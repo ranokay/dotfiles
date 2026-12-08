@@ -26,20 +26,21 @@ mac doctor   # check the machine still matches the configuration
 
 `mac` on its own prints every command:
 
-| Command        | What it does                                                   |
-| -------------- | -------------------------------------------------------------- |
-| `mac status`   | Current generation, `flake.lock` age, agent versions and disk. |
-| `mac diff`     | Build the configuration and compare it with the running Mac.   |
-| `mac apply`    | Build and activate. Lists removals and asks first.             |
-| `mac doctor`   | Audit the Mac against what the configuration expects.          |
-| `mac rollback` | Go back to an earlier generation.                              |
-| `mac clean`    | Remove caches, old generations and leftovers.                  |
-| `mac update`   | Move `flake.lock` locally and apply it, without committing.    |
-| `mac manual`   | Print the checklist only a human can do.                       |
-| `mac restore`  | Walk the restore runbook step by step.                         |
-| `mac updates`  | Open update PRs, and commits on `main` not applied yet.        |
+| Command         | What it does                                                   |
+| --------------- | -------------------------------------------------------------- |
+| `mac status`    | Current generation, `flake.lock` age, agent versions and disk. |
+| `mac diff`      | Build the configuration and compare it with the running Mac.   |
+| `mac apply`     | Build and activate. Lists removals and asks first.             |
+| `mac doctor`    | Audit the Mac against what the configuration expects.          |
+| `mac inventory` | Count the apps, settings, agents and services declared.        |
+| `mac rollback`  | Go back to an earlier generation.                              |
+| `mac clean`     | Remove caches, old generations and leftovers.                  |
+| `mac update`    | Move `flake.lock` locally and apply it, without committing.    |
+| `mac manual`    | Print the checklist only a human can do.                       |
+| `mac restore`   | Walk the restore runbook step by step.                         |
+| `mac updates`   | Open update PRs, and commits on `main` not applied yet.        |
 
-`status`, `diff`, `doctor` and `updates` also take `--json`
+`status`, `diff`, `doctor`, `updates` and `inventory` also take `--json`
 ([shapes](docs/json.md)).
 
 ## What's inside

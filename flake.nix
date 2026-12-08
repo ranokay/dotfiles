@@ -82,6 +82,8 @@
       # Manager text the activation writes. The fixture test consumes it so
       # the retention policy comes from the generated file, not a test copy.
       expected = pkgs.writeText "mac-expected.json" hm.home.file.".config/mac/expected.json".text;
+      # The Map's inventory, from the same text, for the inventory checks.
+      inventory = pkgs.writeText "mac-inventory.json" hm.home.file.".config/mac/inventory.json".text;
 
       # Formatters and file linters, configured once in treefmt.nix: `nix fmt`,
       # the `formatting` check and the pre-commit hook all run this (ADR 0018).
@@ -130,6 +132,7 @@
           mac
           hm
           expected
+          inventory
           treefmt
           lintTools
           ;

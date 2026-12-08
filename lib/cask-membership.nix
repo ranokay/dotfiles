@@ -50,13 +50,12 @@ let
       lib.any (list: builtins.elem spec.token list) (builtins.attrValues tokens)
     else
       lib.any (name: builtins.elem spec.token (tokens.${name} or [ ])) (tapNames spec.tap);
-in
-{
-  # Every cask token a tap provides, at any depth: homebrew-cask keeps one
-  # directory per initial (`Casks/a/aldente.rb`) and the font casks one more
-  # (`Casks/font/font-3/font-3270.rb`); a third-party tap may keep them at the
-  # root (`Casks/compresso.rb`).
-  tokensAt =
+
+  # Every cask file a tap provides, by token, at any depth: homebrew-cask
+  # keeps one directory per initial (`Casks/a/aldente.rb`) and the font casks
+  # one more (`Casks/font/font-3/font-3270.rb`); a third-party tap may keep
+  # them at the root (`Casks/compresso.rb`).
+  filesAt =
     tap:
     let
       root = tap + "/Casks";
@@ -73,13 +72,36 @@ in
           if type == "directory" then
             walk (dir + "/${name}")
           else if type == "regular" && lib.hasSuffix ".rb" name then
-            [ (lib.removeSuffix ".rb" name) ]
+            [ (lib.nameValuePair (lib.removeSuffix ".rb" name) (dir + "/${name}")) ]
           else
             [ ]
         ) (builtins.attrNames entries);
     in
-    if builtins.pathExists root then walk root else [ ];
+    builtins.listToAttrs (if builtins.pathExists root then walk root else [ ]);
+in
+{
+  inherit filesAt provides;
 
-  inherit provides;
+  tokensAt = tap: builtins.attrNames (filesAt tap);
+
+  # The file that provides `cask` in `taps` (tap name -> files by token, from
+  # filesAt), or null. A tap-qualified token looks only in the tap it names;
+  # a bare one in homebrew-cask first, as brew does.
+  fileFor =
+    taps: cask:
+    let
+      spec = parse cask;
+      official = "homebrew/homebrew-cask";
+      names =
+        if spec.tap == null then
+          [ official ] ++ lib.remove official (builtins.attrNames taps)
+        else
+          tapNames spec.tap;
+      found = lib.concatMap (
+        name: lib.optional (taps ? ${name} && taps.${name} ? ${spec.token}) taps.${name}.${spec.token}
+      ) names;
+    in
+    if found == [ ] then null else builtins.head found;
+
   missing = tokens: casks: lib.filter (cask: !(provides tokens cask)) casks;
 }

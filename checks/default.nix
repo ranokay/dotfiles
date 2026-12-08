@@ -9,6 +9,7 @@
   mac,
   hm,
   expected,
+  inventory,
   treefmt,
   lintTools,
 }:
@@ -150,6 +151,14 @@ in
     ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  mac-inventory = shellTest "mac-inventory" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      gnugrep
+      jq
+    ];
+    env.MAC_GENERATED_INVENTORY = inventory;
+  };
   spotlight = shellTest "spotlight" {
     files = [ tasks ];
     tools = [ pkgs.jq ];
@@ -189,6 +198,41 @@ in
   };
 
   cask-membership = evalTest "cask-membership" { inherit lib; };
+
+  # How the inventory reads a setting's reason, against a fixture laid out
+  # like the defaults files.
+  why-comments = evalTest "why-comments" { inherit lib; };
+
+  # AGENTS.md: every new preference gets a comment saying why. A setting the
+  # inventory finds no reason for fails here unless settings-without-why.nix
+  # lists it, and a listed setting that gained a reason or went away fails
+  # until its line goes, so the list only shrinks.
+  settings-why =
+    let
+      # The generated text, not the `inventory` derivation: reading a build
+      # output would make evaluation build it first.
+      inherit (builtins.fromJSON hm.home.file.".config/mac/inventory.json".text) settings;
+      exempt = import ./settings-without-why.nix;
+      without = map (setting: setting.option) (builtins.filter (setting: setting.why == null) settings);
+      missing = lib.subtractLists exempt without;
+      stale = lib.subtractLists without exempt;
+      list = options: lib.concatMapStrings (option: "\n  ${option}") options;
+      report =
+        lib.optionalString (missing != [ ])
+          "settings-why: give each of these a comment saying why, on the lines directly above it or above its group:${list missing}\n"
+        +
+          lib.optionalString (stale != [ ])
+            "settings-why: delete these from checks/settings-without-why.nix; each has a reason now or is gone:${list stale}\n";
+    in
+    # A failing build rather than an evaluation error, so the other checks
+    # still run and report.
+    pkgs.runCommandLocal "check-settings-why" { inherit report; } ''
+      if [ -n "$report" ]; then
+        printf '%s' "$report" >&2
+        exit 1
+      fi
+      touch $out
+    '';
 
   # ADR 0008's mise invariant as generated: activation on, shims off. It
   # takes only the generated Home Manager files, so it never builds the

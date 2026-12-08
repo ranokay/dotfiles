@@ -17,11 +17,6 @@ let
     concatLists
     concatMap
     filterAttrs
-    isAttrs
-    isBool
-    isFloat
-    isInt
-    isString
     mapAttrsToList
     nameValuePair
     unique
@@ -29,73 +24,15 @@ let
 
   home = config.home.homeDirectory;
 
-  # How `defaults read` prints a value: booleans as 1/0, numbers and strings
-  # as-is; a `~` path stays literal because that is what the plist holds.
-  show =
-    path: value:
-    if isBool value then
-      (if value then "1" else "0")
-    else if isInt value || isFloat value then
-      toString value
-    else if isString value then
-      value
-    else
-      throw "mac: cannot compare ${path} (${builtins.typeOf value}) with defaults; extend modules/home/mac/default.nix";
-
-  # nix-darwin writes these `system.defaults` scopes to these plist domains
-  # (modules/system/defaults-write.nix in nix-darwin). The values come from
-  # the evaluated system config.
-  scopeTargets = {
-    NSGlobalDomain = {
-      domain = "NSGlobalDomain";
-    };
-    menuExtraClock = {
-      domain = "com.apple.menuextra.clock";
-    };
-    desktopservices = {
-      domain = "com.apple.desktopservices";
-    };
-    dock = {
-      domain = "com.apple.dock";
-    };
-    finder = {
-      domain = "com.apple.finder";
-    };
-    trackpad = {
-      domain = "com.apple.AppleMultitouchTrackpad";
-    };
-    screencapture = {
-      domain = "com.apple.screencapture";
-    };
-    screensaver = {
-      domain = "com.apple.screensaver";
-    };
-    WindowManager = {
-      domain = "com.apple.WindowManager";
-    };
-    controlcenter = {
-      domain = "com.apple.controlcenter";
-      byHost = true;
-    };
-    loginwindow = {
-      domain = "/Library/Preferences/com.apple.loginwindow";
-    };
-    SoftwareUpdate = {
-      domain = "/Library/Preferences/com.apple.SoftwareUpdate";
-    };
-  };
-
-  systemDomain =
-    domain: if lib.hasPrefix "/" domain then domain else "/Library/Preferences/${domain}";
-
-  userDomain =
-    domain:
-    if lib.hasPrefix "/" domain then
-      domain
-    else if lib.hasPrefix "~/" domain then
-      "${home}/${lib.removePrefix "~/" domain}"
-    else
-      domain;
+  inherit (import ./defaults-lib.nix { inherit lib inputs home; })
+    show
+    scopeTargets
+    systemDomain
+    userDomain
+    plistLib
+    plistTree
+    planWrites
+    ;
 
   scopeEntries =
     scope:
@@ -125,43 +62,19 @@ let
       ) values
     );
 
-  plistLib = import "${inputs.nix-plist-manager}/lib/settings" { inherit lib; };
-  plistTree = import "${inputs.nix-plist-manager}/lib/options.nix" { inherit lib; };
-
   # nix-plist-manager exposes the evaluated settings as plan steps, so the
-  # expectations follow the same conversion activation uses. Only scalar
-  # writes are comparable as `defaults read` text; composite values are
-  # skipped rather than compared wrongly.
+  # expectations follow the same conversion activation uses.
   plistEntries =
     scope: values: ignoreWarnings:
-    let
-      inherit
-        (plistLib.module.build {
-          tree = plistTree;
-          inherit
-            ignoreWarnings
-            scope
-            values
-            ;
-        })
-        plan
-        ;
-      scalar = step: step.op == "write" && !(isAttrs step.value) && !(builtins.isList step.value);
-    in
-    concatMap (
-      step:
-      if scalar step then
-        [
-          {
-            domain = if scope == "system" then systemDomain step.key.domain else userDomain step.key.domain;
-            key = step.key.name;
-            value = show "nix-plist-manager.${scope}.${step.key.domain}.${step.key.name}" step.value;
-            byHost = step.key.byHost or false;
-          }
-        ]
-      else
-        [ ]
-    ) plan;
+    planWrites scope
+      (plistLib.module.build {
+        tree = plistTree;
+        inherit
+          ignoreWarnings
+          scope
+          values
+          ;
+      }).plan;
 
   defaults = unique (concatLists [
     (concatMap scopeEntries (builtins.attrNames scopeTargets))
@@ -314,6 +227,8 @@ let
   ) (builtins.readDir taskDir);
 in
 {
+  imports = [ ./inventory.nix ];
+
   home.file = taskLinks // {
     ".config/mac/expected.json".text = builtins.toJSON expected;
   };
