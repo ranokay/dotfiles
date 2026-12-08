@@ -1,0 +1,110 @@
+# macbar: a Rune menu bar app and map that reads `mac --json`
+
+Status: Accepted. Supersedes [ADR 0014](0014-gui-deferred.md)
+
+## Context
+
+[ADR 0014](0014-gui-deferred.md) deferred the GUI until its requirements were
+known and left the framework open between GPUI and Rune. They are known now:
+
+- an always-visible signal of whether the Mac matches `main` and whether
+  anything needs attention;
+- a visual map of everything the configuration declares, so finding an app,
+  a setting or the reason it is set does not mean reading Nix files.
+
+The CLI contract ([docs/json.md](../json.md)) covers status, diff and doctor.
+It does not say which commit is running, which update PRs are waiting, or what
+the configuration declares.
+
+## Decision
+
+macbar is its own repository, `ranokay/macbar`, built with Rune. ADR 0014's
+rule carries over: it is a read-only client of `mac … --json` and never writes
+defaults, packages or configuration. To change something, you edit the file
+that declares it.
+
+One app has two parts.
+
+**The menu bar item (v0.1).** An accessory app with no Dock icon. Its icon has
+four states:
+
+- **problem:** a doctor `warn` or `fail`, or under 20 GiB free;
+- **something to do:** commits not yet applied, or a green update PR;
+- **can't tell:** a `mac` command failed, or a doctor row is `unknown`;
+- **all clear.**
+
+A native menu, which macOS draws, lists the signals and offers Apply…, Show
+diff… and Run doctor…. Each opens a Warp Tab Config that runs the command in a
+terminal, so Touch ID, the removal list and the confirmation stay in the CLI.
+Local signals refresh every 15 minutes, on wake, when `/run/current-system`
+changes and when the checkout's HEAD moves. `mac updates` refreshes every 30
+minutes, and opening the menu never waits. A notification fires only when the
+icon enters the problem state.
+
+**The Map window (v0.2).** A Rune window with five sections: Status, Apps and
+tools by source, macOS settings by area, Agents and MCP servers, and Services.
+A bar of counts per source sits above a sidebar, a list, a detail pane and one
+search across everything. Each item shows its value or version, its source,
+its description, the comment that says why it is set, any doctor finding, and
+"Open in VS Code" at the file that declares it. The Map shows what the
+configuration declares; apps on the Mac that nothing declares are later work.
+
+The CLI gains each fact first, so the terminal sees everything macbar sees:
+
+- `mac status --json` reports the running commit and how far HEAD is ahead of
+  it ([#81](https://github.com/ranokay/dotfiles/issues/81)).
+- `mac updates --json` reports open update PRs and how far GitHub's `main` is
+  ahead, without fetching
+  ([#82](https://github.com/ranokay/dotfiles/issues/82)).
+- `mac inventory --json` prints `~/.config/mac/inventory.json`, which Home
+  Manager generates at build time with each item's source, declaring file,
+  description and, for settings, the why comment. A flake check fails when a
+  setting has no comment
+  ([#83](https://github.com/ranokay/dotfiles/issues/83)).
+
+Shipping follows [ADR 0016](0016-pinned-release-binaries.md). macbar's CI
+builds an ad-hoc-signed `Macbar.app` on a macOS runner and attaches the zip to
+a GitHub release. `packages/macbar.nix` pins it, the daily update workflow
+moves the pin, and a Home Manager launchd agent runs the app from the store.
+The agent restarts it only after a crash, so Quit lasts until the next login
+([#84](https://github.com/ranokay/dotfiles/issues/84)). In macbar, a weekly
+workflow moves Rune's pinned `dev` revision through the update App, gated by
+macbar's own `check`.
+
+Agents verify the Map with Rune's headless renders of fixture inventories.
+Rune does not draw the menu, so the menu gets unit tests of its model, built
+from the `docs/json.md` fixtures, plus one screenshot of the real menu.
+
+## Alternatives considered
+
+- **GPUI.** It has no menu bar item: GPUI never creates an `NSStatusItem`.
+- **SwiftUI.** `MenuBarExtra` is the most mature menu bar API and would make
+  the smaller app. Rune was chosen to try it: the Map uses its renderer, and
+  its headless mode lets agents check the Map without a screen. SwiftUI is the
+  fallback if Rune's menu bar API (added in December 2026) or its
+  notifications fail, or if the pinned `dev` revision stops building.
+- **A custom panel under the icon instead of a native menu.** More to build
+  and test for something read at a glance. The Map window carries the detail.
+- **Building macbar inside this flake.** Every change would compile on the
+  Mac, which the build budget forbids ([ADR 0011](0011-build-time.md)).
+- **Evaluating the checkout when the Map opens.** 10–30 seconds per opening,
+  and it shows unapplied edits, which "not applied" and `mac diff` already
+  cover.
+- **Developer ID signing and notarization.** A yearly fee, and Gatekeeper
+  only checks downloads it quarantines. A Nix fetch is not one.
+- **A Login Item that the app registers itself.** That is state outside the
+  configuration; the launchd agent is declared.
+- **Terminal.app for the actions.** It needs no configuration but is not the
+  terminal in use. Warp cannot run a command from a URL, so Tab Configs carry
+  the commands.
+
+## Consequences
+
+Not built yet: [#81](https://github.com/ranokay/dotfiles/issues/81),
+[#82](https://github.com/ranokay/dotfiles/issues/82),
+[#83](https://github.com/ranokay/dotfiles/issues/83) and
+[#84](https://github.com/ranokay/dotfiles/issues/84) here, and macbar v0.1 and
+v0.2 in `ranokay/macbar`. Release tags wait for ranokay. v0.1 settles three
+risks: Rune's menu bar API is new; macOS may drop the notification grant when
+an update changes the ad-hoc signature; and the app runs from a bundle in the
+Nix store.
