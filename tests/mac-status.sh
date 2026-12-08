@@ -179,4 +179,54 @@ EOF
 chmod +x "$badgit/git"
 expect "non-numeric git output" null "$badgit:$stub" "$repo"
 
-printf 'ok mac status lock age\n'
+# The running system's revision comes from its darwin-version.json, and the
+# commits behind count the checkout's HEAD commits it lacks. A dirty build's
+# "-dirty" suffix becomes revision_dirty; a system that predates the record,
+# or a revision outside the checkout's history, counts nothing (null). [#81]
+revrepo=$scratch/revrepo
+mkdir -p "$revrepo"
+git -C "$revrepo" init -q
+commit() { # message
+  git -C "$revrepo" -c user.name=test -c user.email=test@example.com \
+    -c commit.gpgsign=false commit -q --allow-empty -m "$1"
+}
+commit applied
+applied=$(git -C "$revrepo" rev-parse HEAD)
+commit second
+commit third
+
+running=$scratch/running
+mkdir -p "$running"
+revision() { # darwin-version.json-content → the three JSON fields
+  printf '%s\n' "$1" >"$running/darwin-version.json"
+  local out status=0
+  out=$(usage_json=true MAC_RUNNING_SYSTEM="$running" task_env "$stub" "$revrepo") || status=$?
+  [ "$status" -eq 0 ] || fail "revision task" "exit $status, want 0"
+  printf '%s\n' "$out" | jq -c '[.revision, .revision_dirty, .commits_behind_head]'
+}
+expect_revision() { # name content want
+  local got
+  got=$(revision "$2")
+  [ "$got" = "$3" ] || fail "$1" "$got, want $3"
+}
+
+expect_revision "clean revision" "{\"configurationRevision\":\"$applied\"}" "[\"$applied\",false,2]"
+expect_revision "dirty revision" "{\"configurationRevision\":\"$applied-dirty\"}" "[\"$applied\",true,2]"
+expect_revision "no revision recorded" '{"darwinLabel":"27.05.0"}' '[null,false,null]'
+expect_revision "unreadable file" 'not json' '[null,false,null]'
+foreign=0123456789abcdef0123456789abcdef01234567
+expect_revision "revision outside the history" "{\"configurationRevision\":\"$foreign\"}" "[\"$foreign\",false,null]"
+
+# The human row says the same as the JSON fields.
+row() { # content
+  printf '%s\n' "$1" >"$running/darwin-version.json"
+  MAC_RUNNING_SYSTEM="$running" task_env "$stub" "$revrepo" | sed -n 's/^revision    //p'
+}
+line=$(row "{\"configurationRevision\":\"$applied-dirty\"}")
+want="${applied:0:7} with uncommitted changes, 2 commit(s) behind HEAD"
+[ "$line" = "$want" ] || fail "revision row" "[$line], want [$want]"
+line=$(row '{}')
+want="unknown (applied before revisions were recorded)"
+[ "$line" = "$want" ] || fail "unknown revision row" "[$line], want [$want]"
+
+printf 'ok mac status lock age and revision\n'
