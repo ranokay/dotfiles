@@ -40,6 +40,7 @@
 ^hm_\.\.zshrc$                                       # Home Manager link for ~/.zshrc
 ^hm_\.\.zshenv$                                      # Home Manager link for ~/.zshenv
 ^hm_gitconfig$                                       # Home Manager link for ~/.gitconfig
+^hm_gitignore$                                       # Home Manager link for ~/.config/git/ignore
 ^hm_\.configmacexpected\.json$                       # generated expectations JSON
 ^hm_\.sshconfig$                                     # Home Manager link for ~/.ssh/config
 ^hm_\.sshallowed_signers$                            # Home Manager link for ~/.ssh/allowed_signers
