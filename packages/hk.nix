@@ -12,11 +12,11 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "hk";
-  version = "2.15.0";
+  version = "2.16.0";
 
   src = fetchurl {
     url = "https://github.com/jdx/hk/releases/download/v${finalAttrs.version}/hk-aarch64-apple-darwin.tar.gz";
-    hash = "sha256-EpYV8dbqqdGB4M0095K0mTqjgVI/cYcJbMUddX2IPl4=";
+    hash = "sha256-SQvy/pdG9QhDBmgl17Pg0M1mt9n4TTvLp0+z1m4nGq8=";
   };
 
   # The archive holds the binary and a skills/ folder at its top level.
