@@ -1,11 +1,11 @@
 # `mac` JSON output
 
 `mac status`, `mac diff` and `mac doctor` accept `--json` and keep the shapes
-below; the future GUI reads them (ADR 0010). Output goes to stdout, one JSON
-document. Exit codes stay 0 clean, 1 drift or findings, 2 error, so a consumer
-reads the document and then honours the exit code. An error (2) may carry no
-document; `mac diff` carries one when a removal set is unknown, and stderr
-says what failed otherwise.
+below; macbar reads them ([ADR 0020](adr/0020-macbar.md)). Output goes to
+stdout, one JSON document. Exit codes stay 0 clean, 1 drift or findings, 2
+error, so a consumer reads the document and then honours the exit code. An
+error (2) may carry no document; `mac diff` carries one when a removal set is
+unknown, and stderr says what failed otherwise.
 
 ## status
 

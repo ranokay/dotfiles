@@ -1,6 +1,6 @@
 # The GUI is deferred and read-only
 
-Status: Accepted. Supersedes [ADR 0003](0003-gpui-is-a-cli-client.md)
+Status: Superseded by [ADR 0020](0020-macbar.md)
 
 ## Context
 
