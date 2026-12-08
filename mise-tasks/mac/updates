@@ -44,9 +44,11 @@ repo=$(origin_repo)
 prs=null
 behind=null
 if [ -n "$repo" ]; then
-  raw=$("$GH" pr list -R "$repo" --state open --limit 100 \
-    --json number,title,url,headRefName,mergeable,statusCheckRollup 2>/dev/null) || raw=
-  [ -z "$raw" ] || prs=$(printf '%s\n' "$raw" | jq -c "$pr_filter" 2>/dev/null) || prs=null
+  # A failed gh is unknown; a successful one that prints nothing lists none.
+  if raw=$("$GH" pr list -R "$repo" --state open --limit 100 \
+    --json number,title,url,headRefName,mergeable,statusCheckRollup 2>/dev/null); then
+    prs=$(printf '%s\n' "${raw:-[]}" | jq -c "$pr_filter" 2>/dev/null) || prs=null
+  fi
   prs=${prs:-null}
 fi
 revision=$(running_revision)

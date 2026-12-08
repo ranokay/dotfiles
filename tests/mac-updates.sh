@@ -3,8 +3,8 @@
 # GitHub how many of main's commits the running system lacks. gh is a stub
 # (MAC_GH): STUB_PRS is what `gh pr list` prints or "fail", STUB_AHEAD what
 # the compare API answers or "fail". Offline or signed out, both values are
-# null and the task exits 2; a commit GitHub does not know counts nothing.
-# [#82]
+# null and the task exits 2; a gh that succeeds with no output lists none, and
+# a commit GitHub does not know counts nothing. [#82]
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -47,7 +47,8 @@ printf '{"configurationRevision":"%s"}\n' "$commit" >"$running/darwin-version.js
 run() { # json(true|false) → prints output, sets $code
   rm -f "$scratch/gh-calls"
   code=0
-  out=$(usage_json=$1 MAC_NO_PROFILE_PATH=1 NO_COLOR=1 MAC_GH="$gh" \
+  # The ceiling keeps git from reading a repository above $scratch.
+  out=$(usage_json=$1 MAC_NO_PROFILE_PATH=1 NO_COLOR=1 MAC_GH="$gh" GIT_CEILING_DIRECTORIES="$scratch" \
     MAC_DOTFILES="$repo" MAC_RUNNING_SYSTEM="$running" bash "$task" 2>"$scratch/stderr") || code=$?
 }
 
@@ -92,6 +93,10 @@ STUB_PRS="[$(pr 92 ci/update-llm-agents UNKNOWN "[$(check_run IN_PROGRESS ''),$(
 STUB_AHEAD=0
 expect "failed and checkless" 1 '{"prs":[{"number":92,"title":"Update ci/update-llm-agents","url":"https://github.com/owner/dotfiles/pull/92","branch":"ci/update-llm-agents","checks":"failing","mergeable":null},{"number":93,"title":"Update ci/update-flake-inputs","url":"https://github.com/owner/dotfiles/pull/93","branch":"ci/update-flake-inputs","checks":"pending","mergeable":true}],"commits_behind_main":0}'
 
+# A gh that succeeds but prints nothing lists no PRs, unlike a failed one.
+STUB_PRS=''
+expect "empty answer" 0 '{"prs":[],"commits_behind_main":0}'
+
 # Offline or signed out: unknown, never an empty list.
 STUB_PRS=fail
 expect "offline" 2 '{"prs":null,"commits_behind_main":null}'
@@ -103,6 +108,15 @@ run false
 # count nothing; the PR list still decides the exit code.
 STUB_PRS='[]' STUB_AHEAD=fail
 expect "unknown to GitHub" 0 '{"prs":[],"commits_behind_main":null}'
+run false
+[ "$out" = $'update PRs  none open\nmain        unknown (GitHub does not know commit 0123456)' ] ||
+  fail "unknown to GitHub text" "[$out]"
+STUB_PRS="[$(pr 94 ci/update-llm-agents MERGEABLE "[$(check_run COMPLETED SUCCESS)]")]"
+expect "unknown to GitHub with a PR" 1 '{"prs":[{"number":94,"title":"Update ci/update-llm-agents","url":"https://github.com/owner/dotfiles/pull/94","branch":"ci/update-llm-agents","checks":"passing","mergeable":true}],"commits_behind_main":null}'
+run false
+[ "$out" = $'update PR   #94 Update ci/update-llm-agents: checks passing\nmain        unknown (GitHub does not know commit 0123456)' ] ||
+  fail "unknown to GitHub with a PR text" "[$out]"
+STUB_PRS='[]'
 printf '{"configurationRevision":"%s-dirty"}\n' "$commit" >"$running/darwin-version.json"
 STUB_AHEAD=2
 expect "dirty build" 1 '{"prs":[],"commits_behind_main":2}'
@@ -110,14 +124,25 @@ grep -q "compare/$commit\.\.\.main" "$scratch/gh-calls" || fail "dirty build" "c
 printf '{"darwinLabel":"27.05.0"}\n' >"$running/darwin-version.json"
 expect "no recorded revision" 0 '{"prs":[],"commits_behind_main":null}'
 grep -q '^api ' "$scratch/gh-calls" && fail "no recorded revision" "compared without a revision"
+run false
+[ "$out" = $'update PRs  none open\nmain        unknown (the running system has no recorded revision)' ] ||
+  fail "no recorded revision text" "[$out]"
 # A recorded value that is not a commit id never reaches the compare URL.
 printf '{"configurationRevision":"../../pulls"}\n' >"$running/darwin-version.json"
 expect "not a commit id" 0 '{"prs":[],"commits_behind_main":null}'
 grep -q '^api ' "$scratch/gh-calls" && fail "not a commit id" "put the value in the compare URL"
 
+# Each GitHub URL form names the same repository.
+for url in https://github.com/owner/dotfiles.git ssh://git@github.com/owner/dotfiles.git https://github.com/owner/dotfiles; do
+  git -C "$repo" remote set-url origin "$url"
+  expect "origin $url" 0 '{"prs":[],"commits_behind_main":null}'
+  grep -q '^pr list -R owner/dotfiles ' "$scratch/gh-calls" || fail "origin $url" "gh did not list owner/dotfiles"
+done
+
 # An origin that is not on GitHub is an error, like being offline.
 git -C "$repo" remote set-url origin https://example.com/owner/dotfiles.git
 expect "origin not on GitHub" 2 '{"prs":null,"commits_behind_main":null}'
 [ ! -e "$scratch/gh-calls" ] || fail "origin not on GitHub" "gh ran"
+grep -q 'origin is not a GitHub repository' "$scratch/stderr" || fail "origin not on GitHub" "no warning on stderr"
 
 printf 'ok mac updates\n'
