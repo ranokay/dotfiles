@@ -1,124 +1,151 @@
+<div align="center">
+
 # dotfiles
 
-## What this is
+**One Mac, declared in Nix.**<br>
+Rebuild it from a wiped disk, see every change before it lands, and keep it
+free of leftovers.
 
-This repository declares one Apple Silicon Mac (host `mac`,
-`aarch64-darwin`): nix-darwin for the system and Home Manager for the user, on
-`nixpkgs-unstable` and pinned by `flake.lock`. Determinate Nix owns the
-daemon, store and Nix upgrades; Homebrew is reduced to a cask runner.
+[![check](https://github.com/ranokay/dotfiles/actions/workflows/check.yml/badge.svg)](https://github.com/ranokay/dotfiles/actions/workflows/check.yml)
+![Apple Silicon](https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple)
+![nix-darwin](https://img.shields.io/badge/nix--darwin-Home%20Manager-5277C3?logo=nixos&logoColor=white)
 
-It is not a portable template, on purpose. The host, user, casks and App Store
-apps are one machine's, and the flake stays small enough to read.
+</div>
 
-## Principles
+> [!NOTE]
+> This is the configuration of one machine, not a template. Borrow anything
+> you like; the host, the user and the app list are mine.
 
-- **One owner per artifact.** nixpkgs, the `llm-agents` input, a pinned release
-  binary, a Homebrew cask or a human owns each tool; never two
-  ([ADR 0001](docs/adr/0001-nix-first-ownership.md)).
-- **Homebrew is a cask runner.** No formulae; the cask taps are pinned in
-  `flake.lock`, and activation cleans up to exactly the declared list
-  ([ADR 0007](docs/adr/0007-homebrew.md)).
-- **No global runtime managers or shims.** PATH is Nix first; mise exists per
-  project, not as a shim layer
-  ([ADR 0008](docs/adr/0008-runtimes-and-path.md)).
-- **Routine updates are reviewed CI PRs.** The scheduled workflows move
-  `flake.lock` and the pinned binaries under a build budget
-  ([ADR 0005](docs/adr/0005-updates.md),
-  [ADR 0011](docs/adr/0011-build-time.md)).
-- **Opaque state stays mutable.** Declared agent keys are merged in; app-owned
-  settings and sessions stay mutable, and app state is rebuilt by hand, never
-  snapshotted ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md),
-  [ADR 0013](docs/adr/0013-app-state.md)).
+## The everyday loop
 
-## Architecture
-
-```mermaid
-flowchart TD
-    flake["flake.nix, pinned by flake.lock"] --> darwin["nix-darwin<br/>system, defaults, casks,<br/>App Store apps, Spotlight"]
-    flake --> home["Home Manager<br/>shell, git, packages, agents,<br/>mac tasks"]
-    darwin --> machine["this Mac"]
-    home --> machine
-    home --> expected["~/.config/mac/expected.json"]
-    expected --> doctor["mac doctor"]
-    doctor --> machine
-    flake -. builds .-> diff["mac diff"]
-    diff -. compares .-> machine
+```sh
+mac diff     # what would change, including anything cleanup would remove
+mac apply    # build and switch (Touch ID)
+mac doctor   # check the machine still matches the configuration
 ```
 
-Home Manager writes `expected.json` from the evaluated configuration, so
-`mac doctor` audits the machine against the last activated configuration.
-`mac diff` builds the next closure from the flake and compares it with the
-running system.
+`mac` on its own prints every command:
 
-## What's managed
+| Command        | What it does                                                   |
+| -------------- | -------------------------------------------------------------- |
+| `mac status`   | Current generation, `flake.lock` age, agent versions and disk. |
+| `mac diff`     | Build the configuration and compare it with the running Mac.   |
+| `mac apply`    | Build and activate. Lists removals and asks first.             |
+| `mac doctor`   | Audit the Mac against what the configuration expects.          |
+| `mac rollback` | Go back to an earlier generation.                              |
+| `mac clean`    | Remove caches, old generations and leftovers.                  |
+| `mac update`   | Move `flake.lock` locally and apply it, without committing.    |
+| `mac manual`   | Print the checklist only a human can do.                       |
+| `mac restore`  | Walk the restore runbook step by step.                         |
 
-- System settings and defaults, and Spotlight exclusions at activation
-  ([ADR 0017](docs/adr/0017-spotlight-exclusions.md)).
-- CLI and TUI tools from nixpkgs, plus `mise` and Periphery Pro from pinned
-  upstream releases ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
-- Homebrew casks from pinned taps, and the App Store apps.
-- Fonts, from nixpkgs through nix-darwin.
-- zsh and git.
-- Claude Code, Codex and OpenCode from the `llm-agents` input, with MCP
-  servers declared once for all three
-  ([ADR 0002](docs/adr/0002-agent-configuration-ownership.md)).
-- launchd jobs the flake declares.
-- The `mac` tasks.
+`status`, `diff` and `doctor` also take `--json` ([shapes](docs/json.md)).
 
-Deliberately not managed: TCC grants, licences, sign-ins, the App Store
-account, app-owned state, apps outside both Nix and Homebrew and launchd jobs
-owned by their installers. They are rebuilt by hand after a restore; see
-[`docs/manual.md`](docs/manual.md).
+## What's inside
 
-## Daily workflow
+| Layer           | Handles                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| nix-darwin      | System settings, Touch ID for `sudo`, fonts, Spotlight exclusions, Homebrew and App Store. |
+| Home Manager    | zsh, git and commit signing, SSH, CLI tools, per-user preferences, the `mac` command.      |
+| `llm-agents`    | Claude Code, Codex and OpenCode, with MCP servers declared once for all three.             |
+| Homebrew        | GUI apps only, as casks from taps pinned in `flake.lock`.                                  |
+| Determinate Nix | The Nix daemon, the store and Nix's own upgrades.                                          |
+| You             | Sign-ins, licences and privacy permissions: see the [manual checklist](docs/manual.md).    |
 
-| Command        | What it does                                           |
-| -------------- | ------------------------------------------------------ |
-| `mac status`   | Current generation, lock age, agent versions and disk. |
-| `mac diff`     | Drift and removals the next activation would apply.    |
-| `mac apply`    | Build and activate (sudo, Touch ID).                   |
-| `mac doctor`   | Audit the machine against the generated expectations.  |
-| `mac clean`    | Clean caches, generations, pre-Nix state or backups.   |
-| `mac rollback` | Activate the previous generation (sudo).               |
+## How a change reaches the Mac
 
-When there is a removal set, `mac apply` and `mac rollback` print it for the
-closure they are about to activate. Unless `--allow-cleanup` is passed, they
-wait for confirmation and exit 1 outside a terminal. What cleanup removes is
-in [ADR 0007](docs/adr/0007-homebrew.md).
+```mermaid
+flowchart LR
+    edit["Your change"] --> pr["Pull request"]
+    bots["Update workflows"] --> pr
+    pr --> check["check<br/>builds the whole system"]
+    check --> merge["Merge"]
+    merge --> apply["mac diff<br/>mac apply"]
+    apply --> doctor["mac doctor"]
+```
 
-## Updates
+Every change lands on `main` through a pull request, and `check` builds the
+full system on a macOS runner before it can merge. The same gate runs locally
+as `mise run check` and before every push.
 
-Two scheduled workflows open the only PRs that move `flake.lock`
-([ADR 0005](docs/adr/0005-updates.md)):
+Updates arrive the same way. Each workflow keeps a single PR open and updates
+it when something newer comes out, so there is never a backlog to close:
 
-- [`update-llm-agents.yml`](.github/workflows/update-llm-agents.yml) runs
-  daily and moves the `llm-agents` input and the pinned mise, hk and
-  Periphery Pro releases
-  ([ADR 0016](docs/adr/0016-pinned-release-binaries.md)).
-- [`update-flake-inputs.yml`](.github/workflows/update-flake-inputs.yml) runs
-  weekly (Monday) and moves every other root input, including nixpkgs,
-  nix-darwin, Home Manager and the Homebrew taps; the list comes from
-  `flake.lock`.
+- **Daily:** Claude Code, Codex and OpenCode (the `llm-agents` input), plus
+  the pinned mise, hk and Periphery Pro releases.
+- **Weekly, on Mondays:** nixpkgs, nix-darwin, Home Manager, the Homebrew taps
+  and every other input.
 
-Each workflow opens one PR; the PR runs `check` and is merged by hand.
-`mise run check`, the pre-push hook and CI run one gate, `scripts/check.sh`:
-the build budget, so an update that would compile outside the allowlist fails
-first ([ADR 0011](docs/adr/0011-build-time.md)), then `nix flake check` with
-formatting, lints, the fixture checks and the full darwin closure. `mac update` is the manual
-path: it moves `flake.lock` in the working tree and applies it, but never
-commits.
+If an update would compile something on the Mac instead of downloading it,
+`check` fails before the full build
+([ADR 0011](docs/adr/0011-build-time.md)). Nothing installs itself: the Mac
+changes only when you run `mac apply`.
 
-## Restore and docs
+## House rules
 
-- [Restoring a wiped Mac](docs/runbook.md): the from-scratch path, including
-  the first switch and the one-time adoption steps.
-- [Manual checklist](docs/manual.md): what only a human can do — TCC,
-  licences, sign-ins, and the apps and jobs Nix cannot own.
-- [Architecture decisions](docs/adr/): the context, decision, rejected
-  alternatives and consequences behind each choice.
-- [`mac` JSON output](docs/json.md): the shapes `mac status`, `mac diff` and
-  `mac doctor` keep with `--json`.
+- **One owner per tool.** Each tool comes from exactly one of nixpkgs,
+  `llm-agents`, a pinned release, a Homebrew cask or a human
+  ([ADR 0001](docs/adr/0001-nix-first-ownership.md)).
+- **Homebrew runs casks only.** No formulae, and `brew` can never shadow a Nix
+  package ([ADR 0007](docs/adr/0007-homebrew.md)).
+- **Undeclared means removed.** `mac apply` uninstalls casks (with their data)
+  and App Store apps the configuration doesn't list, after showing you the
+  list ([ADR 0007](docs/adr/0007-homebrew.md)).
+- **No global runtimes.** Language runtimes come from each project's own
+  `mise.toml` ([ADR 0008](docs/adr/0008-runtimes-and-path.md)).
+- **App state stays mutable.** Settings and sessions that apps own are rebuilt
+  by hand, never snapshotted
+  ([ADR 0013](docs/adr/0013-app-state.md)).
+
+## Adding something
+
+| To add             | Put it in                                                                         |
+| ------------------ | --------------------------------------------------------------------------------- |
+| A CLI or TUI tool  | `modules/home/packages.nix`, from nixpkgs                                         |
+| A GUI app          | `homebrew.casks` in `modules/darwin/homebrew.nix`                                 |
+| An App Store app   | `homebrew.masApps` in the same file                                               |
+| A font             | `fonts.packages` in `modules/darwin/fonts.nix`                                    |
+| A macOS preference | One of the three defaults files; [AGENTS.md](AGENTS.md#rules) says which (rule 4) |
+
+Then run `mac diff` and `mac apply`. The full table, including agents,
+linters and pinned binaries, is in [AGENTS.md](AGENTS.md#adding-things).
+
+## A new Mac
+
+1. Install the Xcode Command Line Tools and Determinate Nix, and sign in to the
+   App Store.
+2. Clone and switch:
+
+   ```sh
+   git clone https://github.com/ranokay/dotfiles.git ~/dotfiles
+   cd ~/dotfiles
+   nix run .#darwin-rebuild -- switch --flake .#mac
+   ```
+
+3. `mac restore` walks the rest of the runbook, and `mac manual` prints what
+   only you can do.
+
+The [restore runbook](docs/runbook.md) has every step, including adopting apps
+that are already installed.
+
+## Where things live
+
+```text
+flake.nix          inputs and the one host
+hosts/mac/         the host: user, package set, Home Manager wiring
+modules/darwin/    system: Homebrew, fonts, defaults, Spotlight
+modules/home/      user: shell, git, SSH, packages, agents, the mac command
+mise-tasks/mac/    one file per mac command
+packages/          pinned release binaries: mise, hk, Periphery Pro
+checks/, tests/    the flake checks and their fixtures
+docs/              decisions, runbook, manual checklist
+```
+
+## Docs
+
+- [Architecture decisions](docs/adr/): why each choice was made, and what was
+  rejected.
+- [Restore runbook](docs/runbook.md): from a wiped disk to a working Mac.
+- [Manual checklist](docs/manual.md): what only a human can do.
 - [Upstream workarounds](docs/workarounds.md): code that exists because of an
-  upstream project, with the link and the condition for removing it.
-- [AGENTS.md](AGENTS.md): the agent and contributor contract, including the
-  rules for adding things.
+  upstream project, and when to remove it.
+- [AGENTS.md](AGENTS.md): the contract for agents and contributors.
