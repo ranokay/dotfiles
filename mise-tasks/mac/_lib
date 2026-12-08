@@ -246,6 +246,15 @@ closure_diff() { # next-closure current-closure
 # The running system's closure, or nothing before the first activation.
 running_system() { readlink "$RUNNING_SYSTEM" 2>/dev/null || true; }
 
+# The commit the running system was built from, as nix-darwin records it in
+# darwin-version.json (system.configurationRevision): "<commit>" or, for a
+# build from a dirty tree, "<commit>-dirty". Empty when the running system
+# predates the record or the file cannot be read. status and updates read it.
+# [#81]
+running_revision() {
+  jq -r '.configurationRevision // empty' "$RUNNING_SYSTEM/darwin-version.json" 2>/dev/null || true
+}
+
 # The one list of agent cache directories clean removes and doctor sizes.
 agent_cache_dirs() {
   printf '%s\n' \

@@ -37,8 +37,10 @@ mac doctor   # check the machine still matches the configuration
 | `mac update`   | Move `flake.lock` locally and apply it, without committing.    |
 | `mac manual`   | Print the checklist only a human can do.                       |
 | `mac restore`  | Walk the restore runbook step by step.                         |
+| `mac updates`  | Open update PRs, and commits on `main` not applied yet.        |
 
-`status`, `diff` and `doctor` also take `--json` ([shapes](docs/json.md)).
+`status`, `diff`, `doctor` and `updates` also take `--json`
+([shapes](docs/json.md)).
 
 ## What's inside
 
