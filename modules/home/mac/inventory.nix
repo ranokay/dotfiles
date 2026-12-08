@@ -276,6 +276,8 @@ let
   # Settings come from the three defaults files (AGENTS.md rule 4), read as
   # written: the evaluated config has the values, but only the source
   # attribute sets know where each was declared and what comment sits above.
+  # Imported outside the module system, those files take no arguments but
+  # lib, pkgs, inputs and vars; one that needs config fails here by name.
   declarations = [
     {
       path = ../../darwin/defaults/system.nix;

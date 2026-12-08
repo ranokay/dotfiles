@@ -14,8 +14,8 @@ json=${usage_json:-false}
 INVENTORY=${MAC_INVENTORY:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/inventory.json}
 
 [ -f "$INVENTORY" ] || die "no inventory at $INVENTORY; run mac apply first"
-jq -e '.version == 1' "$INVENTORY" >/dev/null 2>&1 ||
-  die "$INVENTORY is not a version 1 inventory; run mac apply"
+jq -e '.version == 1 and ([.apps, .settings, .agents, .mcpServers, .services] | all(type == "array"))' \
+  "$INVENTORY" >/dev/null 2>&1 || die "$INVENTORY is not a version 1 inventory; run mac apply"
 
 if [ "$json" = true ]; then
   jq . "$INVENTORY"

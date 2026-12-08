@@ -90,17 +90,25 @@ printf '{"version":2}\n' >"$scratch/v2.json"
 status=0
 run "$scratch/v2.json" true >/dev/null 2>&1 || status=$?
 [ "$status" = 2 ] || fail version "exit $status, want 2"
+# A version 1 file without its sections is not an inventory either.
+printf '{"version":1}\n' >"$scratch/bare.json"
+status=0
+run "$scratch/bare.json" >/dev/null 2>&1 || status=$?
+[ "$status" = 2 ] || fail sections "exit $status, want 2"
 
-# The generated inventory: no store path anywhere, every declaring file
-# relative to the repository, and every section in the documented shape.
+# The generated inventory: no store path anywhere, every item declared by a
+# file relative to the repository or by a named input, and every section in
+# the documented shape.
 generated=$MAC_GENERATED_INVENTORY
 if grep -q '/nix/store/' "$generated"; then
   fail generated "names a store path"
 fi
 jq -e '
   .version == 1
-  and ([.apps[], .settings[], .agents[], .mcpServers[], .services[]]
-    | all((.file // "") | startswith("/") | not))
+  and ([.apps[], .agents[], .mcpServers[], .services[]] | all(
+    if .file == null then .via | type == "string"
+    else .file | type == "string" and (startswith("/") | not) end))
+  and (.settings | all(.file | type == "string" and (startswith("/") | not)))
   and (.apps | length > 0 and all(
     (.name | type == "string")
     and ([.kind] | inside(["app", "package", "font", "binary"]))
