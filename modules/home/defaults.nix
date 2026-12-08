@@ -10,8 +10,12 @@
     enable = true;
     options.applications.systemSettings = {
       appearance = {
+        # Dark, to match the terminal and the editors.
         appearance = "Dark";
+        # Each app's own accent colour, macOS's default, pinned so a change
+        # made in System Settings shows as drift.
         accentColor = "Multicolor";
+        # macOS's default size, pinned the same way.
         sidebarIconSize = "Medium";
       };
 
@@ -19,6 +23,8 @@
         # On by choice: keyboard navigation is worth the focus ring macOS
         # draws on a dialog's first button before any key is pressed.
         keyboardNavigation = true;
+        # Text goes in as typed. Autocorrect, auto-capitals, smart quotes and
+        # predictions rewrite code, commands and Markdown typed into any app.
         textInput = {
           addPeriodWithDoubleSpace = false;
           capitalizeWordsAutomatically = false;
@@ -29,10 +35,14 @@
         };
       };
 
+      # Siri goes unused, so it neither listens nor sends requests to Apple.
       appleIntelligenceAndSiri.siri.enable = false;
+      # No menu bar item for Siri, which is off.
       menuBar.siri = false;
+      # Apple's own ads don't use what it knows about this account.
       privacyAndSecurity.appleAdvertising.personalizedAds = false;
 
+      # An app reopens clean instead of restoring every window it had.
       desktopAndDock.windows.closeWindowsWhenQuittingAnApplication = true;
     };
   };

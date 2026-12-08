@@ -248,9 +248,8 @@ setting another way (the firewall, or a nix-plist-manager setting that runs a
 command). `description` is nix-darwin's option description, `null` for a
 nix-plist-manager setting, whose `area` and `label` follow System Settings
 instead. `why` is the comment block on the lines directly above the setting,
-or above the nearest enclosing attribute set; it is `null` for the older
-settings listed in `checks/settings-without-why.nix`, and the `settings-why`
-check fails on any other setting without one.
+or above the nearest enclosing attribute set; the `settings-why` check fails
+on any setting without one.
 
 `agents` are the programs Home Manager enables that take MCP servers; `mcp`
 says whether each gets the shared servers. `mcpServers` are the servers

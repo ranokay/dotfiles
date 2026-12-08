@@ -203,26 +203,18 @@ in
   # like the defaults files.
   why-comments = evalTest "why-comments" { inherit lib; };
 
-  # AGENTS.md: every new preference gets a comment saying why. A setting the
-  # inventory finds no reason for fails here unless settings-without-why.nix
-  # lists it, and a listed setting that gained a reason or went away fails
-  # until its line goes, so the list only shrinks.
+  # AGENTS.md: every preference gets a comment saying why. A setting the
+  # inventory finds no reason for fails here.
   settings-why =
     let
       # The generated text, not the `inventory` derivation: reading a build
       # output would make evaluation build it first.
       inherit (builtins.fromJSON hm.home.file.".config/mac/inventory.json".text) settings;
-      exempt = import ./settings-without-why.nix;
       without = map (setting: setting.option) (builtins.filter (setting: setting.why == null) settings);
-      missing = lib.subtractLists exempt without;
-      stale = lib.subtractLists without exempt;
       list = options: lib.concatMapStrings (option: "\n  ${option}") options;
       report =
-        lib.optionalString (missing != [ ])
-          "settings-why: give each of these a comment saying why, on the lines directly above it or above its group:${list missing}\n"
-        +
-          lib.optionalString (stale != [ ])
-            "settings-why: delete these from checks/settings-without-why.nix; each has a reason now or is gone:${list stale}\n";
+        lib.optionalString (without != [ ])
+          "settings-why: give each of these a comment saying why, on the lines directly above it or above its group:${list without}\n";
     in
     # A failing build rather than an evaluation error, so the other checks
     # still run and report.
