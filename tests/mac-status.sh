@@ -216,6 +216,13 @@ expect_revision "no revision recorded" '{"darwinLabel":"27.05.0"}' '[null,false,
 expect_revision "unreadable file" 'not json' '[null,false,null]'
 foreign=0123456789abcdef0123456789abcdef01234567
 expect_revision "revision outside the history" "{\"configurationRevision\":\"$foreign\"}" "[\"$foreign\",false,null]"
+head=$(git -C "$revrepo" rev-parse HEAD)
+expect_revision "revision at HEAD" "{\"configurationRevision\":\"$head\"}" "[\"$head\",false,0]"
+# A record with no commit part is no revision, and so not a dirty one.
+expect_revision "dirty without a commit" '{"configurationRevision":"-dirty"}' '[null,false,null]'
+# A value that is not a commit id, even one shaped like an option, counts
+# nothing.
+expect_revision "not a commit id" '{"configurationRevision":"--output=x"}' '["--output=x",false,null]'
 
 # The human row says the same as the JSON fields.
 row() { # content
@@ -225,8 +232,10 @@ row() { # content
 line=$(row "{\"configurationRevision\":\"$applied-dirty\"}")
 want="${applied:0:7} with uncommitted changes, 2 commit(s) behind HEAD"
 [ "$line" = "$want" ] || fail "revision row" "[$line], want [$want]"
-line=$(row '{}')
 want="unknown (applied before revisions were recorded)"
-[ "$line" = "$want" ] || fail "unknown revision row" "[$line], want [$want]"
+for record in '{}' 'not json' '{"configurationRevision":"-dirty"}'; do
+  line=$(row "$record")
+  [ "$line" = "$want" ] || fail "unknown revision row for $record" "[$line], want [$want]"
+done
 
 printf 'ok mac status lock age and revision\n'
