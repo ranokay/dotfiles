@@ -111,6 +111,7 @@
       packages.${system} = {
         inherit (nix-darwin.packages.${system}) darwin-rebuild;
         hk = pkgs.callPackage ./packages/hk.nix { };
+        macbar = pkgs.callPackage ./packages/macbar.nix { };
         mise = pkgs.callPackage ./packages/mise.nix { };
         periphery-cli = pkgs.callPackage ./packages/periphery-cli.nix { };
         # The same declarations Home Manager writes as expected.json, so

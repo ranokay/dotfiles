@@ -13,6 +13,7 @@
     ./ssh.nix
     ./defaults.nix
     ./mac
+    ./macbar.nix
     ./agents
   ];
 

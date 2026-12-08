@@ -100,11 +100,19 @@ from the `docs/json.md` fixtures, plus one screenshot of the real menu.
 
 ## Consequences
 
-Not built yet: [#81](https://github.com/ranokay/dotfiles/issues/81),
+Built: [#81](https://github.com/ranokay/dotfiles/issues/81),
 [#82](https://github.com/ranokay/dotfiles/issues/82),
-[#83](https://github.com/ranokay/dotfiles/issues/83) and
-[#84](https://github.com/ranokay/dotfiles/issues/84) here, and macbar v0.1 and
-v0.2 in `ranokay/macbar`. Release tags wait for ranokay. v0.1 settles three
-risks: Rune's menu bar API is new; macOS may drop the notification grant when
-an update changes the ad-hoc signature; and the app runs from a bundle in the
-Nix store.
+[#83](https://github.com/ranokay/dotfiles/issues/83), macbar v0.1 and, by
+[#84](https://github.com/ranokay/dotfiles/issues/84), its install:
+`packages/macbar.nix` pins v0.1.0, and `modules/home/macbar.nix` declares the
+launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff` and
+`mac_doctor`. The agent sets `PATH` to the Nix profiles ahead of the OS
+directories, because launchd's own `PATH` has no `mac`. v0.1 settled its three
+risks on this Mac: Rune's menu bar API works, the notification grant survives
+a new ad-hoc signature and a new store path, and a bundle in the Nix store
+verifies and runs.
+
+Not built yet: the weekly Rune bump
+([ranokay/macbar#4](https://github.com/ranokay/macbar/issues/4)) and the Map
+window, v0.2 ([ranokay/macbar#5](https://github.com/ranokay/macbar/issues/5)).
+Release tags wait for ranokay.

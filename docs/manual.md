@@ -57,6 +57,11 @@ If the privacy-list read or write is denied:
 - [ ] Licences activated (1Password, any paid editor, Periphery Pro).
 - [ ] VS Code signed in so Settings Sync restores extensions.
 - [ ] T3 Code (Nightly) signed in; it stays manual (see below).
+- [ ] macbar's notifications allowed, once: click Allow when macOS asks at its
+      first start, or turn on System Settings → Notifications → Macbar. It
+      notifies only when its icon enters the problem state, and the grant
+      survives an update to a new release
+      ([ADR 0020](adr/0020-macbar.md)).
 - [ ] 1Password CLI integration enabled (`op signin` works).
 - [ ] Signing token in the login Keychain; `mac doctor`'s `signing` row is ok
       (`docs/runbook.md`, Commit signing).
@@ -113,6 +118,10 @@ helper bundles, not separately installed apps.
   [`packages/periphery-cli.nix`](../packages/periphery-cli.nix)
   ([ADR 0016](adr/0016-pinned-release-binaries.md)); nixpkgs' `periphery` is
   the open-source edition, not this product.
+- macbar (`Macbar.app`) is ranokay's own release, pinned in
+  [`packages/macbar.nix`](../packages/macbar.nix) and run from the store by a
+  launchd agent; it is in no Applications folder
+  ([ADR 0020](adr/0020-macbar.md)).
 - `rtk` comes from the `llm-agents` input beside the agent CLIs, so the Claude
   Code PreToolUse hook `rtk hook claude` needs no formula.
 
