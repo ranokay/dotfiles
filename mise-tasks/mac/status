@@ -53,6 +53,35 @@ lock_age_days() {
   echo "$age"
 }
 
+# The commit the running system was built from, as nix-darwin records it in
+# darwin-version.json (system.configurationRevision). Empty when the running
+# system predates the record or the file cannot be read. [#81]
+running_revision() {
+  jq -r '.configurationRevision // empty' "$RUNNING_SYSTEM/darwin-version.json" 2>/dev/null || true
+}
+
+# Commits on the checkout's HEAD that the running system lacks: null unless
+# the revision is a hex commit id in this checkout's history. Checking the
+# shape first keeps a recorded value from reaching git as an option.
+commits_behind_head() {
+  local count
+  case $1 in
+    '' | *[!0-9a-f]*)
+      echo null
+      return
+      ;;
+  esac
+  if ! at_repo_root || ! git_dotfiles cat-file -e "$1^{commit}" 2>/dev/null; then
+    echo null
+    return
+  fi
+  count=$(git_dotfiles rev-list --count "$1..HEAD" 2>/dev/null) || count=
+  case $count in
+    '' | *[!0-9]*) echo null ;;
+    *) echo "$count" ;;
+  esac
+}
+
 agent_version() {
   local bin
   bin=$(command -v "$1" 2>/dev/null) || {
@@ -70,6 +99,16 @@ if at_repo_root; then
   dirty=$(git_dotfiles status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
 fi
 disk=$(free_gib)
+recorded=$(running_revision)
+# A dirty build records git's "<rev>-dirty"; the commit is the part before it.
+# A record with no commit part is no revision at all, so it is not dirty
+# either: revision_dirty describes a known revision.
+revision=${recorded%-dirty}
+revision_dirty=false
+if [ -n "$revision" ] && [ "$recorded" != "$revision" ]; then
+  revision_dirty=true
+fi
+behind=$(commits_behind_head "$revision")
 
 if [ "$json" = true ]; then
   jq -n \
@@ -83,10 +122,16 @@ if [ "$json" = true ]; then
     --arg claude "$(agent_version claude)" \
     --arg codex "$(agent_version codex)" \
     --arg opencode "$(agent_version opencode)" \
+    --arg revision "$revision" \
+    --argjson revision_dirty "$revision_dirty" \
+    --arg commits_behind_head "$behind" \
     '{
       host: $host,
       generation: $generation,
       system: $system,
+      revision: (if $revision == "" then null else $revision end),
+      revision_dirty: $revision_dirty,
+      commits_behind_head: ($commits_behind_head | tonumber? // null),
       # tonumber? is empty for the string "null"; // null keeps the field in
       # the document instead of dropping the whole object.
       flake_lock_age_days: ($lock_age_days | tonumber? // null),
@@ -101,6 +146,18 @@ fi
 say "host        $(scutil --get LocalHostName 2>/dev/null || hostname)"
 say "generation  $gen"
 say "system      $(readlink /run/current-system)"
+if [ -z "$revision" ]; then
+  say "revision    unknown (applied before revisions were recorded)"
+else
+  line="${revision:0:7}"
+  [ "$revision_dirty" = false ] || line="$line with uncommitted changes"
+  if [ "$behind" = null ]; then
+    line="$line, not in this checkout's history"
+  else
+    line="$line, ${behind} commit(s) behind HEAD"
+  fi
+  say "revision    $line"
+fi
 if [ "$age" = null ]; then
   say "flake.lock  unknown age"
 else

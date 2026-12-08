@@ -14,6 +14,9 @@ unknown, and stderr says what failed otherwise.
   "host": "string",
   "generation": "string",
   "system": "store path",
+  "revision": "commit",
+  "revision_dirty": false,
+  "commits_behind_head": 0,
   "flake_lock_age_days": 0,
   "dirty_files": 0,
   "free_gib": 0,
@@ -26,6 +29,14 @@ unknown, and stderr says what failed otherwise.
 `nix_store` is the space used on the `/nix` volume as `df` reports it, such as
 `19.0G`; it is `du -sh /nix/store` only when `/nix` is not a mount point,
 and `unknown` when neither answers.
+`revision` is the commit the running system was built from, read from its
+`darwin-version.json` (`system.configurationRevision`), and `null` when that
+system predates the record. `revision_dirty` is `true` when it was built from
+a tree with uncommitted changes. `commits_behind_head` counts the commits on
+the checkout's HEAD that the running system lacks, without building anything;
+it is `null` when `revision` is `null`, is not a commit in the checkout's
+history, or the directory is not the repository root. Every commit changes the
+system, so a docs-only commit counts too.
 `flake_lock_age_days` is the age, in days, of the committer time of the last
 commit that touched `flake.lock`: a checkout or `git restore` does not reset
 it (a rebase that replays that commit does). It is `0` while `flake.lock` has

@@ -36,6 +36,11 @@
   system = {
     primaryUser = vars.username;
     stateVersion = 6;
+    # `mac status` counts the checkout's commits the running system lacks from
+    # this revision, without building anything [#81]. A dirty tree records
+    # git's "-dirty" form. Every commit changes the system, so applying a
+    # docs-only commit makes a new generation that differs only here.
+    configurationRevision = inputs.self.rev or inputs.self.dirtyRev or null;
   };
 
   users.users.${vars.username} = {
