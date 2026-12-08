@@ -5,6 +5,13 @@
   programs = {
     git = {
       enable = true;
+      # The Codacy editor extension writes these into every repository it
+      # opens. They are a local copy of Codacy Cloud's rules, so they belong to
+      # the editor, not to any one repository's .gitignore.
+      ignores = [
+        ".codacy/"
+        ".github/instructions/codacy.instructions.md"
+      ];
       settings = {
         user = {
           name = vars.username;
