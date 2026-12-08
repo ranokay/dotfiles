@@ -44,7 +44,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   meta = {
     description = "Menu bar status and map of this Mac's configuration";
     homepage = "https://github.com/ranokay/macbar";
-    mainProgram = "macbar";
+    # No mainProgram: the executable lives inside the bundle, not in bin/,
+    # so lib.getExe and `nix run` would name a missing file.
     platforms = [ "aarch64-darwin" ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
   };
