@@ -49,6 +49,7 @@
 ^org\.nix-community\.home\.[a-z-]+\.(plist|domain)$  # Home Manager launchd agent plist and domain
 ^signing-ssh-agent$                                  # signing agent launcher script
 ^git-ssh-sign$                                       # signing wrapper script; shellcheck runs at build
+^code$                                               # VS Code launcher script; shellcheck runs at build
 ^hm_LibraryFonts\.homemanagerfontsversion$           # font version stamp
 ^hm_Users[^.]+\.cache\.keep$                         # empty keep file
 ^hm_Users[^.]+\.localstate\.keep$                    # empty keep file

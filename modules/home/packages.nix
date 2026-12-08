@@ -7,6 +7,16 @@
     _1password-cli
     bat # `cat` with paging and syntax highlighting
     bun
+    # VS Code's `code`. The cask links it into Homebrew's bin, which is not on
+    # PATH (rule 2), so this launcher is its one owner there; macbar's Map
+    # opens a declaring file at its line with `code --goto`.
+    (writeShellApplication {
+      name = "code";
+      meta.description = "VS Code's command-line launcher, run from the cask's app";
+      text = ''
+        exec "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$@"
+      '';
+    })
     dix # mac diff and mac apply print its closure diff
     eza # `ls` with git status and a tree view
     exiftool # image and video metadata, read and written directly
