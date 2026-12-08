@@ -276,22 +276,27 @@ Hosts this repository must not name go in `~/.ssh/config.d/` (directory mode
 Two repository secrets live in GitHub, never in this repo:
 
 - `OPENCODE_ZEN_API_KEY` for AI Review.
-- `GH_TOKEN_FOR_UPDATES`, the fine-grained personal access token the two
-  update workflows use. It is scoped to `ranokay/dotfiles` with Contents and
-  Pull requests write. A `GITHUB_TOKEN`-authored PR would not run `check`, so
-  the workflows refuse to run without it and never fall back to `GITHUB_TOKEN`
-  to author the PR.
+- `UPDATE_APP_PRIVATE_KEY`, the private key of the update GitHub App that
+  authors the two update workflows' PRs, with the App's client ID in the
+  `UPDATE_APP_CLIENT_ID` repository variable. A `GITHUB_TOKEN`-authored PR
+  would not run `check`, and only an App token gets its commits signed, so the
+  workflows refuse to run without both and never fall back to `GITHUB_TOKEN`
+  ([ADR 0005](adr/0005-updates.md)).
 
-Fine-grained PATs expire (90 days or one year). Rotate before the expiry date:
-create the new token at
-<https://github.com/settings/personal-access-tokens/new>, then
+To recreate the App, register a private App on ranokay's account with
+Contents and Pull requests set to Read and write, no webhook, and installation
+only on this account; install it on `ranokay/dotfiles` alone. Then copy the
+client ID from the App's page, generate a private key there, and run
 
 ```sh
-gh secret set GH_TOKEN_FOR_UPDATES -R ranokay/dotfiles
+gh variable set UPDATE_APP_CLIENT_ID -R ranokay/dotfiles --body <client-id>
+gh secret set UPDATE_APP_PRIVATE_KEY -R ranokay/dotfiles < <key>.pem
 ```
 
-and delete the old token after the next update PR opens. An expired or
-revoked token makes both workflows fail with an error naming the secret.
+and delete the downloaded `.pem`. The key does not expire. To rotate it,
+generate a new key on the App's page, set the secret again, and delete the old
+key there after the next update PR opens. A missing variable or secret makes
+both workflows fail with an error naming it.
 
 ## 5. Manual checklist
 
