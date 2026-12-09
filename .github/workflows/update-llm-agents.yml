@@ -1,8 +1,9 @@
 name: Update llm-agents and pinned releases
 
-# The daily half of ADR 0005: the llm-agents input and the pinned mise, hk and
-# Periphery Pro releases (ADR 0016) move here and nowhere else. The update
-# GitHub App authors the PR, not GITHUB_TOKEN, or check.yml never runs on it.
+# The daily half of ADR 0005: the llm-agents input and the pinned mise, hk,
+# Periphery Pro and macbar releases (ADR 0016) move here and nowhere else. The
+# update GitHub App authors the PR, not GITHUB_TOKEN, or check.yml never runs
+# on it.
 on:
   schedule:
     - cron: "17 5 * * *"
@@ -64,11 +65,12 @@ jobs:
           add-paths: |
             flake.lock
             packages/hk.nix
+            packages/macbar.nix
             packages/mise.nix
             packages/periphery-cli.nix
-          commit-message: Update llm-agents and the pinned mise, hk and Periphery Pro releases
-          title: Update llm-agents and the pinned mise, hk and Periphery Pro releases
+          commit-message: Update llm-agents and the pinned mise, hk, Periphery Pro and macbar releases
+          title: Update llm-agents and the pinned mise, hk, Periphery Pro and macbar releases
           body: |
-            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise, hk and Periphery Pro releases.
+            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise, hk, Periphery Pro and macbar releases.
 
             `check` runs on this PR because the update App authored it, and GitHub signed its commit. Merge by hand after it is green.

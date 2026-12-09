@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Bump the pinned release binaries in packages/ (ADR 0016) to their newest
-# GitHub release: mise, hk and Periphery Pro. Each asset is checked against
-# GitHub's published digest before the pin is rewritten, and the package is
-# rebuilt before the new version is reported; any failure restores the old pin.
+# Bump the pinned releases in packages/ (ADR 0016) to their newest GitHub
+# release: mise, hk, Periphery Pro and macbar (ADR 0020). Each asset is checked
+# against GitHub's published digest before the pin is rewritten, and the
+# package is rebuilt and run before the new version is reported; any failure
+# restores the old pin.
 #
-# Usage: scripts/bump-release.sh <mise|hk|periphery|all>
+# Usage: scripts/bump-release.sh <mise|hk|periphery|macbar|all>
 # Exit 0 when every pin is current or moved, 2 on any error. It reads the
 # newest 100 releases by creation date; a full release older than those is
 # not a candidate.
@@ -24,22 +25,30 @@ die() {
 }
 
 # Per artifact: the package file, the release repository, the asset name with
-# @V@ for the version, the flake package, and how to print its version.
+# @V@ for the version, the flake package, the program inside the package and
+# the flag that prints its version, and for an app the bundle whose signature
+# must verify.
 spec() {
+  bundle=""
   case $1 in
     mise)
       file=packages/mise.nix repo=jdx/mise
-      asset='mise-v@V@-macos-arm64.tar.gz' attr=mise bin=mise flag=--version
+      asset='mise-v@V@-macos-arm64.tar.gz' attr=mise exe=bin/mise flag=--version
       ;;
     hk)
       file=packages/hk.nix repo=jdx/hk
-      asset='hk-aarch64-apple-darwin.tar.gz' attr=hk bin=hk flag=--version
+      asset='hk-aarch64-apple-darwin.tar.gz' attr=hk exe=bin/hk flag=--version
       ;;
     periphery)
       file=packages/periphery-cli.nix repo=periphery-pro/cli-releases
-      asset='periphery-cli_@V@_macos_arm64.zip' attr=periphery-cli bin=periphery flag=version
+      asset='periphery-cli_@V@_macos_arm64.zip' attr=periphery-cli exe=bin/periphery flag=version
       ;;
-    *) die "unknown artifact: $1 (expected mise, hk, periphery or all)" ;;
+    macbar)
+      file=packages/macbar.nix repo=ranokay/macbar
+      asset='Macbar.app.zip' attr=macbar exe=Applications/Macbar.app/Contents/MacOS/macbar flag=--version
+      bundle=Applications/Macbar.app
+      ;;
+    *) die "unknown artifact: $1 (expected mise, hk, periphery, macbar or all)" ;;
   esac
 }
 
@@ -61,7 +70,7 @@ releases() {
 }
 
 bump() {
-  local name=$1 file repo asset attr bin flag
+  local name=$1 file repo asset attr exe flag bundle
   spec "$name"
   local path="$root/$file" tmp="$work/$name"
   mkdir -p "$tmp"
@@ -130,14 +139,18 @@ bump() {
 
   local out
   out=$(nix build --no-link --print-out-paths "$root#$attr") || die "$name: $attr does not build at $version"
-  "$out/bin/$bin" "$flag" >/dev/null || die "$name: the new $bin does not run"
+  "$out/$exe" "$flag" >/dev/null || die "$name: the new ${exe##*/} does not run"
+  # Apple's codesign, not a Nix one: the same check macOS makes at launch.
+  if [[ -n "$bundle" ]]; then
+    /usr/bin/codesign --verify --strict "$out/$bundle" || die "$name: the new ${bundle##*/} fails codesign --verify"
+  fi
   pending=""
   printf 'bump-release: %s %s -> %s\n' "$name" "$old" "$version"
 }
 
-[[ $# -eq 1 ]] || die "usage: scripts/bump-release.sh <mise|hk|periphery|all>"
+[[ $# -eq 1 ]] || die "usage: scripts/bump-release.sh <mise|hk|periphery|macbar|all>"
 if [[ $1 == all ]]; then
-  for name in mise hk periphery; do bump "$name"; done
+  for name in mise hk periphery macbar; do bump "$name"; done
 else
   bump "$1"
 fi

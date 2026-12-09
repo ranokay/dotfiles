@@ -24,7 +24,7 @@ verified against the release's published checksums, installs the binary and
 whatever documentation or shell integration the archive ships, and is exposed
 as a flake package (`packages.aarch64-darwin.mise`). Home Manager installs that
 output, so only the Nix closure changes. Version and hash move with one command:
-`scripts/bump-release.sh <mise|hk|periphery|all>` picks the newest full
+`scripts/bump-release.sh <mise|hk|periphery|macbar|all>` picks the newest full
 release (the newest prerelease when a project publishes only prereleases),
 checks the asset against GitHub's published digest and rebuilds the package
 before printing the new version, restoring the old pin on any failure. The
@@ -72,4 +72,8 @@ removes the version pin from `hk.pkl`, and nixpkgs still ships 2.14. The two
 bump scripts became `scripts/bump-release.sh`: GitHub now publishes a digest
 for every release asset, so one verification path and one release-selection
 rule (newest full release, else newest prerelease) cover all three
-artifacts.
+artifacts. Changed by [#84](https://github.com/ranokay/dotfiles/issues/84):
+macbar ([ADR 0020](0020-macbar.md)) joined as `packages/macbar.nix`, an app
+bundle rather than a CLI. The script runs each artifact by its path in the
+package and, for a bundle, also requires `codesign --verify --strict` to pass
+before the pin moves.

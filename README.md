@@ -43,6 +43,11 @@ mac doctor   # check the machine still matches the configuration
 `status`, `diff`, `doctor`, `updates` and `inventory` also take `--json`
 ([shapes](docs/json.md)).
 
+[macbar](https://github.com/ranokay/macbar) reads that JSON and shows the
+result as a menu bar icon: a problem, something to do, or all clear. Its menu
+opens `mac apply`, `mac diff` and `mac doctor` in a Warp window, and a launchd
+agent starts it at login ([ADR 0020](docs/adr/0020-macbar.md)).
+
 ## What's inside
 
 | Layer           | Handles                                                                                    |
@@ -74,7 +79,7 @@ Updates arrive the same way. Each workflow keeps a single PR open and updates
 it when something newer comes out, so there is never a backlog to close:
 
 - **Daily:** Claude Code, Codex and OpenCode (the `llm-agents` input), plus
-  the pinned mise, hk and Periphery Pro releases.
+  the pinned mise, hk, Periphery Pro and macbar releases.
 - **Weekly, on Mondays:** nixpkgs, nix-darwin, Home Manager, the Homebrew taps
   and every other input.
 
@@ -138,7 +143,7 @@ hosts/mac/         the host: user, package set, Home Manager wiring
 modules/darwin/    system: Homebrew, fonts, defaults, Spotlight
 modules/home/      user: shell, git, SSH, packages, agents, the mac command
 mise-tasks/mac/    one file per mac command
-packages/          pinned release binaries: mise, hk, Periphery Pro
+packages/          pinned releases: mise, hk, Periphery Pro, macbar
 checks/, tests/    the flake checks and their fixtures
 docs/              decisions, runbook, manual checklist
 ```
