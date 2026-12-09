@@ -49,6 +49,19 @@ else
     jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | { id: (.[0] | tonumber), name: .[1] })')
 fi
 
+# Upgrades are information, not a safety question like removals: an unknown
+# set says so but never turns the exit into an error, and like the removals
+# they leave the exit to the closure drift.
+if upgrades=$(cask_upgrades "$next"); then
+  upgrade_line=$(printf '%s\n' "$upgrades" | upgrade_text)
+  upgrade_line=${upgrade_line:-none}
+  upgrade_json=$(printf '%s\n' "$upgrades" |
+    jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | select(length == 3) | { cask: .[0], installed: .[1], pinned: .[2] })')
+else
+  upgrade_line="unknown (the closure names no readable Brewfile or pinned taps)"
+  upgrade_json=null
+fi
+
 # With cleanup = zap the casks lose their data too; name that in the output.
 verb=remove
 [ "$cleanup" = zap ] && verb=zap
@@ -57,10 +70,12 @@ if [ "$next" = "$current" ]; then
   if [ "$json" = true ]; then
     jq -n --argjson casks "$casks_json" --argjson formulae "$formulae_json" \
       --argjson taps "$taps_json" --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
-      '{ drift: false, cleanup: $cleanup, casks_to_remove: $casks, formulae_to_uninstall: $formulae, taps_to_untap: $taps, app_store_apps_to_uninstall: $apps }'
+      --argjson upgrades "$upgrade_json" \
+      '{ drift: false, cleanup: $cleanup, casks_to_remove: $casks, casks_to_upgrade: $upgrades, formulae_to_uninstall: $formulae, taps_to_untap: $taps, app_store_apps_to_uninstall: $apps }'
   else
     say "no drift"
     say "casks to $verb: $casks"
+    say "casks to upgrade: $upgrade_line"
     say "formulae to uninstall: $formulae"
     say "taps to untap: $taps"
     say "App Store apps to uninstall: $app_store"
@@ -74,8 +89,8 @@ fi
 if [ "$json" = true ]; then
   jq -n --arg next "$next" --arg current "$current" --argjson casks "$casks_json" \
     --argjson formulae "$formulae_json" --argjson taps "$taps_json" \
-    --argjson apps "$app_store_json" --arg cleanup "$cleanup" \
-    '{ drift: true, next: $next, current: $current, cleanup: $cleanup, casks_to_remove: $casks, formulae_to_uninstall: $formulae, taps_to_untap: $taps, app_store_apps_to_uninstall: $apps }'
+    --argjson apps "$app_store_json" --arg cleanup "$cleanup" --argjson upgrades "$upgrade_json" \
+    '{ drift: true, next: $next, current: $current, cleanup: $cleanup, casks_to_remove: $casks, casks_to_upgrade: $upgrades, formulae_to_uninstall: $formulae, taps_to_untap: $taps, app_store_apps_to_uninstall: $apps }'
   if [ "$unknown" = true ]; then
     exit 2
   fi
@@ -84,6 +99,7 @@ fi
 
 say "drift: $next"
 say "casks to $verb: $casks"
+say "casks to upgrade: $upgrade_line"
 say "formulae to uninstall: $formulae"
 say "taps to untap: $taps"
 say "App Store apps to uninstall: $app_store"

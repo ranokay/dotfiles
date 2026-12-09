@@ -53,6 +53,7 @@ is the repository root, and is `0` otherwise.
   "drift": false,
   "cleanup": "zap",
   "casks_to_remove": [],
+  "casks_to_upgrade": [],
   "formulae_to_uninstall": [],
   "taps_to_untap": [],
   "app_store_apps_to_uninstall": []
@@ -66,6 +67,9 @@ is the repository root, and is `0` otherwise.
   "current": "store path",
   "cleanup": "zap",
   "casks_to_remove": ["font-geist"],
+  "casks_to_upgrade": [
+    { "cask": "example-app", "installed": "1.0", "pinned": "1.1" }
+  ],
   "formulae_to_uninstall": ["example-formula"],
   "taps_to_untap": ["user/tap"],
   "app_store_apps_to_uninstall": [{ "id": 1234567890, "name": "Example App" }]
@@ -85,6 +89,18 @@ the casks lose their data too; with mode `none` nothing is removed and all
 four lists are `[]`.
 All lists are reporting only while known: a set the closure cannot answer
 for is `null`, never `[]`, and makes the task exit 2.
+
+`casks_to_upgrade` lists the declared casks `brew bundle` would upgrade when
+it activates that closure: an installed cask whose version in the closure's
+pinned taps differs from the newest one in the Caskroom. It follows
+`brew outdated --cask` without `--greedy`: a `:latest` cask is skipped, and a
+cask that updates itself counts only while its app reports an older version.
+`installed` is the Caskroom's record, as `brew outdated` shows it. It is `[]`
+for a closure that
+runs `brew bundle --no-upgrade`, and `null` when the closure's Brewfile or
+pinned taps cannot be read. Upgrades are information, not a safety question:
+an unknown set never turns the exit into 2, and the exit stays the drift's.
+App Store apps upgrade through `mas` in the same step and are not listed.
 
 ## doctor
 

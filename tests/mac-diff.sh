@@ -7,8 +7,10 @@
 # default): nix's JSON log feeds nom, and the out path still reaches the task.
 #
 # mac diff also prints the Homebrew removals the next closure's activate
-# script declares ([#47]). The task is run end to end against a fake nix and a
-# fake brew, and both its text lines and its --json fields are asserted. [#49]
+# script declares ([#47]), and the casks it upgrades: those whose version in
+# the closure's pinned taps differs from the one in the Caskroom. The task is
+# run end to end against a fake nix, a fake brew and a fixture Caskroom, and
+# both its text lines and its --json fields are asserted. [#49]
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -112,7 +114,8 @@ run_diff() {
   local status=0
   MAC_NIX="$scratch/bin/nix" MAC_BREW="$scratch/bin/brew" MAC_DIX="$scratch/bin/dix" \
     MAC_NOM=${NOM_STUB:-$scratch/bin/nom} MAC_PROGRESS=${PROGRESS:-plain} MAC_DOTFILES="$scratch/dotfiles" \
-    MAC_RUNNING_SYSTEM="$scratch/current-system" \
+    MAC_RUNNING_SYSTEM="$scratch/current-system" MAC_CASKROOM="$scratch/caskroom" \
+    MAC_APPLICATIONS="$scratch/Applications" MAC_PLUTIL="$scratch/bin/plutil" \
     FAKE_CLOSURE="$1" usage_json="$2" bash "$task" >"$3" 2>"$3.err" || status=$?
   return "$status"
 }
@@ -142,6 +145,7 @@ ln -s "$scratch/closure-running" "$scratch/current-system"
 cat >"$scratch/known.expected" <<EOF
 drift: $known
 casks to zap: alpha beta
+casks to upgrade: none
 formulae to uninstall: foo
 taps to untap: some/tap other/tap
 App Store apps to uninstall: none
@@ -218,12 +222,14 @@ assert_json "known json casks" "$scratch/known.json" '.casks_to_remove == ["alph
 assert_json "known json formulae" "$scratch/known.json" '.formulae_to_uninstall == ["foo"]'
 assert_json "known json taps" "$scratch/known.json" '.taps_to_untap == ["some/tap", "other/tap"]'
 assert_json "known json apps" "$scratch/known.json" '.app_store_apps_to_uninstall == []'
+assert_json "known json upgrades" "$scratch/known.json" '.casks_to_upgrade == []'
 
 # An unknown section must leave every set null, never an empty array. [#49]
 unreadable='unknown (unrecognised brew cleanup section "Would uninstall npm Packages:")'
 cat >"$scratch/unknown.expected" <<EOF
 drift: $unknown
 casks to remove: $unreadable
+casks to upgrade: none
 formulae to uninstall: $unreadable
 taps to untap: $unreadable
 App Store apps to uninstall: $unreadable
@@ -245,5 +251,112 @@ assert_json "unknown json casks" "$scratch/unknown.json" 'has("casks_to_remove")
 assert_json "unknown json formulae" "$scratch/unknown.json" 'has("formulae_to_uninstall") and .formulae_to_uninstall == null'
 assert_json "unknown json taps" "$scratch/unknown.json" 'has("taps_to_untap") and .taps_to_untap == null'
 assert_json "unknown json apps" "$scratch/unknown.json" 'has("app_store_apps_to_uninstall") and .app_store_apps_to_uninstall == null'
+
+# With upgrades on, the pinned taps name the version each installed cask
+# moves to: the newest Caskroom version is the installed one. A cask with no
+# fixed version, one not installed yet and one already at the pin are not
+# upgrades. A cask that updates itself is one only when its app reports a
+# version older than the pin, in brew's order (02 is newer than stable_02);
+# an app that cannot be read is skipped.
+up=$scratch/closure-upgrade
+taps=$scratch/taps
+casks=$taps/homebrew/homebrew-cask/Casks
+mkdir -p "$up" "$casks/a" "$casks/b" "$casks/l" "$casks/m" "$casks/n" "$casks/s" "$taps/other/homebrew-tap/Casks"
+cask_file() { # path version-line [extra-lines]
+  printf 'cask "x" do\n  %s\n%s\nend\n' "$2" "${3:-}" >"$1"
+}
+self_updating() { # app
+  printf '  auto_updates true\n  app "%s"' "$1"
+}
+cask_file "$casks/a/alpha.rb" 'version "1.1"'
+cask_file "$casks/s/self.rb" 'version "3.0"' "$(self_updating Self.app)"
+cask_file "$casks/b/behind.rb" 'version "3.0,300"' "$(self_updating Behind.app)"
+cask_file "$casks/m/mixed.rb" 'version "1.0.stable_02"' "$(self_updating Mixed.app)"
+cask_file "$casks/n/noapp.rb" 'version "9.0"' "$(self_updating Missing.app)"
+cask_file "$casks/l/latest.rb" 'version :latest'
+cask_file "$casks/n/new.rb" 'version "1.0"'
+cask_file "$casks/s/same.rb" 'version "2.0"'
+cask_file "$taps/other/homebrew-tap/Casks/tapped.rb" 'version "5.1,abc"'
+for dir in alpha/0.9 alpha/1.0 alpha/.metadata self/2.0 behind/2.0,200 mixed/0.9 noapp/8.0 \
+  latest/latest same/2.0 tapped/5.0,abc; do
+  mkdir -p "$scratch/caskroom/$dir"
+done
+# The fixture plutil reads KEY=value lines in place of a binary Info.plist,
+# and refuses any call but `-extract KEY raw FILE`, logging the rest: every
+# run below starts with an empty log and fails on a logged call, so a changed
+# call shape cannot silently skip every self-updating cask.
+cat >"$scratch/bin/plutil" <<EOF
+#!/usr/bin/env bash
+if [ "\$#" -ne 4 ] || [ "\$1" != -extract ] || [ "\$3" != raw ]; then
+  printf '%s\\n' "\$*" >>"$scratch/plutil-misuse"
+  exit 9
+fi
+value=\$(sed -n "s/^\$2=//p" "\$4")
+[ -n "\$value" ] || exit 1
+printf '%s\\n' "\$value"
+EOF
+chmod +x "$scratch/bin/plutil"
+info_plist() { # app short build
+  mkdir -p "$scratch/Applications/$1/Contents"
+  printf 'CFBundleShortVersionString=%s\nCFBundleVersion=%s\n' "$2" "$3" \
+    >"$scratch/Applications/$1/Contents/Info.plist"
+}
+info_plist Self.app 3.0 3000
+info_plist Behind.app 2.5 250
+info_plist Mixed.app 1.0.02 1002
+printf '# case: known\n' >"$up/Brewfile"
+for cask in alpha self behind mixed noapp latest new same other/tap/tapped; do
+  printf 'cask "%s"\n' "$cask" >>"$up/Brewfile"
+done
+printf 'ln -shf "%s" "/opt/homebrew/Library/Taps"\n' "$taps" >"$scratch/fixture-setup-homebrew"
+{
+  printf '%s\n' "$scratch/fixture-setup-homebrew"
+  printf "sudo env brew bundle --file='%s' --zap --force-cleanup\n" "$up/Brewfile"
+} >"$up/activate"
+cat >"$scratch/upgrade.expected" <<EOF
+drift: $up
+casks to zap: alpha beta
+casks to upgrade: alpha (1.0 -> 1.1) behind (2.0,200 -> 3.0,300) other/tap/tapped (5.0,abc -> 5.1,abc)
+formulae to uninstall: foo
+taps to untap: some/tap other/tap
+App Store apps to uninstall: none
+CHANGED (1)
+[U.] clang  1.0 -> 1.1
+EOF
+# Every run from here on starts with no misuse log and is checked after;
+# plutil_clean also removes the log, so no run can inherit one.
+plutil_clean() { # label
+  [ ! -e "$scratch/plutil-misuse" ] || fail "$1" "plutil called as: $(cat "$scratch/plutil-misuse")"
+  rm -f "$scratch/plutil-misuse"
+}
+status=0
+rm -f "$scratch/plutil-misuse"
+run_diff "$up" false "$scratch/upgrade.out" || status=$?
+[ "$status" -eq 1 ] || fail "upgrade text" "exit $status, want 1: $(cat "$scratch/upgrade.out.err")"
+expect_text "upgrade text" "$scratch/upgrade.expected" "$scratch/upgrade.out"
+plutil_clean "upgrade text"
+status=0
+rm -f "$scratch/plutil-misuse"
+run_diff "$up" true "$scratch/upgrade.json" || status=$?
+[ "$status" -eq 1 ] || fail "upgrade json" "exit $status, want 1: $(cat "$scratch/upgrade.json")"
+plutil_clean "upgrade json"
+assert_json "upgrade json" "$scratch/upgrade.json" \
+  '.casks_to_upgrade == [{cask: "alpha", installed: "1.0", pinned: "1.1"}, {cask: "behind", installed: "2.0,200", pinned: "3.0,300"}, {cask: "other/tap/tapped", installed: "5.0,abc", pinned: "5.1,abc"}]'
+
+# Without readable pinned taps the upgrades are unknown, but that is no
+# error: the exit stays the drift's.
+rm "$scratch/fixture-setup-homebrew"
+status=0
+rm -f "$scratch/plutil-misuse"
+run_diff "$up" false "$scratch/no-taps.out" || status=$?
+plutil_clean "no taps"
+[ "$status" -eq 1 ] || fail "no taps" "exit $status, want 1: $(cat "$scratch/no-taps.out.err")"
+grep -qx 'casks to upgrade: unknown (the closure names no readable Brewfile or pinned taps)' "$scratch/no-taps.out" ||
+  fail "no taps" "$(cat "$scratch/no-taps.out")"
+status=0
+run_diff "$up" true "$scratch/no-taps.json" || status=$?
+plutil_clean "no taps json"
+[ "$status" -eq 1 ] || fail "no taps json" "exit $status, want 1: $(cat "$scratch/no-taps.json")"
+assert_json "no taps json" "$scratch/no-taps.json" 'has("casks_to_upgrade") and .casks_to_upgrade == null'
 
 printf 'ok mac diff\n'
