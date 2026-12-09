@@ -13,11 +13,11 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "macbar";
-  version = "0.3.0";
+  version = "0.4.1";
 
   src = fetchurl {
     url = "https://github.com/ranokay/macbar/releases/download/v${finalAttrs.version}/Macbar.app.zip";
-    hash = "sha256-dXzv6truD5kr/bQvGTLmq9y333jgfbZNkfs9AeIcHzk=";
+    hash = "sha256-nYQy+KnX85V6+sdplgX32ljF8GynGIlM/APNWf/1Rec=";
   };
 
   nativeBuildInputs = [ unzip ];
