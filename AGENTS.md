@@ -33,7 +33,10 @@ tasks' `#MISE description` and `#USAGE` lines. Every
 subcommand is a mise file task in
 `mise-tasks/mac/`; Home Manager links those files to
 `~/.config/mise/tasks/mac/`, so `mise run mac:doctor` works everywhere, and the
-repo copy wins inside `~/dotfiles`. `mac doctor` and `mac clean` read
+repo copy wins inside `~/dotfiles`. Inside a linked git worktree of it, `mac`
+runs that worktree's tasks on that worktree's flake, so `mac diff` there
+previews the branch; `diff`, `apply`, `rollback` and `update` say so on
+stderr. `mac doctor` and `mac clean` read
 `~/.config/mac/expected.json`, which Home Manager writes from the evaluated
 configuration; `mac diff` builds the same expectations for the next
 configuration. `doctor` also reads the root-owned status file declared by

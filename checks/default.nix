@@ -111,7 +111,10 @@ in
       ../modules/home/mac/mac-cli.sh
       ../modules/home/mac/mac-completion.zsh
     ];
-    tools = [ pkgs.zsh ];
+    tools = with pkgs; [
+      git
+      zsh
+    ];
   };
   mac-apply = shellTest "mac-apply" {
     files = [ tasks ];

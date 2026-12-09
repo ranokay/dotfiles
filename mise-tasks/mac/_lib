@@ -11,7 +11,31 @@ if [ -z "${MAC_NO_PROFILE_PATH:-}" ]; then
   export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 fi
 
-DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
+# The root of the linked git worktree the current directory is in, when it
+# belongs to the repository of the checkout given and is not that checkout,
+# and holds a flake. mac-cli.sh carries the same rule for picking the tasks.
+linked_worktree() { # checkout
+  local top common home_top home_common
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  home_top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  home_common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  [ -n "$common" ] && [ "$common" = "$home_common" ] && [ "$top" != "$home_top" ] &&
+    [ -f "$top/flake.nix" ] || return 1
+  printf '%s\n' "$top"
+}
+
+# The checkout mac reads and builds: MAC_DOTFILES when set (the fixtures'
+# stand-in), otherwise a linked worktree of ~/dotfiles the command runs in,
+# so `mac diff` there previews that branch, otherwise ~/dotfiles.
+DOTFILES_WORKTREE=false
+if [ -n "${MAC_DOTFILES:-}" ]; then
+  DOTFILES=$MAC_DOTFILES
+elif DOTFILES=$(linked_worktree "$HOME/dotfiles"); then
+  DOTFILES_WORKTREE=true
+else
+  DOTFILES=$HOME/dotfiles
+fi
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 
 # MAC_SYSTEM_PROFILE is the fixture's profile root; rollback and clean read
@@ -127,7 +151,12 @@ on_error() {
 }
 trap on_error ERR
 
-need_repo() { [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"; }
+# A command that builds or applies says when it uses a linked worktree, since
+# the result then differs from ~/dotfiles'.
+need_repo() {
+  [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"
+  if [ "$DOTFILES_WORKTREE" = true ]; then say "checkout: $DOTFILES (a linked worktree of ~/dotfiles)" >&2; fi
+}
 
 docs_file() {
   local file="$DOTFILES/docs/$1"

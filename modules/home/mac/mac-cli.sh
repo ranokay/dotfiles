@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # mac — runs the task file for `mac <command> [flags]` and prints help
 # generated from each task's #MISE description and #USAGE flags (ADR 0010).
+# Inside a linked git worktree of the checkout, that worktree's tasks run.
 # It sets the usage_* variables `mise run mac:<command>` would, so the task
 # sees the same input; running the file itself keeps mise's "ERROR task
 # failed" line off every non-zero exit, which for drift (1) is no error. It
@@ -14,8 +15,25 @@ set -euo pipefail
 dotfiles=${MAC_DOTFILES:-$HOME/dotfiles}
 dotfiles=${dotfiles%/}
 tasks=${XDG_CONFIG_HOME:-$HOME/.config}/mise/tasks/mac
+# The root of the linked git worktree the current directory is in, when it
+# belongs to $dotfiles' repository and is not $dotfiles: the same rule _lib
+# uses for the checkout the tasks read.
+linked_worktree() {
+  local top common home_top home_common
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  home_top=$(git -C "$dotfiles" rev-parse --show-toplevel 2>/dev/null) || return 1
+  home_common=$(git -C "$dotfiles" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  [ -n "$common" ] && [ "$common" = "$home_common" ] && [ "$top" != "$home_top" ] || return 1
+  printf '%s\n' "$top"
+}
 case $PWD/ in
   "$dotfiles"/*) if [ -d "$dotfiles/mise-tasks/mac" ]; then tasks=$dotfiles/mise-tasks/mac; fi ;;
+  *)
+    if worktree=$(linked_worktree) && [ -d "$worktree/mise-tasks/mac" ]; then
+      tasks=$worktree/mise-tasks/mac
+    fi
+    ;;
 esac
 tasks=${MAC_TASKS:-$tasks}
 if [ ! -d "$tasks" ]; then
