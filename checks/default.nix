@@ -179,6 +179,17 @@ in
     tools = [ pkgs.jq ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  doctor-apps = shellTest "doctor-apps" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      gnugrep
+      gnused
+      jq
+    ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
   doctor-signing = shellTest "doctor-signing" {
     files = [ tasks ];
     tools = with pkgs; [
@@ -193,7 +204,10 @@ in
       gnugrep
       jq
     ];
-    env.MAC_GENERATED_INVENTORY = inventory;
+    env = {
+      MAC_GENERATED_INVENTORY = inventory;
+      MAC_GENERATED_EXPECTED = expected;
+    };
   };
   spotlight = shellTest "spotlight" {
     files = [ tasks ];

@@ -102,6 +102,7 @@ let
 
   manualLaunchd = import ./launchd-exceptions.nix;
   manualBinarySet = import ./manual-binaries.nix;
+  manualAppSet = import ./manual-apps.nix;
 
   # nix-homebrew keeps the taps-env store path inside the script activation
   # runs rather than in an option (WA-004). The expectations carry that script's path
@@ -195,6 +196,7 @@ let
       }) (unique declaredLaunchd)
       ++ mapAttrsToList (label: reason: { inherit label reason; }) manualLaunchd;
     manualBinaries = builtins.attrNames manualBinarySet;
+    manualApps = builtins.attrNames manualAppSet;
     # Budgets from the issue, with the generation window from ADR 0015: an
     # interactive shell under 150 ms, and no more than 30 generations while
     # clean keeps the newest 10 and 30 days. The numbers live here, not in
