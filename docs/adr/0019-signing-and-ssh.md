@@ -48,6 +48,11 @@ SSH authentication stays on the 1Password agent: Touch ID once per app until
 from the old implicit block. Factory's bootstrap reads a `github.com` block
 through that socket as already set up and leaves the file alone.
 
+The `github.com` block trusts only GitHub's published host keys, pinned in a
+store file with `StrictHostKeyChecking yes`, so a changed key fails instead of
+prompting. It also multiplexes: one master connection serves every `git`
+command for ten minutes after the last one.
+
 ## Alternatives considered
 
 - **`op-ssh-sign`.** The key stays in 1Password, but every commit after
@@ -81,3 +86,10 @@ Built ([#60](https://github.com/ranokay/dotfiles/issues/60)).
 - `~/.ssh/config` is a read-only link into the store. Hand-edited hosts go in
   `~/.ssh/config.d/`; an installer that wants to edit `~/.ssh/config` fails
   and gets reported.
+- When GitHub rotates a host key, `git` over SSH fails with a host key
+  mismatch until `modules/home/ssh.nix` takes the new keys from
+  `gh api meta --jq .ssh_keys`; HTTPS and `gh` are unaffected.
+- While a GitHub master connection lives, any process running as the user
+  can push through its socket in `~/.ssh` without 1Password asking again.
+  This is the same trust the signing agent's socket already gives, for at
+  most ten idle minutes.
