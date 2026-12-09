@@ -203,7 +203,10 @@ in
       gnugrep
       jq
     ];
-    env.MAC_GENERATED_INVENTORY = inventory;
+    env = {
+      MAC_GENERATED_INVENTORY = inventory;
+      MAC_GENERATED_EXPECTED = expected;
+    };
   };
   spotlight = shellTest "spotlight" {
     files = [ tasks ];

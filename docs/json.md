@@ -143,14 +143,15 @@ checkouts, and
 `unknown` when the directory is absent or that script cannot be read or
 carries no Taps line.
 
-A row may also carry `items`, an array of the names it is about, so a reader
-lists them without parsing `detail`. `apps` looks at the top-level bundles in
+A row may also carry `items`, an array of names, so a reader lists them
+without parsing `detail`: the undeclared apps for `apps`, the login items for
+`login`. `apps` looks at the top-level bundles in
 `/Applications` and `~/Applications`: each must come from a declared cask (an
 app or suite artifact, an uninstall delete path, or the bundle ID its
 uninstall quits), carry an App Store receipt, be Apple's (a `com.apple.`
 bundle ID), or be named in `modules/home/mac/manual-apps.nix`. It is `warn`
 with the others in `items`, and also when a listed name is not installed (a
-Finder alias counts), and `unknown` when `brew` or its cask JSON cannot be
+Finder alias counts), which only `detail` names, and `unknown` when `brew` or its cask JSON cannot be
 read. `login` reports, from `sfltool dumpbtm`, the apps of this user that
 macOS lets start at login or run in the background, as `items`; it is `ok`
 whatever they are, `warn` when an enabled one's app is gone, and `unknown`

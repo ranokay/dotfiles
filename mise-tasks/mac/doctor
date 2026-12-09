@@ -251,6 +251,8 @@ check_apps() {
   if [ ${#findings[@]} -eq 0 ]; then
     ok apps "$count apps, each from a declared cask, the App Store, Apple or manual-apps.nix"
   else
+    # items are the undeclared apps only: a reader lists them as apps to
+    # declare, which a stale list name is not.
     record_items apps warn \
       "$(printf '%s; ' "${findings[@]}")declare a cask, or list or drop the app in modules/home/mac/manual-apps.nix" \
       ${undeclared[@]+"${undeclared[@]}"}

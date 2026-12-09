@@ -137,5 +137,14 @@ run "$generated" >/dev/null || fail generated "text output exit $?"
 plumbing=$(jq -r '.apps[] | select(.name | IN("hm-session-vars.sh", "darwin-rebuild", "bash-interactive", "nix-zsh-completions") or endswith("-completions")) | .name' "$generated")
 [ -z "$plumbing" ] || fail generated "lists module plumbing: $(echo "$plumbing" | paste -sd ' ' -)"
 jq -e '.apps | any(.name == "atuin")' "$generated" >/dev/null || fail generated "drops atuin, a program the configuration enables"
+# Every hand-installed app doctor accepts is in the Map, at its line in the
+# list, and nothing else claims that file.
+: "${MAC_GENERATED_EXPECTED:?set MAC_GENERATED_EXPECTED to the generated expected.json}"
+jq -e --slurpfile expected "$MAC_GENERATED_EXPECTED" '
+  [.apps[] | select(.file == "modules/home/mac/manual-apps.nix")] as $listed
+  | ($listed | length > 0)
+  and ($listed | all(.kind == "app" and .source == "manual" and (.line | type == "number")))
+  and (($listed | map(.name) | sort) == ($expected[0].manualApps | sort))
+' "$generated" >/dev/null || fail generated "the manual apps differ from manual-apps.nix"
 
 echo "mac-inventory: ok"
