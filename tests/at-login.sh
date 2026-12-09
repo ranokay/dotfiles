@@ -155,9 +155,13 @@ row "doctor: no session start" none unknown \
 unreadable="cannot tell whether a setting waits for a login: $pending_file is unreadable or has no applied stamp; the next mac apply rewrites it"
 printf 'garbage\n' >"$pending_file"
 row "doctor: a record with no stamp" 100 unknown "$unreadable"
-printf 'applied\t200\nNSGlobalDomain KeyRepeat\n' >"$pending_file"
-chmod 000 "$pending_file"
-row "doctor: a record it cannot read" 100 unknown "$unreadable"
-chmod 600 "$pending_file"
+# Root reads a 000 file anyway, so this case means something only for the
+# ordinary user the task runs as.
+if [ "$(id -u)" -ne 0 ]; then
+  printf 'applied\t200\nNSGlobalDomain KeyRepeat\n' >"$pending_file"
+  chmod 000 "$pending_file"
+  row "doctor: a record it cannot read" 100 unknown "$unreadable"
+  chmod 600 "$pending_file"
+fi
 
 printf 'ok at-login\n'

@@ -434,7 +434,7 @@ record_at_login() { # snapshot
   if ! carried=$(pending_at_login); then
     carried=$(recorded_pairs 2>/dev/null) || carried=
   fi
-  pending=$(printf '%s\n' "$carried" ${changed[@]+"${changed[@]}"} | awk 'NF' | LC_ALL=C sort -u)
+  pending=$(printf '%s\n' "$carried" ${changed[@]+"${changed[@]}"} | awk 'NF' | LC_ALL=C sort -u) || return 1
   if [ -z "$pending" ]; then
     rm -f "$LOGIN_PENDING" || return 1
     return 0
