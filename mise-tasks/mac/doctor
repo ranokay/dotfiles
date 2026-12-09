@@ -504,7 +504,7 @@ check_session() {
       fi
       ;;
     3) unknown session "cannot tell whether a setting waits for a login: no loginwindow start time for this user" ;;
-    *) unknown session "cannot tell whether a setting waits for a login: unreadable $LOGIN_PENDING; the next mac apply rewrites it" ;;
+    *) unknown session "cannot tell whether a setting waits for a login: $LOGIN_PENDING is unreadable or has no applied stamp; the next mac apply rewrites it" ;;
   esac
 }
 

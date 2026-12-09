@@ -180,6 +180,7 @@ in
       coreutils
       gawk
       gnugrep
+      gnused
       jq
     ];
     env.MAC_GENERATED_EXPECTED = expected;

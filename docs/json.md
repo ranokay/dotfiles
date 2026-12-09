@@ -163,7 +163,7 @@ when the dump fails or holds no records for this user.
 `~/.local/state/mac/logout-pending`. The row is `warn` naming them while that
 record is newer than this login session (the start of the user's
 `loginwindow`), `ok` when there is no record or a login has happened since,
-and `unknown` when the record or the session start cannot be read.
+and `unknown`, naming which, when the record cannot be read or has no stamp, or the session start cannot be read.
 
 ## updates
 

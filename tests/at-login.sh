@@ -154,6 +154,6 @@ row "doctor: no session start" none unknown \
   "cannot tell whether a setting waits for a login: no loginwindow start time for this user"
 printf 'garbage\n' >"$pending_file"
 row "doctor: an unreadable record" 100 unknown \
-  "cannot tell whether a setting waits for a login: unreadable $pending_file; the next mac apply rewrites it"
+  "cannot tell whether a setting waits for a login: $pending_file is unreadable or has no applied stamp; the next mac apply rewrites it"
 
 printf 'ok at-login\n'

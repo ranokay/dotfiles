@@ -375,19 +375,19 @@ snapshot_defaults() { # expectations out
 
 # When this login session began, in epoch seconds: the start of this user's
 # loginwindow, which a logout replaces. The system ps and date are named,
-# since a GNU one on PATH reads other flags; a failing ps fails the pipe
-# (pipefail), and no loginwindow for this user is a failure too.
+# since a GNU one on PATH reads other flags. A failing ps, and no loginwindow
+# for this user, are failures whatever the caller's shell options.
 # MAC_SESSION_START is the fixtures' stand-in, honored only with
 # MAC_FIXTURE=1.
 session_start() {
-  local started
+  local processes started
   if [ "${MAC_FIXTURE:-0}" = 1 ] && [ -n "${MAC_SESSION_START:-}" ]; then
     printf '%s\n' "$MAC_SESSION_START"
     return
   fi
-  started=$(LC_ALL=C /bin/ps -axo uid=,lstart=,comm= 2>/dev/null |
-    awk -v uid="$(id -u)" '$1 == uid && $NF ~ /(^|\/)loginwindow$/ { print $2, $3, $4, $5, $6; exit }') ||
-    return 1
+  processes=$(LC_ALL=C /bin/ps -axo uid=,lstart=,comm= 2>/dev/null) || return 1
+  started=$(awk -v uid="$(id -u)" \
+    '$1 == uid && $NF ~ /(^|\/)loginwindow$/ { print $2, $3, $4, $5, $6; exit }' <<<"$processes") || return 1
   [ -n "$started" ] || return 1
   LC_ALL=C /bin/date -j -f '%a %b %d %T %Y' "$started" +%s 2>/dev/null
 }
@@ -434,7 +434,7 @@ record_at_login() { # snapshot
   if ! carried=$(pending_at_login); then
     carried=$(recorded_pairs 2>/dev/null) || carried=
   fi
-  pending=$(printf '%s\n' "$carried" "${changed[@]}" | awk 'NF' | LC_ALL=C sort -u)
+  pending=$(printf '%s\n' "$carried" ${changed[@]+"${changed[@]}"} | awk 'NF' | LC_ALL=C sort -u)
   if [ -z "$pending" ]; then
     rm -f "$LOGIN_PENDING" || return 1
     return 0
