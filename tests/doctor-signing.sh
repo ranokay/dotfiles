@@ -48,8 +48,9 @@ esac
 EOF2
 chmod +x "$work/bin/security" "$work/bin/ssh-add"
 
-# doctor exits 0 when every row is ok and 1 when one warns; anything else, or
-# a missing row, is a crash.
+# doctor exits 0 when every row is ok and 1 when one warns or fails; anything
+# else, or a missing row, is a crash. Signing that cannot work fails; another
+# key in a working agent only warns.
 row() { # name agent want-status want-detail [env...]
   local name=$1 agent=$2 want_status=$3 want_detail=$4 out code=0 status detail
   shift 4
@@ -74,13 +75,13 @@ row "agent empty" empty ok "agent up; $fingerprint loads from 1Password at the n
 row "agent holds another key" other warn "the agent at $socket holds other keys, not $fingerprint"
 row "a key comment holding the fingerprint is another key" comment warn \
   "the agent at $socket holds other keys, not $fingerprint"
-row "agent down" down warn "no signing agent answers at $socket; launchd starts it at login (mac apply)"
+row "agent down" down fail "no signing agent answers at $socket; launchd starts it at login (mac apply)"
 # A crashed agent leaves its socket file behind; any file there is enough.
 : >"$socket"
-row "socket with no agent" down warn \
+row "socket with no agent" down fail \
   "nothing answers at $socket; restart the agent: launchctl kickstart -k gui/$(id -u)/org.nix-community.home.signing-ssh-agent"
 rm -f "$socket"
-row "no Keychain item" holds warn \
+row "no Keychain item" holds fail \
   "login Keychain item $item missing or locked; commits cannot be signed (docs/runbook.md)" STUB_NO_ITEM=1
 
 # Expectations without the signing fields are an error (2) that says to apply,

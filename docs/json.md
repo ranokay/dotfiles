@@ -108,7 +108,12 @@ App Store apps upgrade through `mas` in the same step and are not listed.
 [{ "id": "string", "status": "ok", "detail": "string" }]
 ```
 
-`status` is one of `ok`, `warn`, `fail` or `unknown`. `unknown` means the
+`status` is one of `ok`, `warn`, `fail` or `unknown`. `fail` means broken now
+or a state `mac apply` refuses: a broken app bundle or shell file, an
+unreachable Nix store or daemon, under 10 GiB free, no `brew`, a declared
+cask or App Store app missing, mutable tap checkouts, commits that cannot be
+signed, or a declared firewall that is off. `warn` is drift or clutter that
+`mac apply` or `mac clean` fixes. `unknown` means the
 check could not determine the machine state — a missing tool or directory, an
 unreadable file, or a state that needs privileges; the detail says why.
 Doctor exits 1 when any status is not `ok`, and 2 when it cannot run at all
@@ -117,12 +122,14 @@ Doctor exits 1 when any status is not `ok`, and 2 when it cannot run at all
 The Homebrew rows split reading from removal, mirroring `mac diff`:
 `mas` needs `mas` and a working `mas list` even when `homebrew.masApps` is
 empty; it is then `ok` ("no App Store apps are declared") or, with
-declarations, `ok` when every id appears and `warn` naming each declared app
+declarations, `ok` when every id appears and `fail` naming each declared app
 that is missing, and `unknown` when `mas` cannot be found or `mas list`
-fails. Installed apps the declaration does not name stay `mac diff`'s report.
+fails. `brew` fails when `brew` or a declared cask is missing and warns on
+formula leaves. Installed apps the declaration does not name stay `mac diff`'s report.
 `taps` is `ok` when `/opt/homebrew/Library/Taps` links to the store path
 written by the setup script `homebrew.setupScript` names, `warn` when the
-link points at another path or the directory holds mutable checkouts, and
+link points at another path, `fail` when the directory holds mutable
+checkouts, and
 `unknown` when the directory is absent or that script cannot be read or
 carries no Taps line.
 

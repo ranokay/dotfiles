@@ -64,7 +64,8 @@ doctor_row() { # name check want pattern
   out=$(env usage_json=true MAC_FIXTURE=1 MAC_FIXTURE_ONLY="$check" \
     MAC_EXPECTED="$MAC_EXPECTED" MAC_HOMEBREW_TAPS="$MAC_HOMEBREW_TAPS" \
     MAC_MAS="${MAC_MAS:-}" MAC_MAS_LIST="${MAC_MAS_LIST:-}" \
-    MAC_RUNNING_SYSTEM="${MAC_RUNNING_SYSTEM:-}" \
+    MAC_RUNNING_SYSTEM="${MAC_RUNNING_SYSTEM:-}" MAC_BREW="${MAC_BREW:-$scratch/no-brew}" \
+    STUB_CASKS="${STUB_CASKS:-}" STUB_LEAVES="${STUB_LEAVES:-}" \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
   state=$(printf '%s\n' "$out" | jq -r --arg id "$check" '.[] | select(.id == $id) | .status')
   detail=$(printf '%s\n' "$out" | jq -r --arg id "$check" '.[] | select(.id == $id) | .detail')
@@ -95,7 +96,7 @@ doctor_row "all apps installed" mas ok "all 2 declared App Store apps are instal
 
 printf ' 1111111111  One Renamed  (9.9)\n' >"$scratch/mas-missing"
 export MAC_MAS_LIST="$scratch/mas-missing"
-doctor_row "one app missing" mas warn "Two Beta (2222222222)"
+doctor_row "one app missing" mas fail "Two Beta (2222222222)"
 
 export MAC_MAS="$mas_failing"
 doctor_row "mas list fails" mas unknown "mas list at $mas_failing failed"
@@ -183,9 +184,36 @@ write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
 
 rm "$MAC_HOMEBREW_TAPS"
 mkdir "$MAC_HOMEBREW_TAPS"
-doctor_row "mutable taps" taps warn "mutable checkouts"
+doctor_row "mutable taps" taps fail "mutable checkouts"
 
 rmdir "$MAC_HOMEBREW_TAPS"
 doctor_row "no taps directory" taps unknown "no Homebrew taps"
+
+# --- brew ---
+
+# The stub lists $STUB_CASKS as installed casks and $STUB_LEAVES as formula
+# leaves, one word each. A missing brew or a missing declared cask is broken
+# (fail); formula leaves are clutter (warn).
+cat >"$scratch/brew" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "list --cask") printf '%s\n' $STUB_CASKS ;;
+  leaves) printf '%s\n' $STUB_LEAVES ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$scratch/brew"
+write_expected "$script" '{}'
+all_casks=$(jq -r '.casks[]' "$MAC_EXPECTED" | sort -u | paste -sd ' ' -)
+first_cask=$(jq -r '.casks[0]' "$MAC_EXPECTED")
+[ -n "$first_cask" ] || fail "fixture" "the generated expectations declare no casks"
+
+doctor_row "brew missing" brew fail "brew missing at $scratch/no-brew"
+export MAC_BREW="$scratch/brew"
+STUB_CASKS=$all_casks doctor_row "every cask, no leaves" brew ok "every declared cask is installed"
+STUB_CASKS=$all_casks STUB_LEAVES="foo bar" doctor_row "formula leaves" brew warn "2 formula leaf(s): bar foo"
+STUB_CASKS=$(tr ' ' '\n' <<<"$all_casks" | grep -vx "$first_cask" | paste -sd ' ' -) STUB_LEAVES=foo \
+  doctor_row "a cask missing" brew fail "missing casks: $first_cask; 1 formula leaf(s)"
+unset MAC_BREW
 
 printf 'ok doctor homebrew\n'
