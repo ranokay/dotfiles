@@ -102,17 +102,21 @@ from the `docs/json.md` fixtures, plus one screenshot of the real menu.
 
 Built: [#81](https://github.com/ranokay/dotfiles/issues/81),
 [#82](https://github.com/ranokay/dotfiles/issues/82),
-[#83](https://github.com/ranokay/dotfiles/issues/83), macbar v0.1 and, by
-[#84](https://github.com/ranokay/dotfiles/issues/84), its install:
-`packages/macbar.nix` pins v0.1.0, and `modules/home/macbar.nix` declares the
+[#83](https://github.com/ranokay/dotfiles/issues/83), macbar v0.1, the Map
+window in v0.2 ([ranokay/macbar#5](https://github.com/ranokay/macbar/issues/5))
+and, by [#84](https://github.com/ranokay/dotfiles/issues/84), its install:
+`packages/macbar.nix` pins v0.2.0, and `modules/home/macbar.nix` declares the
 launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff` and
 `mac_doctor`. The agent sets `PATH` to the Nix profiles ahead of the OS
-directories, because launchd's own `PATH` has no `mac`. v0.1 settled its three
-risks on this Mac: Rune's menu bar API works, the notification grant survives
-a new ad-hoc signature and a new store path, and a bundle in the Nix store
-verifies and runs.
+directories, because launchd's own `PATH` has no `mac`; a `code` launcher in
+the Home Manager profile lets the Map open a declaring file at its line. v0.1
+settled its three risks on this Mac: Rune's menu bar API works, the
+notification grant survives a new ad-hoc signature and a new store path, and a
+bundle in the Nix store verifies and runs.
 
-Not built yet: the weekly Rune bump
-([ranokay/macbar#4](https://github.com/ranokay/macbar/issues/4)) and the Map
-window, v0.2 ([ranokay/macbar#5](https://github.com/ranokay/macbar/issues/5)).
-Release tags wait for ranokay.
+The weekly Rune bump
+([ranokay/macbar#4](https://github.com/ranokay/macbar/issues/4)) is built too:
+it opens its rolling PR once the update App's client ID and private key are
+set on ranokay/macbar as `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY`,
+and fails naming them until then. ranokay approved release tags in advance, so
+a merged version bump is tagged without a separate ask.
