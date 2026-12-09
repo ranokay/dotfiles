@@ -45,6 +45,7 @@ check_expected() {
     and (.manualBinaries | type == "array")
     and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
+    and (.power | type == "object")
     and (.signing.publicKey | type == "string")
     and (.signing.socket | type == "string")
     and (.signing.keychainItem | type == "string")
@@ -522,6 +523,39 @@ check_spotlight() {
   fi
 }
 
+# Power settings per source, as activation applies them from vars.power.
+# pmset prints one block per source; a source this Mac lacks, such as the
+# battery on a desktop, is skipped. MAC_PMSET is the fixture's stand-in for
+# pmset(1), honored only with MAC_FIXTURE=1.
+check_power() {
+  local pmset=/usr/bin/pmset out source label key want got checked=0 drift=()
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then pmset=${MAC_PMSET:-$pmset}; fi
+  if ! out=$("$pmset" -g custom 2>/dev/null); then
+    unknown power "pmset -g custom failed"
+    return
+  fi
+  for source in battery ac; do
+    case $source in
+      battery) label="Battery Power:" ;;
+      ac) label="AC Power:" ;;
+    esac
+    grep -qx "$label" <<<"$out" || continue
+    while IFS=$'\t' read -r key want; do
+      got=$(awk -v label="$label" -v key="$key" \
+        '$0 == label { on = 1; next } /^[^ ]/ { on = 0 } on && $1 == key { print $2; exit }' <<<"$out")
+      checked=$((checked + 1))
+      [ "$got" = "$want" ] || drift+=("$source $key ${got:-unset}, declared $want")
+    done < <(expected ".power.$source // {} | to_entries[] | \"\(.key)\t\(.value)\"")
+  done
+  if [ "$checked" -eq 0 ]; then
+    unknown power "pmset -g custom lists no power source"
+  elif [ ${#drift[@]} -eq 0 ]; then
+    ok power "$checked declared values match"
+  else
+    warn power "${#drift[@]} of $checked drifted: $(printf '%s\n' "${drift[@]}" | paste -sd ';' -); mac apply sets them"
+  fi
+}
+
 # Commit signing (ADR 0019): the token's Keychain item exists (doctor never
 # reads the token) and the signing agent answers. The key loads at the first
 # signature after the agent starts, so an empty agent is healthy; any other
@@ -605,6 +639,7 @@ if selected check_installers; then check_installers; fi
 if selected check_launchd; then check_launchd; fi
 if selected check_startup; then check_startup; fi
 if selected check_spotlight; then check_spotlight; fi
+if selected check_power; then check_power; fi
 if selected check_signing; then check_signing; fi
 if selected check_generations; then check_generations; fi
 

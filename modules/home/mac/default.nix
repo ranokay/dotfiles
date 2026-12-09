@@ -211,6 +211,8 @@ let
     # and writes the measured result to the same status path.
     spotlight = vars.spotlightPaths;
     inherit (vars) spotlightStatus;
+    # pmset values per power source; activation applies the same set.
+    inherit (vars) power;
     # Doctor checks the signing agent holds this key and the token's Keychain
     # item exists; it never reads the token.
     signing = {
