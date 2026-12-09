@@ -2,7 +2,8 @@
 # mac updates lists the open ci/update-* PRs with their check state and asks
 # GitHub how many of main's commits the running system lacks. gh is a stub
 # (MAC_GH): STUB_PRS is what `gh pr list` prints or "fail", STUB_AHEAD what
-# the compare API answers or "fail". Offline or signed out, both values are
+# the compare API answers or "fail", and STUB_CHECKOUT_AHEAD its answer for
+# the commit STUB_HEAD, the checkout's HEAD. Offline or signed out, both values are
 # null and the task exits 2; a gh that succeeds with no output lists none, and
 # a commit GitHub does not know counts nothing. [#82]
 set -euo pipefail
@@ -27,8 +28,12 @@ case "\$1" in
     printf '%s\n' "\$STUB_PRS"
     ;;
   api)
-    [ "\$STUB_AHEAD" != fail ] || exit 1
-    printf '%s\n' "\$STUB_AHEAD"
+    ahead=\$STUB_AHEAD
+    case "\$2" in
+      *"/compare/\${STUB_HEAD:-none}..."*) ahead=\${STUB_CHECKOUT_AHEAD:-\$STUB_AHEAD} ;;
+    esac
+    [ "\$ahead" != fail ] || exit 1
+    printf '%s\n' "\$ahead"
     ;;
 esac
 EOF
@@ -85,7 +90,7 @@ STUB_AHEAD=3
 expect "updates waiting" 1 '{"prs":[{"number":89,"title":"Update ci/update-llm-agents","url":"https://github.com/owner/dotfiles/pull/89","branch":"ci/update-llm-agents","checks":"passing","mergeable":true},{"number":90,"title":"Update ci/update-flake-inputs","url":"https://github.com/owner/dotfiles/pull/90","branch":"ci/update-flake-inputs","checks":"pending","mergeable":false}],"commits_behind_main":3,"checkout_behind_main":null}'
 
 run false
-want=$'update PR   #89 Update ci/update-llm-agents: checks passing\nupdate PR   #90 Update ci/update-flake-inputs: checks pending\nmain        3 commit(s) not applied'
+want=$'update PR   #89 Update ci/update-llm-agents: checks passing\nupdate PR   #90 Update ci/update-flake-inputs: checks pending\nmain        3 commit(s) not applied\ncheckout    unknown (no commit checked out)'
 [ "$out" = "$want" ] || fail "text output" "[$out], want [$want]"
 
 STUB_PRS="[$(pr 92 ci/update-llm-agents UNKNOWN "[$(check_run IN_PROGRESS ''),$(check_run COMPLETED FAILURE)]"),
@@ -102,19 +107,19 @@ STUB_PRS=fail
 expect "offline" 2 '{"prs":null,"commits_behind_main":null,"checkout_behind_main":null}'
 grep -q 'offline, or gh is signed out' "$scratch/stderr" || fail "offline" "no warning on stderr"
 run false
-[ "$out" = $'update PRs  unknown\nmain        unknown' ] || fail "offline text" "[$out]"
+[ "$out" = $'update PRs  unknown\nmain        unknown\ncheckout    unknown' ] || fail "offline text" "[$out]"
 
 # A commit GitHub has never seen, and a system with no recorded revision,
 # count nothing; the PR list still decides the exit code.
 STUB_PRS='[]' STUB_AHEAD=fail
 expect "unknown to GitHub" 0 '{"prs":[],"commits_behind_main":null,"checkout_behind_main":null}'
 run false
-[ "$out" = $'update PRs  none open\nmain        unknown (GitHub does not know commit 0123456)' ] ||
+[ "$out" = $'update PRs  none open\nmain        unknown (GitHub does not know commit 0123456)\ncheckout    unknown (no commit checked out)' ] ||
   fail "unknown to GitHub text" "[$out]"
 STUB_PRS="[$(pr 94 ci/update-llm-agents MERGEABLE "[$(check_run COMPLETED SUCCESS)]")]"
 expect "unknown to GitHub with a PR" 1 '{"prs":[{"number":94,"title":"Update ci/update-llm-agents","url":"https://github.com/owner/dotfiles/pull/94","branch":"ci/update-llm-agents","checks":"passing","mergeable":true}],"commits_behind_main":null,"checkout_behind_main":null}'
 run false
-[ "$out" = $'update PR   #94 Update ci/update-llm-agents: checks passing\nmain        unknown (GitHub does not know commit 0123456)' ] ||
+[ "$out" = $'update PR   #94 Update ci/update-llm-agents: checks passing\nmain        unknown (GitHub does not know commit 0123456)\ncheckout    unknown (no commit checked out)' ] ||
   fail "unknown to GitHub with a PR text" "[$out]"
 STUB_PRS='[]'
 printf '{"configurationRevision":"%s-dirty"}\n' "$commit" >"$running/darwin-version.json"
@@ -125,7 +130,7 @@ printf '{"darwinLabel":"27.05.0"}\n' >"$running/darwin-version.json"
 expect "no recorded revision" 0 '{"prs":[],"commits_behind_main":null,"checkout_behind_main":null}'
 grep -q '^api ' "$scratch/gh-calls" && fail "no recorded revision" "compared without a revision"
 run false
-[ "$out" = $'update PRs  none open\nmain        unknown (the running system has no recorded revision)' ] ||
+[ "$out" = $'update PRs  none open\nmain        unknown (the running system has no recorded revision)\ncheckout    unknown (no commit checked out)' ] ||
   fail "no recorded revision text" "[$out]"
 # A recorded value that is not a commit id never reaches the compare URL.
 printf '{"configurationRevision":"../../pulls"}\n' >"$running/darwin-version.json"
@@ -146,21 +151,45 @@ expect "origin not on GitHub" 2 '{"prs":null,"commits_behind_main":null,"checkou
 grep -q 'origin is not a GitHub repository' "$scratch/stderr" || fail "origin not on GitHub" "no warning on stderr"
 
 # The checkout's own lag: GitHub compares its HEAD with main, the count
-# `mac apply --pull` would bring in. (Until now the repository had no commit,
-# so HEAD did not resolve and the value stayed null.)
+# `mac apply --pull` would bring in. Every case above runs in a repository
+# with no commit, so HEAD does not resolve and the value is null there.
 git -C "$repo" remote set-url origin git@github.com:owner/dotfiles.git
 printf '{"configurationRevision":"%s"}\n' "$commit" >"$running/darwin-version.json"
 git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
   commit -q --allow-empty -m one
-head=$(git -C "$repo" rev-parse HEAD)
-STUB_PRS='[]' STUB_AHEAD=2
-expect "checkout behind" 1 '{"prs":[],"commits_behind_main":2,"checkout_behind_main":2}'
-grep -qx "api repos/owner/dotfiles/compare/$head...main --jq .ahead_by" "$scratch/gh-calls" ||
+STUB_HEAD=$(git -C "$repo" rev-parse HEAD) STUB_CHECKOUT_AHEAD=
+export STUB_HEAD STUB_CHECKOUT_AHEAD
+# Distinct answers for the two compares prove each field reads its own.
+STUB_PRS='[]' STUB_AHEAD=2 STUB_CHECKOUT_AHEAD=5
+expect "checkout behind" 1 '{"prs":[],"commits_behind_main":2,"checkout_behind_main":5}'
+grep -qx "api repos/owner/dotfiles/compare/$commit...main --jq .ahead_by" "$scratch/gh-calls" ||
+  fail "checkout behind" "gh did not compare the running commit with main"
+grep -qx "api repos/owner/dotfiles/compare/$STUB_HEAD...main --jq .ahead_by" "$scratch/gh-calls" ||
   fail "checkout behind" "gh did not compare the checkout's HEAD with main"
 run false
-[ "$out" = $'update PRs  none open\nmain        2 commit(s) not applied\ncheckout    2 commit(s) behind main; mac apply --pull' ] ||
+[ "$out" = $'update PRs  none open\nmain        2 commit(s) not applied\ncheckout    5 commit(s) behind main; mac apply --pull' ] ||
   fail "checkout behind text" "[$out]"
+
+# A checkout behind main alone is reason enough to exit 1.
+STUB_AHEAD=0 STUB_CHECKOUT_AHEAD=1
+expect "only the checkout behind" 1 '{"prs":[],"commits_behind_main":0,"checkout_behind_main":1}'
+
+STUB_AHEAD=3 STUB_CHECKOUT_AHEAD=0
+expect "checkout level" 1 '{"prs":[],"commits_behind_main":3,"checkout_behind_main":0}'
+run false
+[ "$out" = $'update PRs  none open\nmain        3 commit(s) not applied\ncheckout    not behind main' ] ||
+  fail "checkout level text" "[$out]"
 STUB_AHEAD=0
-expect "checkout level" 0 '{"prs":[],"commits_behind_main":0,"checkout_behind_main":0}'
+expect "all level" 0 '{"prs":[],"commits_behind_main":0,"checkout_behind_main":0}'
+
+# A checkout commit GitHub has never seen counts nothing, and offline both
+# counts are unknown even with a commit checked out.
+STUB_CHECKOUT_AHEAD=fail
+expect "checkout unknown to GitHub" 0 '{"prs":[],"commits_behind_main":0,"checkout_behind_main":null}'
+run false
+[ "$out" = $'update PRs  none open\nmain        applied\ncheckout    unknown (GitHub does not know commit '"${STUB_HEAD:0:7}"')' ] ||
+  fail "checkout unknown to GitHub text" "[$out]"
+STUB_PRS=fail STUB_CHECKOUT_AHEAD=0
+expect "offline with a commit" 2 '{"prs":null,"commits_behind_main":null,"checkout_behind_main":null}'
 
 printf 'ok mac updates\n'

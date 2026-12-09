@@ -2,7 +2,7 @@
 #MISE description="Build and activate the flake (sudo, Touch ID)"
 #MISE quiet=true
 #USAGE flag "--allow-cleanup" help="Run Homebrew cleanup without confirming removals"
-#USAGE flag "--pull" help="Fast-forward the checkout to origin's main first; refuses a dirty, diverged or other branch"
+#USAGE flag "--pull" help="Fast-forward the checkout to origin's main first (needs the network); refuses a dirty, diverged or other branch"
 set -euo pipefail
 TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091

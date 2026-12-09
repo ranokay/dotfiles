@@ -44,6 +44,7 @@ run() { # want-exit name
   local status=0
   : >"$work/log"
   STUB_DIR=$work MAC_FIXTURE=1 MAC_DOTFILES="$work/dotfiles" MAC_NIX="$work/bin/nix" \
+    MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" \
     MAC_HOMEBREW_TAPS="$work/no-taps" GIT_CEILING_DIRECTORIES="$work" usage_pull=true \
     bash "$task" >"$work/out" 2>&1 || status=$?
   [ "$status" -eq "$1" ] || fail "$2" "exit $status, want $1: $(cat "$work/out")"
@@ -54,20 +55,30 @@ upstream_commit() {
   git -C "$work/upstream" push -q origin main
 }
 
+# The pull let apply go on: the build ran, and the only error is the stub's.
+went_on() { # name
+  grep -q build "$work/log" || fail "$1" "apply did not go on to build"
+  if [ "$(grep -c 'error' "$work/out")" != 1 ] || ! grep -q 'nix build failed with exit 3' "$work/out"; then
+    fail "$1" "an error before the build: $(cat "$work/out")"
+  fi
+}
+
 # Behind: fast-forwarded, then the build runs (and the stub fails it).
+start=$(git -C "$work/dotfiles" rev-parse --short HEAD)
 upstream_commit one
 upstream_commit two
 run 2 behind
 [ "$(git -C "$work/dotfiles" rev-parse HEAD)" = "$(git -C "$work/upstream" rev-parse HEAD)" ] ||
   fail behind "the checkout did not reach origin's main"
-grep -q 'pulled 2 commit(s)' "$work/out" || fail behind "$(cat "$work/out")"
-grep -q build "$work/log" || fail behind "apply did not go on to build"
+grep -qF "pulled 2 commit(s) from origin's main ($start..$(git -C "$work/upstream" rev-parse --short HEAD))" "$work/out" ||
+  fail behind "$(cat "$work/out")"
+went_on behind
 printf 'ok behind\n'
 
 # Level: nothing to pull, apply goes on.
 run 2 level
-grep -q 'level with origin' "$work/out" || fail level "$(cat "$work/out")"
-grep -q build "$work/log" || fail level "apply did not go on to build"
+grep -qF "the checkout is level with origin's main" "$work/out" || fail level "$(cat "$work/out")"
+went_on level
 printf 'ok level\n'
 
 refuses() { # name pattern
@@ -82,7 +93,7 @@ refuses() { # name pattern
 
 upstream_commit three
 printf 'local\n' >>"$work/dotfiles/flake.nix"
-refuses dirty 'uncommitted changes'
+refuses dirty 'uncommitted changes to tracked files'
 git -C "$work/dotfiles" checkout -q flake.nix
 
 git -C "$work/dotfiles" switch -q -c topic
@@ -93,6 +104,8 @@ git -C "$work/dotfiles" switch -q --detach
 refuses detached 'detached HEAD'
 git -C "$work/dotfiles" switch -q main
 
+# No refusal above pulled `three`, so this checkout is one commit behind
+# origin and one ahead: a true divergence.
 git -C "$work/dotfiles" commit -q --allow-empty -m mine
 refuses diverged 'local commit(s) origin lacks'
 
