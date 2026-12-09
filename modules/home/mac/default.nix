@@ -213,6 +213,8 @@ let
     inherit (vars) spotlightStatus;
     # pmset values per power source; activation applies the same set.
     inherit (vars) power;
+    # The hand-installed Xcode activation selects and first-launches.
+    inherit (vars) xcode;
     # Doctor checks the signing agent holds this key and the token's Keychain
     # item exists; it never reads the token.
     signing = {

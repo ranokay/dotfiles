@@ -46,6 +46,7 @@ check_expected() {
     and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
     and (.power | type == "object")
+    and (.xcode | type == "string")
     and (.signing.publicKey | type == "string")
     and (.signing.socket | type == "string")
     and (.signing.keychainItem | type == "string")
@@ -556,6 +557,38 @@ check_power() {
   fi
 }
 
+# Xcode, installed by hand: when present, activation selects it and runs its
+# first launch. An Xcode update leaves the system components stale until the
+# next mac apply, which is drift. No Xcode is fine; the Command Line Tools
+# serve, and the manual row checks them. MAC_XCODE_SELECT is the fixture's
+# stand-in for xcode-select(1), honored only with MAC_FIXTURE=1.
+check_xcode() {
+  local app developer selected select=/usr/bin/xcode-select findings=()
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then select=${MAC_XCODE_SELECT:-$select}; fi
+  app=$(expected '.xcode')
+  developer=$app/Contents/Developer
+  if [ ! -e "$app" ]; then
+    ok xcode "no Xcode at $app; the Command Line Tools serve"
+    return
+  fi
+  if [ ! -d "$developer" ]; then
+    warn xcode "$app has no Contents/Developer; reinstall Xcode"
+    return
+  fi
+  if selected=$("$select" -p 2>/dev/null); then
+    [ "${selected%/}" = "$developer" ] || findings+=("xcode-select points at ${selected:-nothing}")
+  else
+    findings+=("xcode-select -p failed")
+  fi
+  "$developer/usr/bin/xcodebuild" -checkFirstLaunchStatus >/dev/null 2>&1 ||
+    findings+=("its system components are missing or stale")
+  if [ ${#findings[@]} -eq 0 ]; then
+    ok xcode "$app is selected and its system components are installed"
+  else
+    warn xcode "$(printf '%s; ' "${findings[@]}")mac apply selects Xcode and runs its first launch"
+  fi
+}
+
 # Commit signing (ADR 0019): the token's Keychain item exists (doctor never
 # reads the token) and the signing agent answers. The key loads at the first
 # signature after the agent starts, so an empty agent is healthy; any other
@@ -640,6 +673,7 @@ if selected check_launchd; then check_launchd; fi
 if selected check_startup; then check_startup; fi
 if selected check_spotlight; then check_spotlight; fi
 if selected check_power; then check_power; fi
+if selected check_xcode; then check_xcode; fi
 if selected check_signing; then check_signing; fi
 if selected check_generations; then check_generations; fi
 
