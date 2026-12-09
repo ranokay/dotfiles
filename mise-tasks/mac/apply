@@ -35,7 +35,23 @@ if upgrades=$(cask_upgrades "$next"); then
 else
   say "casks to upgrade: unknown (the closure names no readable Brewfile or pinned taps)"
 fi
+# Settings macOS reads only at login: snapshot every declared value under
+# the expectations about to be replaced, then, after activation, record the
+# at-login ones that changed. A value the snapshot lacks, as on a first
+# apply or after an unreadable snapshot, counts as changed: a needless logout
+# costs less than a setting that silently waits.
+snapshot=$(mktemp)
+trap 'rm -f "$snapshot"' EXIT
+if [ -f "$EXPECTED" ] && ! snapshot_defaults "$EXPECTED" "$snapshot"; then
+  warning "could not read the declared defaults before activation; every at-login setting counts as changed"
+  : >"$snapshot"
+fi
 activate_system "$next"
+if ! pending=$(record_at_login "$snapshot"); then
+  warning "could not record which settings wait for a login ($LOGIN_PENDING)"
+elif [ -n "$pending" ]; then
+  warning "log out and back in to finish: $(pairs_joined "$pending")"
+fi
 
 # Doctor findings (1) are information; an error (2) is still an error.
 status=0

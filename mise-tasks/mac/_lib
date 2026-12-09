@@ -340,6 +340,114 @@ agent_cache_dirs() {
     "$HOME/Library/Caches/opencode"
 }
 
+# A declared default as this session reads it, on one line (an array prints
+# several): empty when unset or unreadable.
+read_default() { # domain key byHost
+  local value
+  if [ "$3" = true ]; then
+    value=$(defaults -currentHost read "$1" "$2" 2>/dev/null) || value=
+  else
+    value=$(defaults read "$1" "$2" 2>/dev/null) || value=
+  fi
+  value=${value//$'\t'/ }
+  printf '%s\n' "${value//$'\n'/ }"
+}
+
+# Settings macOS reads only at login (expected.json's atLogin defaults):
+# mac apply snapshots every declared value before it activates, then records
+# the at-login ones that changed, or are newly declared, in LOGIN_PENDING.
+# Its first line is "applied<TAB>epoch", then one "domain key" per line.
+# doctor's session row reports them until a login after that time.
+LOGIN_PENDING=${XDG_STATE_HOME:-$HOME/.local/state}/mac/logout-pending
+
+# One line per declared default: domain, key, byHost and value, tab-separated.
+# A failed write fails the call, so a short snapshot is never taken as whole.
+snapshot_defaults() { # expectations out
+  local declared domain key byhost
+  declared=$(jq -r '.defaults[] | [.domain, .key, (.byHost | tostring)] | @tsv' "$1") || return 1
+  {
+    while IFS=$'\t' read -r domain key byhost; do
+      [ -n "$domain" ] || continue
+      printf '%s\t%s\t%s\t%s\n' "$domain" "$key" "$byhost" "$(read_default "$domain" "$key" "$byhost")" || return 1
+    done <<<"$declared"
+  } >"$2" || return 1
+}
+
+# When this login session began, in epoch seconds: the start of this user's
+# loginwindow, which a logout replaces. The system ps and date are named,
+# since a GNU one on PATH reads other flags. A failing ps, and no loginwindow
+# for this user, are failures whatever the caller's shell options.
+# MAC_SESSION_START is the fixtures' stand-in, honored only with
+# MAC_FIXTURE=1.
+session_start() {
+  local processes started
+  if [ "${MAC_FIXTURE:-0}" = 1 ] && [ -n "${MAC_SESSION_START:-}" ]; then
+    printf '%s\n' "$MAC_SESSION_START"
+    return
+  fi
+  processes=$(LC_ALL=C /bin/ps -axo uid=,lstart=,comm= 2>/dev/null) || return 1
+  started=$(awk -v uid="$(id -u)" \
+    '$1 == uid && $NF ~ /(^|\/)loginwindow$/ { print $2, $3, $4, $5, $6; exit }' <<<"$processes") || return 1
+  [ -n "$started" ] || return 1
+  LC_ALL=C /bin/date -j -f '%a %b %d %T %Y' "$started" +%s 2>/dev/null
+}
+
+# The "domain key" lines of the record, whatever its stamp.
+recorded_pairs() { tail -n +2 "$LOGIN_PENDING"; }
+
+# The pairs that still wait for a login: the ones mac apply recorded after
+# this session began. Nothing when none wait; exit 2 when the record cannot
+# be read or dated, 3 when the session start cannot be.
+pending_at_login() {
+  local applied start
+  [ -f "$LOGIN_PENDING" ] || return 0
+  applied=$(awk -F'\t' 'NR == 1 && $1 == "applied" { print $2 }' "$LOGIN_PENDING") || return 2
+  [[ $applied =~ ^[0-9]+$ ]] || return 2
+  start=$(session_start) || return 3
+  [[ $start =~ ^[0-9]+$ ]] || return 3
+  [ "$applied" -gt "$start" ] || return 0
+  recorded_pairs
+}
+
+# The pairs as one line, for apply's notice and doctor's row.
+pairs_joined() { printf '%s\n' "$1" | paste -sd ',' - | sed 's/,/, /g'; }
+
+# After activation: the at-login defaults the new expectations declare whose
+# value differs from the snapshot, or that the snapshot lacks, joined with
+# those still pending from earlier in this session, become LOGIN_PENDING,
+# stamped now. A record that cannot be dated is carried whole: a stale line
+# costs a logout, a dropped one a setting that silently waits. With nothing
+# pending the record goes. The record is replaced whole, never left half
+# written. Prints the pending pairs.
+record_at_login() { # snapshot
+  local declared domain key byhost before changed=() carried pending next
+  declared=$(jq -r '.defaults[] | select(.atLogin == true) | [.domain, .key, (.byHost | tostring)] | @tsv' "$EXPECTED") ||
+    return 1
+  while IFS=$'\t' read -r domain key byhost; do
+    [ -n "$domain" ] || continue
+    if before=$(awk -F'\t' -v d="$domain" -v k="$key" -v h="$byhost" \
+      '$1 == d && $2 == k && $3 == h { print $4; found = 1; exit } END { exit !found }' "$1"); then
+      [ "$before" != "$(read_default "$domain" "$key" "$byhost")" ] || continue
+    fi
+    changed+=("$domain $key")
+  done <<<"$declared"
+  if ! carried=$(pending_at_login); then
+    carried=$(recorded_pairs 2>/dev/null) || carried=
+  fi
+  pending=$(printf '%s\n' "$carried" ${changed[@]+"${changed[@]}"} | awk 'NF' | LC_ALL=C sort -u) || return 1
+  if [ -z "$pending" ]; then
+    rm -f "$LOGIN_PENDING" || return 1
+    return 0
+  fi
+  mkdir -p "$(dirname "$LOGIN_PENDING")" || return 1
+  next=$(mktemp "$LOGIN_PENDING.XXXXXX") || return 1
+  if ! printf 'applied\t%s\n%s\n' "$(date +%s)" "$pending" >"$next" || ! mv -f "$next" "$LOGIN_PENDING"; then
+    rm -f "$next"
+    return 1
+  fi
+  printf '%s\n' "$pending"
+}
+
 # The expectations file is written by Home Manager from the evaluated
 # configuration; doctor and clean never carry their own copy of a value.
 need_expected() {

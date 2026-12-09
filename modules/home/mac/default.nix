@@ -76,7 +76,7 @@ let
           ;
       }).plan;
 
-  defaults = unique (concatLists [
+  declaredDefaults = unique (concatLists [
     (concatMap scopeEntries (builtins.attrNames scopeTargets))
     (customEntries "system.defaults.CustomSystemPreferences"
       osConfig.system.defaults.CustomSystemPreferences
@@ -93,6 +93,18 @@ let
       config.programs.nix-plist-manager.ignoreWarnings
     )
   ]);
+
+  # Each declared default says whether macOS reads it only at login.
+  atLogin = import ./at-login.nix;
+  pairOf = entry: "${entry.domain} ${entry.key}";
+  undeclaredAtLogin = builtins.filter (
+    pair: !(builtins.any (entry: pairOf entry == pair) declaredDefaults)
+  ) atLogin;
+  defaults =
+    if undeclaredAtLogin != [ ] then
+      throw "mac: at-login.nix names undeclared defaults: ${builtins.concatStringsSep ", " undeclaredAtLogin}"
+    else
+      map (entry: entry // { atLogin = builtins.elem (pairOf entry) atLogin; }) declaredDefaults;
 
   launchdLabel = name: agent: agent.serviceConfig.Label or agent.config.Label or name;
   declaredLaunchd =

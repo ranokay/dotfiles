@@ -126,7 +126,11 @@ in
   };
   mac-apply = shellTest "mac-apply" {
     files = [ tasks ];
-    tools = [ pkgs.jq ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      jq
+    ];
   };
   mac-update = shellTest "mac-update" { files = [ tasks ]; };
   mac-pull = shellTest "mac-pull" {
@@ -168,6 +172,17 @@ in
   doctor-defaults = shellTest "doctor-defaults" {
     files = [ tasks ];
     tools = [ pkgs.jq ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
+  at-login = shellTest "at-login" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      gnugrep
+      gnused
+      jq
+    ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
   doctor-homebrew = shellTest "doctor-homebrew" {
