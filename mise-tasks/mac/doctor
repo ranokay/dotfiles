@@ -12,6 +12,9 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
 . "$TASK_DIR/_lib"
 
+# Grades: `fail` is broken now, or a state `mac apply` refuses; `warn` is
+# drift or clutter that `mac apply` or `mac clean` fixes; `unknown` is a
+# state doctor could not read. macbar turns red and notifies on fail only.
 json=${usage_json:-false}
 work=$(mktemp -d)
 report="$work/report"
@@ -165,23 +168,41 @@ check_bundles() {
 }
 
 check_brew() {
-  local declared installed formulae formula_count missing
+  local declared installed formulae formula_count missing remedy leaves
   if [ ! -x "$BREW" ]; then
-    warn brew "brew missing at $BREW"
+    fail brew "brew missing at $BREW"
     return
   fi
   declared="$work/declared-casks"
   installed="$work/installed-casks"
   declared_casks "$EXPECTED" >"$declared"
-  installed_casks >"$installed"
-  formulae=$("$BREW" leaves 2>/dev/null | sort -u)
+  if ! installed_casks >"$installed" 2>/dev/null; then
+    unknown brew "brew list --cask failed"
+    return
+  fi
+  if ! formulae=$("$BREW" leaves 2>/dev/null | sort -u); then
+    unknown brew "brew leaves failed"
+    return
+  fi
   formula_count=$(printf '%s\n' "$formulae" | sed '/^$/d' | wc -l | tr -d ' ')
   missing=$(comm -13 "$installed" "$declared" | sed '/^$/d')
   # Undeclared casks are `mac diff`'s report: that is the next activation's
   # removal set, not the running state. Doctor only asks whether every
-  # declared cask is present.
-  if [ -n "$formulae" ] || [ -n "$missing" ]; then
-    warn brew "${formula_count} formula leaf(s); missing casks: ${missing:-none}"
+  # declared cask is present; a missing one is broken, a formula leaf is
+  # clutter.
+  if [ -n "$missing" ]; then
+    leaves=
+    if [ "$formula_count" -gt 0 ]; then leaves="; ${formula_count} formula leaf(s)"; fi
+    fail brew "missing casks: $(printf '%s\n' "$missing" | paste -sd ' ' -)${leaves}; run mac apply"
+  elif [ -n "$formulae" ]; then
+    # Zap cleanup uninstalls every formula the Brewfile does not name, and it
+    # names none; without it they stay until removed by hand.
+    if [ "$(expected '.homebrew.cleanup // "none"')" = zap ]; then
+      remedy="run mac apply, whose cleanup uninstalls them"
+    else
+      remedy="brew uninstall them"
+    fi
+    warn brew "${formula_count} formula leaf(s): $(printf '%s\n' "$formulae" | head -n 8 | paste -sd ' ' -); $remedy"
   else
     ok brew "every declared cask is installed and no formulae remain"
   fi
@@ -198,8 +219,10 @@ check_mas() {
     unknown mas "the running system generation has no mas; run mac apply"
     return 0
   fi
+  # The generation names this mas, so its absence is broken, like a missing
+  # brew; a generation that names none is unreadable, above.
   if [ ! -x "$mas" ]; then
-    unknown mas "mas at $mas is not executable; run mac apply"
+    fail mas "mas at $mas is not executable; run mac apply"
     return 0
   fi
   if ! "$mas" list >"$work/mas-list" 2>/dev/null; then
@@ -217,7 +240,7 @@ check_mas() {
   installed_mas_apps <"$work/mas-list" >"$installed"
   missing=$(mas_missing "$declared" "$installed")
   if [ -n "$missing" ]; then
-    warn mas "missing: $(printf '%s\n' "$missing" | paste -sd ';' -); run mac apply"
+    fail mas "missing: $(printf '%s\n' "$missing" | paste -sd ';' -); run mac apply"
   else
     ok mas "all $total declared App Store apps are installed"
   fi
@@ -259,7 +282,7 @@ check_taps() {
       fi
       ;;
     mutable)
-      warn taps "mutable checkouts at $taps; mac apply refuses until they move to $taps.pre-nix"
+      fail taps "mutable checkouts at $taps; mac apply refuses until they move to $taps.pre-nix"
       ;;
     *)
       unknown taps "no Homebrew taps at $taps yet"
@@ -326,16 +349,40 @@ check_defaults() {
   fi
 }
 
+# MAC_SOCKETFILTERFW is the fixture's stand-in for socketfilterfw, honored
+# only with MAC_FIXTURE=1.
 check_firewall() {
-  local enable stealth signed state stealth_state signed_state findings=()
+  local enable stealth signed state stealth_state signed_state findings=() off=false
+  local socketfilterfw=/usr/libexec/ApplicationFirewall/socketfilterfw
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then socketfilterfw=${MAC_SOCKETFILTERFW:-$socketfilterfw}; fi
   enable=$(expected '.firewall.enable')
   stealth=$(expected '.firewall.stealth')
   signed=$(expected '.firewall.signed')
-  state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null || true)
-  stealth_state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode 2>/dev/null || true)
-  signed_state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned 2>/dev/null || true)
+  # Each answer must come from a successful run with output; otherwise the
+  # row is unknown, naming the flag and how it failed.
+  local flag answer code
+  for flag in --getglobalstate --getstealthmode --getallowsigned; do
+    code=0
+    answer=$("$socketfilterfw" "$flag" 2>/dev/null) || code=$?
+    if [ "$code" -ne 0 ]; then
+      unknown firewall "socketfilterfw $flag failed (exit $code)"
+      return
+    fi
+    if [ -z "$answer" ]; then
+      unknown firewall "socketfilterfw $flag printed nothing"
+      return
+    fi
+    case $flag in
+      --getglobalstate) state=$answer ;;
+      --getstealthmode) stealth_state=$answer ;;
+      --getallowsigned) signed_state=$answer ;;
+    esac
+  done
   if [ "$enable" = true ]; then
-    [[ "$state" == *enabled* ]] || findings+=("firewall=$state")
+    [[ "$state" == *enabled* ]] || {
+      findings+=("firewall=$state")
+      off=true
+    }
   else
     [[ "$state" == *disabled* ]] || findings+=("firewall=$state")
   fi
@@ -349,10 +396,13 @@ check_firewall() {
   else
     [[ "$signed_state" == *DISABLED* ]] || findings+=("signed=$signed_state")
   fi
+  # A declared firewall that is off is broken; the other modes are drift.
   if [ ${#findings[@]} -eq 0 ]; then
     ok firewall "declared firewall state is active"
+  elif [ "$off" = true ]; then
+    fail firewall "${findings[*]}; run mac apply"
   else
-    warn firewall "${findings[*]}"
+    warn firewall "${findings[*]}; run mac apply"
   fi
 }
 
@@ -601,12 +651,12 @@ check_signing() {
   item=$(expected '.signing.keychainItem')
   if [ "${MAC_FIXTURE:-0}" = 1 ]; then security=${MAC_SECURITY:-$security}; fi
   if ! "$security" find-generic-password -s "$item" >/dev/null 2>&1; then
-    warn signing "login Keychain item $item missing or locked; commits cannot be signed (docs/runbook.md)"
+    fail signing "login Keychain item $item missing or locked; commits cannot be signed (docs/runbook.md)"
     return
   fi
   fingerprint=$(ssh-keygen -lf - <<<"$pub" 2>/dev/null | awk '{ print $2 }') || true
   if [ -z "$fingerprint" ]; then
-    warn signing "cannot fingerprint the declared signing key"
+    fail signing "cannot fingerprint the declared signing key"
     return
   fi
   status=0
@@ -625,9 +675,9 @@ check_signing() {
       # A socket left by a crashed agent needs a restart; no socket at all
       # means launchd never started it.
       if [ -e "$socket" ]; then
-        warn signing "nothing answers at $socket; restart the agent: launchctl kickstart -k gui/$(id -u)/org.nix-community.home.signing-ssh-agent"
+        fail signing "nothing answers at $socket; restart the agent: launchctl kickstart -k gui/$(id -u)/org.nix-community.home.signing-ssh-agent"
       else
-        warn signing "no signing agent answers at $socket; launchd starts it at login (mac apply)"
+        fail signing "no signing agent answers at $socket; launchd starts it at login (mac apply)"
       fi
       ;;
   esac
