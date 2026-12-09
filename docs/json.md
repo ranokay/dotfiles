@@ -94,8 +94,9 @@ for is `null`, never `[]`, and makes the task exit 2.
 it activates that closure: an installed cask whose version in the closure's
 pinned taps differs from the newest one in the Caskroom. It follows
 `brew outdated --cask` without `--greedy`: a `:latest` cask is skipped, and a
-cask that updates itself counts only while its app reports an older version,
-with `installed` then being the app's version. It is `[]` for a closure that
+cask that updates itself counts only while its app reports an older version.
+`installed` is the Caskroom's record, as `brew outdated` shows it. It is `[]`
+for a closure that
 runs `brew bundle --no-upgrade`, and `null` when the closure's Brewfile or
 pinned taps cannot be read. Upgrades are information, not a safety question:
 an unknown set never turns the exit into 2, and the exit stays the drift's.

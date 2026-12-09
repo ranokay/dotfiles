@@ -53,12 +53,12 @@ fi
 # set says so but never turns the exit into an error, and like the removals
 # they leave the exit to the closure drift.
 if upgrades=$(cask_upgrades "$next"); then
-  upgrade_text=$(printf '%s\n' "$upgrades" | upgrade_text)
-  upgrade_text=${upgrade_text:-none}
+  upgrade_line=$(printf '%s\n' "$upgrades" | upgrade_text)
+  upgrade_line=${upgrade_line:-none}
   upgrade_json=$(printf '%s\n' "$upgrades" |
-    jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | { cask: .[0], installed: .[1], pinned: .[2] })')
+    jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | select(length == 3) | { cask: .[0], installed: .[1], pinned: .[2] })')
 else
-  upgrade_text="unknown (the closure names no readable Brewfile or pinned taps)"
+  upgrade_line="unknown (the closure names no readable Brewfile or pinned taps)"
   upgrade_json=null
 fi
 
@@ -75,7 +75,7 @@ if [ "$next" = "$current" ]; then
   else
     say "no drift"
     say "casks to $verb: $casks"
-    say "casks to upgrade: $upgrade_text"
+    say "casks to upgrade: $upgrade_line"
     say "formulae to uninstall: $formulae"
     say "taps to untap: $taps"
     say "App Store apps to uninstall: $app_store"
@@ -99,7 +99,7 @@ fi
 
 say "drift: $next"
 say "casks to $verb: $casks"
-say "casks to upgrade: $upgrade_text"
+say "casks to upgrade: $upgrade_line"
 say "formulae to uninstall: $formulae"
 say "taps to untap: $taps"
 say "App Store apps to uninstall: $app_store"

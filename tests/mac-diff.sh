@@ -281,12 +281,19 @@ for dir in alpha/0.9 alpha/1.0 alpha/.metadata self/2.0 behind/2.0,200 mixed/0.9
   latest/latest same/2.0 tapped/5.0,abc; do
   mkdir -p "$scratch/caskroom/$dir"
 done
-# The fixture plutil reads KEY=value lines in place of a binary Info.plist.
-cat >"$scratch/bin/plutil" <<'EOF'
+# The fixture plutil reads KEY=value lines in place of a binary Info.plist,
+# and refuses any call but `-extract KEY raw FILE`, logging the rest: a
+# changed call shape fails the test below instead of silently skipping every
+# self-updating cask.
+cat >"$scratch/bin/plutil" <<EOF
 #!/usr/bin/env bash
-value=$(sed -n "s/^$2=//p" "$4")
-[ -n "$value" ] || exit 1
-printf '%s\n' "$value"
+if [ "\$#" -ne 4 ] || [ "\$1" != -extract ] || [ "\$3" != raw ]; then
+  printf '%s\\n' "\$*" >>"$scratch/plutil-misuse"
+  exit 9
+fi
+value=\$(sed -n "s/^\$2=//p" "\$4")
+[ -n "\$value" ] || exit 1
+printf '%s\\n' "\$value"
 EOF
 chmod +x "$scratch/bin/plutil"
 info_plist() { # app short build
@@ -309,7 +316,7 @@ printf 'ln -shf "%s" "/opt/homebrew/Library/Taps"\n' "$taps" >"$scratch/fixture-
 cat >"$scratch/upgrade.expected" <<EOF
 drift: $up
 casks to zap: alpha beta
-casks to upgrade: alpha (1.0 -> 1.1) behind (2.5 -> 3.0,300) other/tap/tapped (5.0,abc -> 5.1,abc)
+casks to upgrade: alpha (1.0 -> 1.1) behind (2.0,200 -> 3.0,300) other/tap/tapped (5.0,abc -> 5.1,abc)
 formulae to uninstall: foo
 taps to untap: some/tap other/tap
 App Store apps to uninstall: none
@@ -320,11 +327,12 @@ status=0
 run_diff "$up" false "$scratch/upgrade.out" || status=$?
 [ "$status" -eq 1 ] || fail "upgrade text" "exit $status, want 1: $(cat "$scratch/upgrade.out.err")"
 expect_text "upgrade text" "$scratch/upgrade.expected" "$scratch/upgrade.out"
+[ ! -e "$scratch/plutil-misuse" ] || fail "upgrade text" "plutil called as: $(cat "$scratch/plutil-misuse")"
 status=0
 run_diff "$up" true "$scratch/upgrade.json" || status=$?
 [ "$status" -eq 1 ] || fail "upgrade json" "exit $status, want 1: $(cat "$scratch/upgrade.json")"
 assert_json "upgrade json" "$scratch/upgrade.json" \
-  '.casks_to_upgrade == [{cask: "alpha", installed: "1.0", pinned: "1.1"}, {cask: "behind", installed: "2.5", pinned: "3.0,300"}, {cask: "other/tap/tapped", installed: "5.0,abc", pinned: "5.1,abc"}]'
+  '.casks_to_upgrade == [{cask: "alpha", installed: "1.0", pinned: "1.1"}, {cask: "behind", installed: "2.0,200", pinned: "3.0,300"}, {cask: "other/tap/tapped", installed: "5.0,abc", pinned: "5.1,abc"}]'
 
 # Without readable pinned taps the upgrades are unknown, but that is no
 # error: the exit stays the drift's.
@@ -336,6 +344,7 @@ grep -qx 'casks to upgrade: unknown (the closure names no readable Brewfile or p
   fail "no taps" "$(cat "$scratch/no-taps.out")"
 status=0
 run_diff "$up" true "$scratch/no-taps.json" || status=$?
+[ "$status" -eq 1 ] || fail "no taps json" "exit $status, want 1: $(cat "$scratch/no-taps.json")"
 assert_json "no taps json" "$scratch/no-taps.json" 'has("casks_to_upgrade") and .casks_to_upgrade == null'
 
 printf 'ok mac diff\n'

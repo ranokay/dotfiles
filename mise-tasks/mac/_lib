@@ -487,11 +487,12 @@ activation_bundle_line() { # system store path
 # skipped, as brew skips what it cannot compare. The first `version` and
 # `app` lines are read, so per-architecture casks may differ from brew's
 # answer; apply's brew is authoritative.
-# Prints cask<TAB>installed<TAB>pinned, nothing for a closure that does not
-# upgrade; returns 1 when the closure's Brewfile or pinned taps are
-# unreadable, so the set is unknown.
+# Prints cask<TAB>installed<TAB>pinned in Brewfile order, installed being the
+# Caskroom's record as `brew outdated` shows it, and nothing for a closure
+# that does not upgrade; returns 1 when the closure's Brewfile or pinned taps
+# cannot be read, so the set is unknown.
 cask_upgrades() { # system store path
-  local closure=$1 line brewfile setup taps index cask token file pinned installed
+  local closure=$1 line brewfile setup taps index casks pairs cask file pinned installed
   local room=${MAC_CASKROOM:-/opt/homebrew/Caskroom}
   line=$(activation_bundle_line "$closure")
   case " $line " in
@@ -504,30 +505,36 @@ cask_upgrades() { # system store path
   [ -n "$setup" ] && [ -r "$setup" ] || return 1
   taps=$(taps_link_target "$setup")
   [ -n "$taps" ] && [ -d "$taps" ] || return 1
-  # One walk of the taps, not one per cask: homebrew-cask holds thousands.
-  index=$(find "$taps/" -path '*/Casks/*' -name '*.rb' 2>/dev/null)
-  while IFS= read -r cask; do
-    token=${cask##*/}
-    [ -d "$room/$token" ] || continue
-    file=$(printf '%s\n' "$index" | awk -v want="$token.rb" '{ n = split($0, part, "/") } part[n] == want { print; exit }')
-    [ -n "$file" ] || continue
+  casks=$(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$brewfile")
+  [ -n "$casks" ] || return 0
+  # One walk of the taps and one pass over it, not one per cask:
+  # homebrew-cask holds thousands of files. A walk that fails partway would
+  # drop casks silently, so it makes the set unknown instead.
+  index=$(find "$taps/" -path '*/Casks/*' -name '*.rb' 2>/dev/null) || return 1
+  pairs=$(awk '
+    NR == FNR { n++; cask[n] = $0; token[n] = $0; sub(/.*\//, "", token[n]); want[token[n]]; next }
+    { t = $0; sub(/.*\//, "", t); sub(/\.rb$/, "", t); if ((t in want) && !(t in path)) path[t] = $0 }
+    END { for (i = 1; i <= n; i++) if (token[i] in path) print cask[i] "\t" path[token[i]] }
+  ' <(printf '%s\n' "$casks") <(printf '%s\n' "$index"))
+  while IFS=$'\t' read -r cask file; do
+    [ -n "$cask" ] && [ -d "$room/${cask##*/}" ] || continue
     pinned=$(sed -n 's/^[[:space:]]*version "\([^"]*\)".*/\1/p' "$file" | head -n 1)
     [ -n "$pinned" ] || continue
-    installed=$(find "$room/$token" -mindepth 1 -maxdepth 1 ! -name '.*' -exec basename {} \; | sort -V | tail -n 1)
+    installed=$(find "$room/${cask##*/}" -mindepth 1 -maxdepth 1 ! -name '.*' -exec basename {} \; | sort -V | tail -n 1)
     [ -n "$installed" ] && [ "$installed" != "$pinned" ] || continue
     if grep -Eq '^[[:space:]]*auto_updates true' "$file"; then
-      installed=$(app_behind_pin "$file" "${pinned%%,*}") || continue
+      app_older_than_pin "$file" "${pinned%%,*}" || continue
     fi
     printf '%s\t%s\t%s\n' "$cask" "$installed" "$pinned"
-  done < <(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$brewfile")
+  done <<<"$pairs"
   return 0
 }
 
-# A self-updating cask's app version when it is older than the pinned one:
-# its bundle version or short version equal to the pin means the app updated
-# itself there, and one that does not sort below the pin is newer. Returns 1
-# for those and for an app it cannot read.
-app_behind_pin() { # cask-file pinned-short-version
+# Whether a self-updating cask's app is older than the pin. Like brew's own
+# check, it compares against the pin's first comma-separated part: a bundle
+# or short version equal to it means the app updated itself there, and one
+# that does not sort below it is newer. An app it cannot read is not older.
+app_older_than_pin() { # cask-file pinned-short-version
   local app plist short build
   app=$(sed -n 's/^[[:space:]]*app "\([^"]*\.app\)".*/\1/p' "$1" | head -n 1)
   [ -n "$app" ] || return 1
@@ -536,8 +543,7 @@ app_behind_pin() { # cask-file pinned-short-version
   short=$("$PLUTIL" -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || short=
   build=$("$PLUTIL" -extract CFBundleVersion raw "$plist" 2>/dev/null) || build=
   [ -n "$short" ] && [ "$short" != "$2" ] && [ "$build" != "$2" ] || return 1
-  version_older "$short" "$2" || return 1
-  printf '%s\n' "$short"
+  version_older "$short" "$2"
 }
 
 # Whether version a is older than b, in brew's order: runs of digits and of
