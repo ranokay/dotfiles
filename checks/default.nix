@@ -167,6 +167,11 @@ in
     ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  doctor-xcode = shellTest "doctor-xcode" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
   doctor-signing = shellTest "doctor-signing" {
     files = [ tasks ];
     tools = with pkgs; [

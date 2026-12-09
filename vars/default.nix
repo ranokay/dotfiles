@@ -41,6 +41,11 @@ in
     };
   };
 
+  # Xcode, installed by hand (docs/manual.md). When it is there, activation
+  # selects it over the Command Line Tools and installs its system components
+  # (first launch), so it never prompts; `mac doctor` reports either missing.
+  xcode = "/Applications/Xcode.app";
+
   # Homebrew cleanup at activation: true is `zap`, which removes what the
   # flake does not declare, with its data ([ADR 0007](../docs/adr/0007-homebrew.md)).
   homebrewZap = true;

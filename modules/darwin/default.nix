@@ -6,6 +6,7 @@
     ./defaults
     ./spotlight
     ./power.nix
+    ./xcode.nix
     ./fonts.nix
     ./security.nix
     ./shell.nix

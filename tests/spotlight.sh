@@ -28,6 +28,7 @@ jq -n --arg status "$declared_status_path" '{
   spotlight: ["/nix", "/Users/fixture/Developer"],
   spotlightStatus: $status,
   power: {battery: {}, ac: {}},
+  xcode: "/nonexistent/Xcode.app",
   path: {allowed: [], nixDirs: [], nixPrefixes: []},
   budgets: {
     zshStartupMs: 1,
