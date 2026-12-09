@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# mac — forwards `mac <command> …` to `mise run mac:<command> -- …` and prints
-# help generated from each task's #MISE description and #USAGE flags
-# (ADR 0010). It is a program, not a shell function, so bash, agents and
-# scripts can run it. The task files are Home Manager's links in
+# mac — runs the task file for `mac <command> [flags]` and prints help
+# generated from each task's #MISE description and #USAGE flags (ADR 0010).
+# It sets the usage_* variables `mise run mac:<command>` would, so the task
+# sees the same input; running the file itself keeps mise's "ERROR task
+# failed" line off every non-zero exit, which for drift (1) is no error. It
+# is a program, not a shell function, so bash, agents and scripts can run it. The task files are Home Manager's links in
 # ~/.config/mise/tasks/mac; inside the repository mise runs the repo copy, so
 # help and the command check read that copy there too. MAC_TASKS and
 # MAC_DOTFILES are the fixture's stand-ins (tests/mac-cli.sh); an explicit
@@ -54,6 +56,18 @@ flags() {
   sed -n 's/^#USAGE flag "\([^"]*\)" help="\(.*\)"$/\1\t\2/p' "$tasks/$1"
 }
 
+# One command's usage line and flags, for `mac <command> --help` and a
+# rejected flag.
+command_help() {
+  local flag text
+  printf 'usage: mac %s' "$1"
+  while IFS=$'\t' read -r flag text; do printf ' [%s]' "$flag"; done < <(flags "$1")
+  printf '\n\n'
+  while IFS=$'\t' read -r flag text; do
+    printf '  %-16s %s\n' "$flag" "$text"
+  done < <(flags "$1")
+}
+
 usage() {
   local name description flag text
   printf '%s — deterministic macOS management\n\n' "$(bold mac)"
@@ -95,4 +109,41 @@ if ! known "$command"; then
   usage >&2
   exit 2
 fi
-exec mise run "mac:$command" -- "$@"
+# Every #USAGE flag is an on/off switch, set as mise sets it: usage_ and the
+# flag without its leading dashes, each other non-alphanumeric as _, to
+# "true". A declared flag wins over -h and --help; anything else is refused
+# before the task runs.
+declared=()
+while IFS=$'\t' read -r flag _; do declared+=("$flag"); done < <(flags "$command")
+is_declared() {
+  local flag
+  for flag in ${declared[@]+"${declared[@]}"}; do
+    [ "$flag" = "$1" ] && return 0
+  done
+  return 1
+}
+while [ $# -gt 0 ]; do
+  arg=$1
+  shift
+  if ! is_declared "$arg"; then
+    case $arg in
+      -h | --help)
+        command_help "$command"
+        exit 0
+        ;;
+      # `mise run`'s separator, skipped for scripts written for it; what
+      # follows must still be declared flags, as every task takes only flags.
+      --) continue ;;
+    esac
+    printf 'mac %s: unknown argument: %s\n\n' "$command" "$arg" >&2
+    command_help "$command" >&2
+    exit 2
+  fi
+  name=${arg#"${arg%%[!-]*}"}
+  export "usage_${name//[^a-zA-Z0-9]/_}=true"
+done
+if [ ! -x "$tasks/$command" ]; then
+  printf 'mac %s: %s is not executable\n' "$command" "$tasks/$command" >&2
+  exit 2
+fi
+exec "$tasks/$command"
