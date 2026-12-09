@@ -16,16 +16,17 @@ dotfiles=${MAC_DOTFILES:-$HOME/dotfiles}
 dotfiles=${dotfiles%/}
 tasks=${XDG_CONFIG_HOME:-$HOME/.config}/mise/tasks/mac
 # The root of the linked git worktree the current directory is in, when it
-# belongs to $dotfiles' repository, is not $dotfiles and holds a flake. _lib
-# has the same function and calls it with the same checkout, so the tasks
-# mac runs read and build the directory they come from; tests/mac-cli.sh
-# runs both on each case. $dotfiles is asked first: when it is empty or no
-# repository, nothing runs git in the current directory.
-linked_worktree() {
+# belongs to the given checkout's repository, is not that checkout and holds
+# a flake. _lib has the same function, which tests/mac-cli.sh holds
+# identical, and calls it with the same checkout, so the tasks mac runs read
+# and build the directory they come from. A checkout without a flake ends it
+# before any git runs; git paths are physical, so symlinks compare equal.
+# Without git on PATH there is no worktree, and ~/dotfiles' tasks run.
+linked_worktree() { # checkout
   local top common home_top home_common
-  [ -n "$dotfiles" ] || return 1
-  home_common=$(git -C "$dotfiles" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
-  home_top=$(git -C "$dotfiles" rev-parse --show-toplevel 2>/dev/null) || return 1
+  [ -n "$1" ] && [ -f "$1/flake.nix" ] || return 1
+  home_common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  home_top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
   common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
   [ -n "$common" ] && [ "$common" = "$home_common" ] && [ "$top" != "$home_top" ] &&
@@ -35,7 +36,7 @@ linked_worktree() {
 case $PWD/ in
   "$dotfiles"/*) if [ -d "$dotfiles/mise-tasks/mac" ]; then tasks=$dotfiles/mise-tasks/mac; fi ;;
   *)
-    if worktree=$(linked_worktree) && [ -d "$worktree/mise-tasks/mac" ]; then
+    if worktree=$(linked_worktree "$dotfiles") && [ -d "$worktree/mise-tasks/mac" ]; then
       tasks=$worktree/mise-tasks/mac
     fi
     ;;

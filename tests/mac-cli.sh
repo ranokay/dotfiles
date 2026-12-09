@@ -181,6 +181,14 @@ out=$(in_repo MAC_DOTFILES="$scratch/dotfiles/" bash "$mac") || fail "$name" "ex
 [[ $out == *"repo-only"* ]] || fail "$name" "a trailing slash on MAC_DOTFILES hid the repo copy: $out"
 printf 'ok %s\n' "$name"
 
+# mac picks the task directory before any _lib exists to source, so it keeps
+# its own copy of the worktree rule; the two must not drift apart.
+name="mac and _lib resolve a worktree with the same function"
+function_body() { awk '/^linked_worktree\(\) \{/ { on = 1 } on { print } on && /^}$/ { exit }' "$1"; }
+[ -n "$(function_body "$lib")" ] && [ "$(function_body "$lib")" = "$(function_body "$mac")" ] ||
+  fail "$name" "the linked_worktree functions in _lib and mac-cli.sh differ"
+printf 'ok %s\n' "$name"
+
 # A linked worktree of the checkout runs its own tasks, and _lib reads and
 # builds that worktree, saying so; the checkout itself and an unrelated
 # repository keep the checkout's tasks. Paths are compared as git prints them,

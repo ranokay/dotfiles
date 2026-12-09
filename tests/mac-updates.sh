@@ -201,8 +201,10 @@ git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsig
   commit -q -m flake
 git -C "$repo" worktree add -q --detach "$scratch/linked" 2>/dev/null
 STUB_HEAD=$(git -C "$scratch/linked" rev-parse HEAD)
+export STUB_HEAD
 STUB_PRS='[]' STUB_AHEAD=0 STUB_CHECKOUT_AHEAD=4
 RUN_DIR=$scratch/linked run false
+[ "$code" = 1 ] || fail "worktree behind" "exit $code, want 1"
 [ "$out" = $'update PRs  none open\nmain        applied\ncheckout    4 commit(s) behind main; update this worktree\'s branch with git' ] ||
   fail "worktree behind text" "[$out]"
 
