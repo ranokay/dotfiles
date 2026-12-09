@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Bump the pinned releases in packages/ (ADR 0016) to their newest GitHub
 # release: mise, hk, Periphery Pro and macbar (ADR 0020). Each asset is checked
-# against GitHub's published digest before the pin is rewritten, and the
-# package is rebuilt and run before the new version is reported; any failure
-# restores the old pin.
+# against GitHub's published digest before the pin is rewritten, macbar's also
+# against its build provenance attestation, and the package is rebuilt and run
+# before the new version is reported; any failure restores the old pin.
 #
 # Usage: scripts/bump-release.sh <mise|hk|periphery|macbar|all>
 # Exit 0 when every pin is current or moved, 2 on any error. It reads the
@@ -26,10 +26,11 @@ die() {
 
 # Per artifact: the package file, the release repository, the asset name with
 # @V@ for the version, the flake package, the program inside the package and
-# the flag that prints its version, and for an app the bundle whose signature
-# must verify.
+# the flag that prints its version, for an app the bundle whose signature
+# must verify, and for a release we build the workflow that must have signed
+# its provenance attestation.
 spec() {
-  bundle=""
+  bundle="" signer=""
   case $1 in
     mise)
       file=packages/mise.nix repo=jdx/mise
@@ -47,6 +48,7 @@ spec() {
       file=packages/macbar.nix repo=ranokay/macbar
       asset='Macbar.app.zip' attr=macbar exe=Applications/Macbar.app/Contents/MacOS/macbar flag=--version
       bundle=Applications/Macbar.app
+      signer=ranokay/macbar/.github/workflows/release.yml
       ;;
     *) die "unknown artifact: $1 (expected mise, hk, periphery, macbar or all)" ;;
   esac
@@ -70,7 +72,7 @@ releases() {
 }
 
 bump() {
-  local name=$1 file repo asset attr exe flag bundle
+  local name=$1 file repo asset attr exe flag bundle signer
   spec "$name"
   local path="$root/$file" tmp="$work/$name"
   mkdir -p "$tmp"
@@ -128,6 +130,15 @@ bump() {
   actual=$(nix hash file --type sha256 --base16 "$tmp/asset") || die "$name: cannot hash $want"
   [[ "$actual" == "$digest" ]] ||
     die "$name: checksum mismatch for $want (published: $digest, downloaded: $actual)"
+  # The digest only proves the download is what the release holds; the
+  # attestation proves the release workflow built it on a GitHub-hosted
+  # runner, not someone with write access to the release. gh reads the
+  # token from GH_TOKEN.
+  if [[ -n "$signer" ]]; then
+    gh attestation verify "$tmp/asset" --repo "$repo" --signer-workflow "$signer" \
+      --deny-self-hosted-runners >/dev/null ||
+      die "$name: $want fails its build provenance attestation (signer $signer)"
+  fi
   hash=$(nix hash convert --hash-algo sha256 --from base16 --to sri "$digest") || die "$name: cannot convert the digest"
 
   # Rewrite through a temp file: `sed -i` differs between BSD and GNU sed.

@@ -76,4 +76,6 @@ artifacts. Changed by [#84](https://github.com/ranokay/dotfiles/issues/84):
 macbar ([ADR 0020](0020-macbar.md)) joined as `packages/macbar.nix`, an app
 bundle rather than a CLI. The script runs each artifact by its path in the
 package and, for a bundle, also requires `codesign --verify --strict` to pass
-before the pin moves.
+before the pin moves. For macbar, a release we build, the asset must also
+carry a build provenance attestation signed by its `release.yml` on a
+GitHub-hosted runner (`gh attestation verify`).

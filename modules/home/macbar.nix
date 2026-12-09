@@ -16,20 +16,11 @@ let
   checkout = "${home}/dotfiles";
 
   # ~/Library/Logs exists for every macOS user, inside the 0700 ~/Library;
-  # launchd creates and opens the file before this script runs.
+  # launchd creates and opens the file before macbar starts. macbar's --log
+  # copies the last run's output to .1 and empties the log at each start, so
+  # a crash survives the restart that follows it and neither file grows past
+  # one run.
   log = "${home}/Library/Logs/macbar.log";
-
-  # Each start copies the last run's output to .1 and empties the log, as the
-  # signing agent does: a crash survives the restart that follows it, and
-  # neither file grows past one run. exec keeps launchd's pid, so the exit
-  # status KeepAlive reads is macbar's own.
-  agent = pkgs.writeShellScript "macbar-agent" ''
-    if [ -s ${lib.escapeShellArg log} ]; then cp ${lib.escapeShellArg log} ${lib.escapeShellArg "${log}.1"}; fi
-    : >${lib.escapeShellArg log}
-    exec ${macbar}/Applications/Macbar.app/Contents/MacOS/macbar \
-      --mac ${lib.escapeShellArg "${config.home.profileDirectory}/bin/mac"} \
-      --checkout ${lib.escapeShellArg checkout}
-  '';
 
   # The menu opens warp://tab_config/mac_<name>?new_window=true; Warp
   # matches that name against the file stem.
@@ -60,7 +51,18 @@ in
   launchd.agents.macbar = {
     enable = true;
     config = {
-      ProgramArguments = [ "${agent}" ];
+      # The bundle's executable itself, with no shell in between: macOS
+      # attributes its file access to Macbar, and the exit status KeepAlive
+      # reads is macbar's own.
+      ProgramArguments = [
+        "${macbar}/Applications/Macbar.app/Contents/MacOS/macbar"
+        "--mac"
+        "${config.home.profileDirectory}/bin/mac"
+        "--checkout"
+        checkout
+        "--log"
+        log
+      ];
       RunAtLoad = true;
       # Restart after a crash only, so Quit lasts until the next login.
       KeepAlive.SuccessfulExit = false;

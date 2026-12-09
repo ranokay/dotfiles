@@ -70,7 +70,12 @@ builds an ad-hoc-signed `Macbar.app` on a macOS runner and attaches the zip to
 a GitHub release. `packages/macbar.nix` pins it, the daily update workflow
 moves the pin, and a Home Manager launchd agent runs the app from the store.
 The agent restarts it only after a crash, so Quit lasts until the next login
-([#84](https://github.com/ranokay/dotfiles/issues/84)). In macbar, a weekly
+([#84](https://github.com/ranokay/dotfiles/issues/84)). The agent runs the
+bundle's executable directly, with no shell wrapper, so macOS attributes its
+file access to Macbar rather than to bash; macbar's own `--log` keeps the last
+run's output in `macbar.log.1`. The release workflow also attests the zip's
+build provenance, and the bump verifies that attestation: a release asset
+uploaded by hand, even by someone with write access, does not move the pin. In macbar, a weekly
 workflow moves Rune's pinned `dev` revision through the update App, gated by
 macbar's own `check`.
 
@@ -108,7 +113,7 @@ Built: [#81](https://github.com/ranokay/dotfiles/issues/81),
 [#83](https://github.com/ranokay/dotfiles/issues/83), macbar v0.1, the Map
 window in v0.2 ([ranokay/macbar#5](https://github.com/ranokay/macbar/issues/5))
 and, by [#84](https://github.com/ranokay/dotfiles/issues/84), its install:
-`packages/macbar.nix` pins v0.2.0, and `modules/home/macbar.nix` declares the
+`packages/macbar.nix` pins v0.3.0, and `modules/home/macbar.nix` declares the
 launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff`,
 `mac_doctor` and `mac_pull`. The agent sets `PATH` to the Nix profiles ahead of the OS
 directories, because launchd's own `PATH` has no `mac`; a `code` launcher in
