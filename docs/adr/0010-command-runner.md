@@ -16,9 +16,8 @@ mise is the only command runner. The `mac` subcommands become file tasks under
 manual, restore), with arguments declared by `#USAGE` comments.
 Home Manager links those files to `~/.config/mise/tasks/mac/`, so
 `mise run mac:apply` works in every directory; inside this repository the repo
-copy wins. A small program named `mac` forwards its first argument to the
-matching task and prints help generated from each task's `#MISE description`
-and `#USAGE` flags; its zsh completion asks the program for the same lists
+copy wins. A small program named `mac` runs the matching task file and prints
+help generated from each task's `#MISE description` and `#USAGE` flags; its zsh completion asks the program for the same lists
 (`mac --commands`, `mac --flags <command>`). It holds no
 command logic, so it is not a second runner. Exit codes stay 0 clean, 1 drift,
 2 error, and status, diff and doctor keep stable JSON.
@@ -79,4 +78,9 @@ binary and `scripts/mac.sh` are gone. `status`, `diff` and `doctor` keep their
 JSON shapes ([docs/json.md](../json.md)). Built
 ([#62](https://github.com/ranokay/dotfiles/issues/62)): the zsh function and
 the hand-written `help` task gave way to the `mac` program, generated help,
-the color rule and the three gum uses.
+the color rule and the three gum uses. Changed: `mac` runs the task file
+itself instead of `mise run`, setting the same `usage_*` variables, because
+mise printed "ERROR task failed" under every non-zero exit, drift (1)
+included. Every `#USAGE` flag is an on/off switch, so the program needs no
+argument parser; a flag the task does not declare exits 2 before it runs.
+`mise run mac:<sub>` keeps working.

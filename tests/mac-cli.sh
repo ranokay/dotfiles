@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The `mac` program (ADR 0010) against fixture tasks and a stub mise: help is
-# generated from every visible task's #MISE description and #USAGE flags, a
-# command forwards to `mise run mac:<command> -- …`, an unknown or hidden one
-# exits 2, and the repo copy wins inside the repository unless MAC_TASKS names
-# another. The real task headers must produce a line per task. Color follows
+# The `mac` program (ADR 0010) against fixture tasks: help is generated from
+# every visible task's #MISE description and #USAGE flags, a command runs its
+# task file with usage_* set as mise would and keeps its exit code, a flag the
+# task does not declare and an unknown or hidden command exit 2, and the repo
+# copy wins inside the repository unless MAC_TASKS names another. The real task headers must produce a line per task. Color follows
 # _lib's rule: never with NO_COLOR or a pipe, always with CLICOLOR_FORCE
 # unless NO_COLOR is set.
 set -euo pipefail
@@ -22,17 +22,22 @@ fail() {
 esc=$'\033'
 
 mkdir -p "$scratch/tasks" "$scratch/bin" "$scratch/dotfiles/mise-tasks/mac" "$scratch/elsewhere"
+# Each fixture task prints what it was given and exits with $TASK_EXIT.
 cat >"$scratch/tasks/doctor" <<'EOF'
 #!/usr/bin/env bash
 #MISE description="Audit the machine"
 #USAGE flag "--json" help="Machine-readable output"
+printf 'doctor json=%s args=%s\n' "${usage_json:-}" "$#"
+exit "${TASK_EXIT:-0}"
 EOF
 cat >"$scratch/tasks/status" <<'EOF'
 #!/usr/bin/env bash
 #MISE description="Show the generation"
 #USAGE flag "--at:time" help="Colon in the flag"
 #USAGE flag "--dry-run" help="Second flag"
+printf 'status at=%s dry=%s\n' "${usage_at_time:-}" "${usage_dry_run:-}"
 EOF
+chmod +x "$scratch/tasks/doctor" "$scratch/tasks/status"
 cat >"$scratch/tasks/_lib" <<'EOF'
 #MISE description="Shared helpers"
 #MISE hide=true
@@ -47,6 +52,7 @@ cat >"$scratch/tasks/Bad_Name" <<'EOF'
 #MISE description="Not a command"
 EOF
 cp "$scratch/tasks/status" "$scratch/dotfiles/mise-tasks/mac/repo-only"
+# mac no longer goes through mise; a stub that records any call proves it.
 cat >"$scratch/bin/mise" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >"$scratch/mise-args"
@@ -77,10 +83,42 @@ for arg in help -h --help; do
 done
 printf 'ok %s\n' "$name"
 
-name="a command forwards to mise with its arguments"
-run doctor --json || fail "$name" "exited $?"
-[ "$(cat "$scratch/mise-args")" = "run mac:doctor -- --json" ] ||
-  fail "$name" "mise got '$(cat "$scratch/mise-args")'"
+name="a command runs its task with usage_* set, not through mise"
+out=$(run doctor --json) || fail "$name" "exited $?"
+[ "$out" = "doctor json=true args=0" ] || fail "$name" "the task printed '$out'"
+out=$(run doctor) || fail "$name" "exited $?"
+[ "$out" = "doctor json= args=0" ] || fail "$name" "without the flag: '$out'"
+out=$(run status --dry-run --at:time) || fail "$name" "exited $?"
+[ "$out" = "status at=true dry=true" ] || fail "$name" "two flags: '$out'"
+out=$(run doctor -- --json) || fail "$name" "exited $?"
+[ "$out" = "doctor json=true args=0" ] || fail "$name" "mise's -- separator: '$out'"
+[ ! -e "$scratch/mise-args" ] || fail "$name" "mise ran: $(cat "$scratch/mise-args")"
+printf 'ok %s\n' "$name"
+
+name="the task's exit code is mac's, with nothing added"
+status=0
+err=$(TASK_EXIT=1 run doctor 2>&1 >/dev/null) || status=$?
+[ "$status" -eq 1 ] || fail "$name" "exited $status, want 1"
+[ -z "$err" ] || fail "$name" "printed on stderr: $err"
+printf 'ok %s\n' "$name"
+
+name="a flag the task does not declare exits 2 before the task runs"
+for args in "doctor --nope" "doctor json" "status --json"; do
+  status=0
+  # shellcheck disable=SC2086 # each row is several arguments
+  err=$(run $args 2>&1) || status=$?
+  [ "$status" -eq 2 ] || fail "$name" "mac $args exited $status, want 2"
+  [[ $err == "mac ${args%% *}: unknown argument: ${args#* }"*"usage: mac ${args%% *}"* ]] ||
+    fail "$name" "mac $args printed: $err"
+  [[ $err != *"json=true"* && $err != *"status at="* ]] || fail "$name" "mac $args ran the task"
+done
+printf 'ok %s\n' "$name"
+
+name="a command's --help lists its flags"
+out=$(run status --help) || fail "$name" "exited $?"
+[[ $out == "usage: mac status [--at:time] [--dry-run]"*"--dry-run"*"Second flag"* ]] ||
+  fail "$name" "printed: $out"
+[ "$(run status -h)" = "$out" ] || fail "$name" "-h differs from --help"
 printf 'ok %s\n' "$name"
 
 name="unknown, hidden and malformed commands exit 2"
@@ -102,8 +140,8 @@ name="inside the repository the repo copy wins"
 out=$(in_repo bash "$mac") || fail "$name" "exited $?"
 [[ $out == *"repo-only"* ]] || fail "$name" "missing the repo task: $out"
 [[ $out != *"doctor"* ]] || fail "$name" "listed the global tasks inside the repository"
-in_repo bash "$mac" repo-only || fail "$name" "repo-only exited $?"
-[ "$(cat "$scratch/mise-args")" = "run mac:repo-only --" ] || fail "$name" "mise got '$(cat "$scratch/mise-args")'"
+out=$(in_repo bash "$mac" repo-only --dry-run) || fail "$name" "repo-only exited $?"
+[ "$out" = "status at= dry=true" ] || fail "$name" "repo-only printed '$out'"
 out=$(in_repo MAC_DOTFILES="$scratch/dotfiles/" bash "$mac") || fail "$name" "exited $? with a trailing slash"
 [[ $out == *"repo-only"* ]] || fail "$name" "a trailing slash on MAC_DOTFILES hid the repo copy: $out"
 printf 'ok %s\n' "$name"
