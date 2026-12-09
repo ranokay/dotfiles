@@ -352,7 +352,7 @@ check_defaults() {
 # MAC_SOCKETFILTERFW is the fixture's stand-in for socketfilterfw, honored
 # only with MAC_FIXTURE=1.
 check_firewall() {
-  local enable stealth signed state stealth_state signed_state findings=() off=false
+  local enable stealth signed state='' stealth_state='' signed_state='' findings=() off=false
   local socketfilterfw=/usr/libexec/ApplicationFirewall/socketfilterfw
   if [ "${MAC_FIXTURE:-0}" = 1 ]; then socketfilterfw=${MAC_SOCKETFILTERFW:-$socketfilterfw}; fi
   enable=$(expected '.firewall.enable')
