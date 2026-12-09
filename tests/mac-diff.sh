@@ -282,9 +282,9 @@ for dir in alpha/0.9 alpha/1.0 alpha/.metadata self/2.0 behind/2.0,200 mixed/0.9
   mkdir -p "$scratch/caskroom/$dir"
 done
 # The fixture plutil reads KEY=value lines in place of a binary Info.plist,
-# and refuses any call but `-extract KEY raw FILE`, logging the rest: a
-# changed call shape fails the test below instead of silently skipping every
-# self-updating cask.
+# and refuses any call but `-extract KEY raw FILE`, logging the rest: every
+# run below starts with an empty log and fails on a logged call, so a changed
+# call shape cannot silently skip every self-updating cask.
 cat >"$scratch/bin/plutil" <<EOF
 #!/usr/bin/env bash
 if [ "\$#" -ne 4 ] || [ "\$1" != -extract ] || [ "\$3" != raw ]; then
@@ -323,14 +323,21 @@ App Store apps to uninstall: none
 CHANGED (1)
 [U.] clang  1.0 -> 1.1
 EOF
+# The misuse log is cleared before each run and checked after it.
+plutil_clean() { # label
+  [ ! -e "$scratch/plutil-misuse" ] || fail "$1" "plutil called as: $(cat "$scratch/plutil-misuse")"
+}
 status=0
+rm -f "$scratch/plutil-misuse"
 run_diff "$up" false "$scratch/upgrade.out" || status=$?
 [ "$status" -eq 1 ] || fail "upgrade text" "exit $status, want 1: $(cat "$scratch/upgrade.out.err")"
 expect_text "upgrade text" "$scratch/upgrade.expected" "$scratch/upgrade.out"
-[ ! -e "$scratch/plutil-misuse" ] || fail "upgrade text" "plutil called as: $(cat "$scratch/plutil-misuse")"
+plutil_clean "upgrade text"
 status=0
+rm -f "$scratch/plutil-misuse"
 run_diff "$up" true "$scratch/upgrade.json" || status=$?
 [ "$status" -eq 1 ] || fail "upgrade json" "exit $status, want 1: $(cat "$scratch/upgrade.json")"
+plutil_clean "upgrade json"
 assert_json "upgrade json" "$scratch/upgrade.json" \
   '.casks_to_upgrade == [{cask: "alpha", installed: "1.0", pinned: "1.1"}, {cask: "behind", installed: "2.0,200", pinned: "3.0,300"}, {cask: "other/tap/tapped", installed: "5.0,abc", pinned: "5.1,abc"}]'
 
