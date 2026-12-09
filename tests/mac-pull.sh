@@ -104,6 +104,14 @@ git -C "$work/dotfiles" switch -q --detach
 refuses detached 'detached HEAD'
 git -C "$work/dotfiles" switch -q main
 
+# In a linked worktree of the checkout, --pull names the worktree and refuses
+# before fetching: it fast-forwards the checkout's main, which a worktree
+# cannot have checked out.
+git -C "$work/dotfiles" worktree add -q -b wt "$work/linked" 2>/dev/null
+linked=$(cd "$work/linked" && pwd -P)
+(cd "$work/linked" && refuses "linked worktree" "and $linked is a linked worktree of it")
+git -C "$work/dotfiles" worktree remove "$work/linked"
+
 # No refusal above pulled `three`, so this checkout is one commit behind
 # origin and one ahead: a true divergence.
 git -C "$work/dotfiles" commit -q --allow-empty -m mine

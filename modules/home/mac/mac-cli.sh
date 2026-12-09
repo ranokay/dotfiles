@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # mac — runs the task file for `mac <command> [flags]` and prints help
 # generated from each task's #MISE description and #USAGE flags (ADR 0010).
+# Inside a linked git worktree of the checkout, that worktree's tasks run.
 # It sets the usage_* variables `mise run mac:<command>` would, so the task
 # sees the same input; running the file itself keeps mise's "ERROR task
 # failed" line off every non-zero exit, which for drift (1) is no error. It
@@ -14,8 +15,31 @@ set -euo pipefail
 dotfiles=${MAC_DOTFILES:-$HOME/dotfiles}
 dotfiles=${dotfiles%/}
 tasks=${XDG_CONFIG_HOME:-$HOME/.config}/mise/tasks/mac
+# The root of the linked git worktree the current directory is in, when it
+# belongs to the given checkout's repository, is not that checkout and holds
+# a flake. _lib has the same function, which tests/mac-cli.sh holds
+# identical, and calls it with the same checkout, so the tasks mac runs read
+# and build the directory they come from. A checkout without a flake ends it
+# before any git runs; git paths are physical, so symlinks compare equal.
+# Without git on PATH there is no worktree, and ~/dotfiles' tasks run.
+linked_worktree() { # checkout
+  local top common home_top home_common
+  [ -n "$1" ] && [ -f "$1/flake.nix" ] || return 1
+  home_common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  home_top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  [ -n "$common" ] && [ "$common" = "$home_common" ] && [ "$top" != "$home_top" ] &&
+    [ -f "$top/flake.nix" ] || return 1
+  printf '%s\n' "$top"
+}
 case $PWD/ in
   "$dotfiles"/*) if [ -d "$dotfiles/mise-tasks/mac" ]; then tasks=$dotfiles/mise-tasks/mac; fi ;;
+  *)
+    if worktree=$(linked_worktree "$dotfiles") && [ -d "$worktree/mise-tasks/mac" ]; then
+      tasks=$worktree/mise-tasks/mac
+    fi
+    ;;
 esac
 tasks=${MAC_TASKS:-$tasks}
 if [ ! -d "$tasks" ]; then

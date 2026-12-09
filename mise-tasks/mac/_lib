@@ -11,7 +11,36 @@ if [ -z "${MAC_NO_PROFILE_PATH:-}" ]; then
   export PATH="/nix/var/nix/profiles/default/bin:$PATH"
 fi
 
-DOTFILES=${MAC_DOTFILES:-$HOME/dotfiles}
+# The root of the linked git worktree the current directory is in, when it
+# belongs to the given checkout's repository, is not that checkout and holds
+# a flake. mac-cli.sh has the same function, which tests/mac-cli.sh holds
+# identical, and calls it with the same checkout, so mac runs the tasks of the
+# directory they then read. A checkout without a flake ends it before any git
+# runs; git paths are physical, so symlinks compare equal.
+linked_worktree() { # checkout
+  local top common home_top home_common
+  [ -n "$1" ] && [ -f "$1/flake.nix" ] || return 1
+  home_common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  home_top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  top=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+  [ -n "$common" ] && [ "$common" = "$home_common" ] && [ "$top" != "$home_top" ] &&
+    [ -f "$top/flake.nix" ] || return 1
+  printf '%s\n' "$top"
+}
+
+# The checkout mac reads and builds: a linked worktree of ~/dotfiles the
+# command runs in, so `mac diff` there previews that branch, otherwise
+# ~/dotfiles. MAC_DOTFILES is the fixtures' stand-in for ~/dotfiles, in both
+# roles, as in mac-cli.sh.
+MAIN_CHECKOUT=${MAC_DOTFILES:-$HOME/dotfiles}
+MAIN_CHECKOUT=${MAIN_CHECKOUT%/}
+DOTFILES_WORKTREE=false
+if DOTFILES=$(linked_worktree "$MAIN_CHECKOUT"); then
+  DOTFILES_WORKTREE=true
+else
+  DOTFILES=$MAIN_CHECKOUT
+fi
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
 
 # MAC_SYSTEM_PROFILE is the fixture's profile root; rollback and clean read
@@ -127,7 +156,14 @@ on_error() {
 }
 trap on_error ERR
 
-need_repo() { [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"; }
+# A command that builds or applies says when it uses a linked worktree, since
+# the result then differs from ~/dotfiles'.
+need_repo() {
+  [ -f "$DOTFILES/flake.nix" ] || die "no flake at $DOTFILES"
+  if [ "$DOTFILES_WORKTREE" = true ]; then
+    say "checkout: $DOTFILES (a linked worktree of ${MAIN_CHECKOUT/#"$HOME"/\~})" >&2
+  fi
+}
 
 docs_file() {
   local file="$DOTFILES/docs/$1"
@@ -201,15 +237,17 @@ activate_system() {
 # The system closure diff and apply inspect, validated: a stray stdout line
 # must not become a path the cleanup guard reads.
 # `mac apply --pull`: fast-forward the checkout to origin's main, only when
-# that cannot lose or mix work. Anything else refuses before a build: another
-# branch, uncommitted changes to tracked files, or local commits main does not
-# have. Untracked files stay out of the check, as in `git pull`; one that an
+# that cannot lose or mix work. Anything else refuses before a build: a linked
+# worktree, another branch, uncommitted changes to tracked files, or local
+# commits main does not have. Untracked files stay out of the check, as in `git pull`; one that an
 # incoming file would overwrite makes the fast-forward itself refuse. Asking
 # to pull without a reachable origin is an error too, never a silent apply of
 # the stale checkout. A checkout already level goes on to apply unchanged; the
 # pulled range is printed, so a later failed build is easy to place.
 pull_checkout() {
   local branch ahead behind before
+  [ "$DOTFILES_WORKTREE" = false ] ||
+    die "--pull fast-forwards main in ${MAIN_CHECKOUT/#"$HOME"/\~}, and $DOTFILES is a linked worktree of it; run it there, or pull this branch with git"
   branch=$(git -C "$DOTFILES" symbolic-ref --quiet --short HEAD 2>/dev/null) ||
     die "the checkout is on a detached HEAD; check out main to pull"
   [ "$branch" = main ] || die "the checkout is on $branch, not main; switch to main to pull"

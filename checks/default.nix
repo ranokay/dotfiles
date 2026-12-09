@@ -111,7 +111,18 @@ in
       ../modules/home/mac/mac-cli.sh
       ../modules/home/mac/mac-completion.zsh
     ];
-    tools = [ pkgs.zsh ];
+    tools = with pkgs; [
+      coreutils
+      git
+      gnugrep
+      gnused
+      zsh
+    ];
+    # git reads no configuration from the machine that builds the check.
+    env = {
+      GIT_CONFIG_GLOBAL = "/dev/null";
+      GIT_CONFIG_NOSYSTEM = "1";
+    };
   };
   mac-apply = shellTest "mac-apply" {
     files = [ tasks ];
@@ -139,6 +150,11 @@ in
       gnugrep
       jq
     ];
+    # git reads no configuration from the machine that builds the check.
+    env = {
+      GIT_CONFIG_GLOBAL = "/dev/null";
+      GIT_CONFIG_NOSYSTEM = "1";
+    };
   };
   taps = shellTest "taps" { files = [ tasks ]; };
   homebrew-cleanup = shellTest "homebrew-cleanup" {

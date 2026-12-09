@@ -129,6 +129,9 @@ else
 fi
 if [ "$checkout" = 0 ]; then
   say "checkout    not behind main"
+elif [ "$checkout" != null ] && [ "$DOTFILES_WORKTREE" = true ]; then
+  # --pull refuses in a linked worktree: its branch is updated with git.
+  say "checkout    ${checkout} commit(s) behind main; update this worktree's branch with git"
 elif [ "$checkout" != null ]; then
   say "checkout    ${checkout} commit(s) behind main; mac apply --pull"
 elif [ "$prs" = null ]; then
