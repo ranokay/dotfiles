@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="List open update PRs and the commits on GitHub's main not yet applied"
+#MISE description="List open update PRs, the commits on GitHub's main not yet applied, and how far the checkout lags"
 #MISE quiet=true
 #USAGE flag "--json" help="Machine-readable output"
 set -euo pipefail
@@ -53,24 +53,43 @@ if [ -n "$repo" ]; then
 fi
 revision=$(running_revision)
 revision=${revision%-dirty}
-# Only a hex commit id goes into the compare URL.
+# A recorded value that is not a commit id counts as no revision.
 case $revision in
   *[!0-9a-f]*) revision= ;;
 esac
-# GitHub counts main's commits the running commit lacks, so nothing is
-# fetched into the checkout. A commit GitHub has never seen counts nothing.
-if [ "$prs" != null ] && [ -n "$revision" ]; then
-  ahead=$("$GH" api "repos/$repo/compare/$revision...main" --jq .ahead_by 2>/dev/null) || ahead=
-  case $ahead in
-    '' | *[!0-9]*) ;;
-    *) behind=$ahead ;;
+# GitHub counts main's commits a commit lacks, so nothing is fetched into
+# the checkout. Only a hex commit id goes into the compare URL, and a commit
+# GitHub has never seen counts nothing: both print nothing.
+behind_main() { # commit
+  local count
+  case $1 in
+    '' | *[!0-9a-f]*) return 0 ;;
   esac
+  count=$("$GH" api "repos/$repo/compare/$1...main" --jq .ahead_by 2>/dev/null) || return 0
+  case $count in
+    '' | *[!0-9]*) ;;
+    *) printf '%s\n' "$count" ;;
+  esac
+}
+
+# The running commit's lag, and the checkout's own: how far `mac apply --pull`
+# would move it. Like the running lag, an unknown checkout lag is null and
+# leaves the exit code to the rest.
+checkout=null
+checkout_head=$(git -C "$DOTFILES" rev-parse --verify --quiet HEAD 2>/dev/null) || checkout_head=
+if [ "$prs" != null ]; then
+  count=$(behind_main "$revision")
+  behind=${count:-null}
+  count=$(behind_main "$checkout_head")
+  checkout=${count:-null}
 fi
 
 status=0
 if [ "$prs" = null ]; then
   status=2
-elif [ "$(printf '%s\n' "$prs" | jq length)" -gt 0 ] || { [ "$behind" != null ] && [ "$behind" -gt 0 ]; }; then
+elif [ "$(printf '%s\n' "$prs" | jq length)" -gt 0 ] ||
+  { [ "$behind" != null ] && [ "$behind" -gt 0 ]; } ||
+  { [ "$checkout" != null ] && [ "$checkout" -gt 0 ]; }; then
   status=1
 fi
 if [ "$status" = 2 ]; then
@@ -82,8 +101,8 @@ if [ "$status" = 2 ]; then
 fi
 
 if [ "$json" = true ]; then
-  jq -n --argjson prs "$prs" --argjson behind "$behind" \
-    '{ prs: $prs, commits_behind_main: $behind }'
+  jq -n --argjson prs "$prs" --argjson behind "$behind" --argjson checkout "$checkout" \
+    '{ prs: $prs, commits_behind_main: $behind, checkout_behind_main: $checkout }'
   exit "$status"
 fi
 
@@ -107,5 +126,16 @@ elif [ -z "$revision" ]; then
   say "main        unknown (the running system has no recorded revision)"
 else
   say "main        unknown (GitHub does not know commit ${revision:0:7})"
+fi
+if [ "$checkout" = 0 ]; then
+  say "checkout    not behind main"
+elif [ "$checkout" != null ]; then
+  say "checkout    ${checkout} commit(s) behind main; mac apply --pull"
+elif [ "$prs" = null ]; then
+  say "checkout    unknown"
+elif [ -z "$checkout_head" ]; then
+  say "checkout    unknown (no commit checked out)"
+else
+  say "checkout    unknown (GitHub does not know commit ${checkout_head:0:7})"
 fi
 exit "$status"

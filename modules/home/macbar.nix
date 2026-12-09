@@ -1,6 +1,6 @@
 # macbar, the menu bar item that reads `mac … --json`
 # ([ADR 0020](../../docs/adr/0020-macbar.md)): a launchd agent runs the pinned
-# bundle from the store, and three Warp Tab Configs carry the commands its
+# bundle from the store, and four Warp Tab Configs carry the commands its
 # menu opens, so Touch ID and confirmations stay in a terminal.
 {
   config,
@@ -31,28 +31,30 @@ let
       --checkout ${lib.escapeShellArg checkout}
   '';
 
-  # The menu opens warp://tab_config/mac_<command>?new_window=true; Warp
+  # The menu opens warp://tab_config/mac_<name>?new_window=true; Warp
   # matches that name against the file stem.
-  tabConfig = command: {
-    name = ".warp/tab_configs/mac_${command}.toml";
+  tabConfig = name: command: {
+    name = ".warp/tab_configs/mac_${name}.toml";
     value.text = ''
-      name = ${builtins.toJSON "mac ${command}"}
+      name = ${builtins.toJSON command}
 
       [[panes]]
       id = "main"
       type = "terminal"
       directory = ${builtins.toJSON checkout}
-      commands = [${builtins.toJSON "mac ${command}"}]
+      commands = [${builtins.toJSON command}]
     '';
   };
 in
 {
   home.file = builtins.listToAttrs (
-    map tabConfig [
-      "apply"
-      "diff"
-      "doctor"
-    ]
+    lib.mapAttrsToList tabConfig {
+      apply = "mac apply";
+      diff = "mac diff";
+      doctor = "mac doctor";
+      # Pull and apply…, offered while the checkout is behind GitHub.
+      pull = "mac apply --pull";
+    }
   );
 
   launchd.agents.macbar = {

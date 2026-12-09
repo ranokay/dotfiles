@@ -28,18 +28,21 @@ One app has two parts.
 **The menu bar item (v0.1).** An accessory app with no Dock icon. Its icon has
 four states:
 
-- **problem:** a doctor `warn` or `fail`, or under 20 GiB free;
-- **something to do:** commits not yet applied, or a green update PR;
+- **problem:** a doctor `fail`: breakage, low disk among it (v0.3; before,
+  any `warn` too, and macbar's own 20 GiB threshold);
+- **something to do:** a doctor `warn` (drift or clutter), commits not yet
+  applied, a checkout behind GitHub's main, or a green update PR;
 - **can't tell:** a `mac` command failed, or a doctor row is `unknown`;
 - **all clear.**
 
-A native menu, which macOS draws, lists the signals and offers Apply…, Show
+A native menu, which macOS draws, lists the signals and offers Apply…, Pull
+and apply… (`mac apply --pull`, enabled while the checkout is behind), Show
 diff… and Run doctor…. Each opens a Warp Tab Config that runs the command in a
 terminal, so Touch ID, the removal list and the confirmation stay in the CLI.
 Local signals refresh every 15 minutes, on wake, when `/run/current-system`
 changes and when the checkout's HEAD moves. `mac updates` refreshes every 30
-minutes, and opening the menu never waits. A notification fires only when the
-icon enters the problem state.
+minutes, and opening the menu never waits. A notification fires once for each
+doctor row that starts failing, and clicking it opens the Map.
 
 **The Map window (v0.2).** A Rune window with five sections: Status, Apps and
 tools by source, macOS settings by area, Agents and MCP servers, and Services.
@@ -106,8 +109,8 @@ Built: [#81](https://github.com/ranokay/dotfiles/issues/81),
 window in v0.2 ([ranokay/macbar#5](https://github.com/ranokay/macbar/issues/5))
 and, by [#84](https://github.com/ranokay/dotfiles/issues/84), its install:
 `packages/macbar.nix` pins v0.2.0, and `modules/home/macbar.nix` declares the
-launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff` and
-`mac_doctor`. The agent sets `PATH` to the Nix profiles ahead of the OS
+launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff`,
+`mac_doctor` and `mac_pull`. The agent sets `PATH` to the Nix profiles ahead of the OS
 directories, because launchd's own `PATH` has no `mac`; a `code` launcher in
 the Home Manager profile lets the Map open a declaring file at its line. v0.1
 settled its three risks on this Mac: Rune's menu bar API works, the
