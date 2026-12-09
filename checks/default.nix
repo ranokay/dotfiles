@@ -179,6 +179,16 @@ in
     tools = [ pkgs.jq ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  doctor-apps = shellTest "doctor-apps" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      gawk
+      gnugrep
+      gnused
+      jq
+    ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
   doctor-signing = shellTest "doctor-signing" {
     files = [ tasks ];
     tools = with pkgs; [

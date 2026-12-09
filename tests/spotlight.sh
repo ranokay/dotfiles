@@ -25,6 +25,7 @@ jq -n --arg status "$declared_status_path" '{
   homebrew: {setupScript: "", masApps: {}},
   launchd: [],
   manualBinaries: [],
+  manualApps: [],
   spotlight: ["/nix", "/Users/fixture/Developer"],
   spotlightStatus: $status,
   power: {battery: {}, ac: {}},

@@ -28,6 +28,22 @@ ok() { record "$1" ok "$2"; }
 warn() { record "$1" warn "$2"; }
 fail() { record "$1" fail "$2"; }
 unknown() { record "$1" unknown "$2"; }
+# Like record, with the names the row is about as an `items` array, so a
+# reader such as macbar lists them without parsing the detail.
+record_items() { # id status detail name...
+  local id=$1 status=$2 detail=$3
+  shift 3
+  jq -cn --arg id "$id" --arg status "$status" --arg detail "$detail" \
+    '{ id: $id, status: $status, detail: $detail, items: $ARGS.positional }' --args "$@" >>"$report"
+}
+
+# "a, b, c" from the arguments.
+joined() {
+  local out=$1 item
+  shift
+  for item in "$@"; do out="$out, $item"; done
+  printf '%s' "$out"
+}
 
 need_expected
 
@@ -46,6 +62,7 @@ check_expected() {
     and (.homebrew.masApps | type == "object")
     and (.launchd | type == "array")
     and (.manualBinaries | type == "array")
+    and (.manualApps | type == "array")
     and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
     and (.power | type == "object")
@@ -164,6 +181,125 @@ check_bundles() {
     ok bundles "${#apps[@]} applications, no duplicate bundle IDs"
   else
     fail bundles "duplicate bundle IDs: $(echo "$dupes" | tr '\n' ' ')"
+  fi
+}
+
+# Every top-level app in /Applications and ~/Applications has one owner
+# (ADR 0001): a declared cask (an app or suite artifact, an uninstall delete
+# path, or the bundle ID its uninstall quits, which covers pkg installs), the
+# App Store (a receipt; an undeclared one is mac diff's report), Apple (a
+# com.apple. bundle ID), or modules/home/mac/manual-apps.nix. Any other app is
+# undeclared, and a listed name that is not installed makes the list stale;
+# both are drift. MAC_APP_DIRS (one directory per line) is the fixture's
+# stand-in for the two directories, honored only with MAC_FIXTURE=1.
+check_apps() {
+  local dirs dir app name id found count=0 undeclared=() missing=() findings=()
+  dirs=$(printf '%s\n' /Applications "$HOME/Applications")
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then dirs=${MAC_APP_DIRS:-$dirs}; fi
+  if [ ! -x "$BREW" ]; then
+    unknown apps "brew missing at $BREW"
+    return
+  fi
+  if ! "$BREW" info --installed --cask --json=v2 >"$work/cask-info" 2>/dev/null; then
+    unknown apps "brew info --installed --cask failed"
+    return
+  fi
+  # A name is a plain string or a { target } object; a path keeps its last
+  # component, so a delete path matches the bundle it removes.
+  if ! jq -r '
+    def names: (if type == "array" then .[] else . end)
+      | (if type == "object" then .target? else . end) | strings | sub(".*/"; "");
+    .casks[].artifacts[] | objects
+    | (.app // empty | names), (.suite // empty | names),
+      (.uninstall // empty | .[] | objects | .delete // empty | names)
+  ' "$work/cask-info" 2>/dev/null | sort -u >"$work/cask-app-names" ||
+    ! jq -r '
+      .casks[].artifacts[] | objects | .uninstall // empty | .[] | objects
+      | .quit // empty | (if type == "array" then .[] else . end) | strings
+    ' "$work/cask-info" 2>/dev/null | sort -u >"$work/cask-app-ids"; then
+    unknown apps "brew info --installed --cask printed no readable JSON"
+    return
+  fi
+  jq -r '.manualApps[]' "$EXPECTED" | sort -u >"$work/manual-apps"
+  while IFS= read -r dir; do
+    [ -d "$dir" ] || continue
+    for app in "$dir"/*.app; do
+      [ -d "$app" ] || continue
+      count=$((count + 1))
+      name=${app##*/}
+      [ ! -d "$app/Contents/_MASReceipt" ] || continue
+      ! grep -qxF -e "$name" "$work/cask-app-names" || continue
+      ! grep -qxF -e "${name%.app}" "$work/manual-apps" || continue
+      id=$("$PLUTIL" -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null) || id=
+      case $id in com.apple.*) continue ;; esac
+      if [ -n "$id" ] && grep -qxF -e "$id" "$work/cask-app-ids"; then continue; fi
+      undeclared+=("${name%.app}")
+    done
+  done <<<"$dirs"
+  while IFS= read -r name; do
+    found=false
+    # A Finder alias in place of the bundle still counts as installed.
+    while IFS= read -r dir; do
+      if [ -e "$dir/$name.app" ]; then found=true; fi
+    done <<<"$dirs"
+    $found || missing+=("$name")
+  done <"$work/manual-apps"
+  if [ ${#undeclared[@]} -gt 0 ]; then findings+=("not declared: $(joined "${undeclared[@]}")"); fi
+  if [ ${#missing[@]} -gt 0 ]; then
+    findings+=("listed in manual-apps.nix but not installed: $(joined "${missing[@]}")")
+  fi
+  if [ ${#findings[@]} -eq 0 ]; then
+    ok apps "$count apps, each from a declared cask, the App Store, Apple or manual-apps.nix"
+  else
+    record_items apps warn \
+      "$(printf '%s; ' "${findings[@]}")declare a cask, or list or drop the app in modules/home/mac/manual-apps.nix" \
+      ${undeclared[@]+"${undeclared[@]}"}
+  fi
+}
+
+# What macOS lets start at login or run in the background, from its
+# Background Task Management records for this user: reported, not enforced,
+# since the configuration declares no login items. An enabled record whose
+# app is gone is clutter. sfltool's dump is not a stable format, so one with
+# no records for this user is unknown; it writes the home directory as
+# /Users/<uid>. MAC_SFLTOOL is the fixture's stand-in, honored only with
+# MAC_FIXTURE=1.
+check_login() {
+  local sfltool=/usr/bin/sfltool status=0 uid name url names=() gone=()
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then sfltool=${MAC_SFLTOOL:-$sfltool}; fi
+  if ! "$sfltool" dumpbtm >"$work/btm" 2>/dev/null; then
+    unknown login "sfltool dumpbtm failed"
+    return
+  fi
+  uid=$(id -u)
+  awk -v uid="$uid" '
+    function flush() {
+      if (mine && type ~ /^app \(/ && disposition ~ /^\[enabled/) printf "%s\t%s\n", name, url
+      type = disposition = url = name = ""
+    }
+    /^ *Records for UID / { flush(); mine = ($4 == uid); if (mine) found = 1; next }
+    /^ *#[0-9]+:$/ { flush(); next }
+    /^ *Type: / { sub(/^ *Type: /, ""); type = $0 }
+    /^ *Disposition: / { sub(/^ *Disposition: /, ""); disposition = $0 }
+    /^ *URL: / { sub(/^ *URL: /, ""); url = $0 }
+    /^ *Name: / { sub(/^ *Name: /, ""); name = $0 }
+    END { flush(); if (!found) exit 3 }
+  ' "$work/btm" >"$work/login" || status=$?
+  if [ "$status" -ne 0 ]; then
+    unknown login "sfltool dumpbtm listed no records for this user"
+    return
+  fi
+  while IFS=$'\t' read -r name url; do
+    names+=("$name")
+    case $url in "/Users/$uid/"*) url=$HOME/${url#"/Users/$uid/"} ;; esac
+    case $url in /*) [ -e "$url" ] || gone+=("$name ($url)") ;; esac
+  done <"$work/login"
+  if [ ${#gone[@]} -gt 0 ]; then
+    record_items login warn "enabled for apps that are gone: $(joined "${gone[@]}"); remove them in System Settings → General → Login Items" "${names[@]}"
+  elif [ ${#names[@]} -eq 0 ]; then
+    ok login "no app may start at login or run in the background"
+  else
+    record_items login ok "${#names[@]} apps may start at login or run in the background: $(joined "${names[@]}")" "${names[@]}"
   fi
 }
 
@@ -708,6 +844,8 @@ check_expected
 if selected check_path; then check_path; fi
 if selected check_pathdirs; then check_pathdirs; fi
 if selected check_bundles; then check_bundles; fi
+if selected check_apps; then check_apps; fi
+if selected check_login; then check_login; fi
 if selected check_brew; then check_brew; fi
 if selected check_mas; then check_mas; fi
 if selected check_taps; then check_taps; fi

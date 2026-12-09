@@ -267,6 +267,25 @@ let
     )
   ) (import manualFile);
 
+  manualAppFile = ./manual-apps.nix;
+  manualAppText = builtins.readFile manualAppFile;
+  manualAppItems = mapAttrsToList (
+    name: description:
+    item (
+      {
+        inherit name description;
+        kind = "app";
+        source = "manual";
+        scope = "user";
+        line = lineOf manualAppText [
+          "\"${name}\" ="
+          "  ${name} ="
+        ];
+      }
+      // located manualAppFile
+    )
+  ) (import manualAppFile);
+
   # Plumbing an input's module adds for itself, which this configuration
   # never chose: the module's own tools (nix-darwin's darwin-rebuild, Home
   # Manager's session variables), shell completions, the -interactive builds
@@ -286,6 +305,7 @@ let
     (packageItems "package" "system" osOptions.environment.systemPackages)
     (packageItems "font" "system" osOptions.fonts.packages)
     manualItems
+    manualAppItems
   ]);
 
   # Settings come from the three defaults files (AGENTS.md rule 4), read as
