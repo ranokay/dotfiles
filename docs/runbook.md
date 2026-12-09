@@ -68,6 +68,16 @@ afterward.
 4. Let Factory bootstrap store its service-account token in Keychain. Do not
    create a token file or export the token into the global environment.
 5. Store the signing token in the login Keychain (see Commit signing).
+6. Store the Context7 API key, from context7.com's dashboard or 1Password,
+   where the shared MCP server reads it at launch
+   (`modules/home/agents/mcp.nix`). `pbpaste` keeps it out of shell history:
+
+   ```sh
+   (umask 077 && mkdir -p ~/.config/mcp && pbpaste > ~/.config/mcp/context7.key)
+   ```
+
+   `mac doctor`'s `agents` row warns while the file is missing or readable
+   by others.
 
 ### Commit signing
 

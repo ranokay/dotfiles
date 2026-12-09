@@ -229,6 +229,23 @@ let
     inherit (vars) power;
     # The hand-installed Xcode activation selects and first-launches.
     inherit (vars) xcode;
+    # The MCP servers modules/home/agents/mcp.nix declares for every agent.
+    # Doctor warns when an agent's own config declares one of them again,
+    # which would run it twice or mix two definitions.
+    mcpServers = builtins.attrNames config.programs.mcp.servers;
+    # The files MCP servers read a secret from at launch (env file refs in
+    # modules/home/agents/mcp.nix). Doctor checks each exists and is private;
+    # it never reads one.
+    mcpSecretFiles = lib.concatLists (
+      lib.mapAttrsToList (
+        _: server:
+        map (value: value.file) (
+          builtins.filter (value: builtins.isAttrs value && value ? file) (
+            builtins.attrValues (server.env or { })
+          )
+        )
+      ) config.programs.mcp.servers
+    );
     # Doctor checks the signing agent holds this key and the token's Keychain
     # item exists; it never reads the token.
     signing = {

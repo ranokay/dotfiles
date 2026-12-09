@@ -565,16 +565,51 @@ check_firewall() {
   fi
 }
 
-# Agent state stays mutable (ADR 0002). A symlink would put an app's files
-# in the read-only store, which is the only condition worth checking here.
+# Agent state stays the agents' own (ADR 0002): a symlink would put an app's
+# files in the read-only store. Each MCP secret file exists and only its
+# owner can read it. A server mcp.nix declares is not declared again in
+# Claude Code's user scope or OpenCode's own config: Claude Code would run it
+# twice, and OpenCode would merge two definitions into one. Codex needs no
+# check, since Home Manager's merge replaces its entry.
 check_agents() {
-  local findings=() file
+  local findings=() file declared again
   for file in "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.codex/config.toml" "$HOME/.config/opencode/opencode.json"; do
     [ -e "$file" ] || continue
     [ -L "$file" ] && findings+=("$file is a symlink")
   done
+  declared=$(jq -c '.mcpServers // []' "$EXPECTED")
+  if [ -f "$HOME/.claude.json" ]; then
+    if again=$(jq -r --argjson declared "$declared" \
+      '[(.mcpServers // {}) | keys[] | select(IN($declared[]))] | join(" ")' "$HOME/.claude.json" 2>/dev/null); then
+      [ -z "$again" ] ||
+        findings+=("Claude Code's user scope declares $again again; remove each with claude mcp remove -s user NAME")
+    else
+      findings+=("$HOME/.claude.json is not JSON")
+    fi
+  fi
+  file=$HOME/.config/opencode/opencode.json
+  if [ -f "$file" ]; then
+    if again=$(jq -r --argjson declared "$declared" \
+      '[(.mcp // {}) | keys[] | select(IN($declared[]))] | join(" ")' "$file" 2>/dev/null); then
+      [ -z "$again" ] || findings+=("$file declares $again again; delete them from its mcp object")
+    else
+      findings+=("$file is not JSON")
+    fi
+  fi
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if [ ! -f "$file" ]; then
+      findings+=("$file is missing, so its MCP server runs without its key (docs/runbook.md)")
+      continue
+    fi
+    # Any group or other bit; `-perm -<bit>` reads the same in BSD and GNU find.
+    if [ -n "$(find "$file" -maxdepth 0 \( -perm -040 -o -perm -020 -o -perm -010 \
+      -o -perm -004 -o -perm -002 -o -perm -001 \) -print)" ]; then
+      findings+=("$file is readable beyond its owner; run chmod 600 on it")
+    fi
+  done < <(jq -r '.mcpSecretFiles[]?' "$EXPECTED")
   if [ ${#findings[@]} -eq 0 ]; then
-    ok agents "mutable agent state is unmanaged"
+    ok agents "agent state is the agents' own; MCP servers are declared once and their secret files are private"
   else
     warn agents "${findings[*]}"
   fi

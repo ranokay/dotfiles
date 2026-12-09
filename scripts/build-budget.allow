@@ -93,3 +93,11 @@
 ^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download
 ^periphery-cli-[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?$ # installs the pinned Periphery Pro binary
 ^periphery-cli_[0-9]+\.[0-9]+\.[0-9]+(\.beta\.[0-9]+)?_macos_arm64\.zip$ # Periphery Pro fixed-output download
+^mcp\.json$                                          # generated shared MCP server list
+^mcp-[a-z0-9-]+-wrapper$                             # MCP launcher script that reads a secret file
+^claude-code-mcp\.json$                              # Claude Code's generated MCP server list
+^claude-code-plugin\.json$                           # manifest of Claude Code's generated plugin
+^claude-code-hm-plugin$                              # Claude Code's generated plugin tree
+^opencode\.json$                                     # OpenCode's generated home-manager.json
+^codex-config$                                       # Codex's generated settings, as JSON
+^codex-config\.toml$                                 # Codex's generated settings, as TOML
