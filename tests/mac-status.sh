@@ -4,7 +4,8 @@
 # resets the mtime. A dirty lock is 0 days old; a missing lock, a repository
 # with no commit touching the lock, a lock in a subdirectory of another
 # repository, a git that cannot answer, and a directory that is not a
-# repository are JSON null. The real task runs against fixtures through
+# repository are JSON null. Each direct input's age comes from its pinned
+# revision's lastModified. The real task runs against fixtures through
 # MAC_DOTFILES, so the machine's own checkout is never read. [#37]
 set -euo pipefail
 
@@ -238,4 +239,38 @@ for record in '{}' 'not json' '{"configurationRevision":"-dirty"}'; do
   [ "$line" = "$want" ] || fail "unknown revision row for $record" "[$line], want [$want]"
 done
 
-printf 'ok mac status lock age and revision\n'
+# Input ages: each root input's pinned revision, in days since upstream
+# committed it, clamped at 0; an input that follows another, or whose node
+# has no lastModified, is left out. The text row lists them oldest first.
+ages() { # lock-content
+  printf '%s\n' "$1" >"$repo/flake.lock"
+  usage_json=true task_env "$stub" "$repo" | jq -cS '.input_age_days'
+}
+now=$(date +%s)
+lock=$(jq -n --argjson now "$now" '{
+  root: "root",
+  nodes: {
+    root: { inputs: { nixpkgs: "nixpkgs_2", "home-manager": "home-manager", follows: ["home-manager", "nixpkgs"], bare: "bare", future: "future" } },
+    nixpkgs_2: { locked: { lastModified: ($now - 5 * 86400 - 60) } },
+    "home-manager": { locked: { lastModified: ($now - 40 * 86400) } },
+    bare: { locked: {} },
+    future: { locked: { lastModified: ($now + 86400) } }
+  },
+  version: 7
+}')
+got=$(ages "$lock")
+want='{"future":0,"home-manager":40,"nixpkgs":5}'
+[ "$got" = "$want" ] || fail "input ages" "$got, want $want"
+line=$(task_env "$stub" "$repo" | sed -n 's/^inputs      //p')
+[ "$line" = "home-manager 40d, nixpkgs 5d, future 0d" ] || fail "inputs row" "[$line]"
+empty='{"root":"root","nodes":{"root":{}},"version":7}'
+[ "$(ages "$empty")" = '{}' ] || fail "lock without inputs" "$(ages "$empty")"
+[ -z "$(task_env "$stub" "$repo" | sed -n 's/^inputs      //p')" ] || fail "inputs row without inputs" "printed one"
+for unreadable in 'not json' '{}'; do
+  [ "$(ages "$unreadable")" = null ] || fail "unreadable lock $unreadable" "$(ages "$unreadable")"
+done
+rm "$repo/flake.lock"
+[ "$(usage_json=true task_env "$stub" "$repo" | jq -c '.input_age_days')" = null ] || fail "no lock" "not null"
+git -C "$repo" checkout -q -- flake.lock
+
+printf 'ok mac status lock age, revision and input ages\n'

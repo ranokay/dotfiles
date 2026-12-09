@@ -19,6 +19,7 @@ says what failed otherwise.
   "revision_dirty": false,
   "commits_behind_head": 0,
   "flake_lock_age_days": 0,
+  "input_age_days": { "nixpkgs": 0 },
   "dirty_files": 0,
   "free_gib": 0,
   "nix_store": "string",
@@ -43,8 +44,15 @@ commit that touched `flake.lock`: a checkout or `git restore` does not reset
 it (a rebase that replays that commit does). It is `0` while `flake.lock` has
 uncommitted changes, and `null` when `flake.lock` is missing, git is
 unavailable, the directory is not the repository root, or no commit touches
-`flake.lock`. `dirty_files` counts the working-tree changes when the directory
-is the repository root, and is `0` otherwise.
+`flake.lock`. `input_age_days` maps each direct input of the flake to the
+age, in days, of its pinned revision: since upstream committed it
+(`lastModified` in `flake.lock`), clamped at `0`. An input whose upstream is
+quiet reads old although it is current, so the field reports and nothing
+grades it. An input that follows another, or whose node records no
+`lastModified`, is left out; the field is `null` under the same conditions as
+`flake_lock_age_days` and when `flake.lock` cannot be read.
+`dirty_files` counts the working-tree changes when the directory is the
+repository root, and is `0` otherwise.
 
 ## diff
 

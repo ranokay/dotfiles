@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Show the current generation, lock age, agents and disk"
+#MISE description="Show the current generation, lock and input ages, agents and disk"
 #MISE quiet=true
 #USAGE flag "--json" help="Machine-readable output"
 set -euo pipefail
@@ -53,6 +53,29 @@ lock_age_days() {
   echo "$age"
 }
 
+# Each root input's age in days, as a JSON object: how long ago its pinned
+# revision was committed upstream (flake.lock's lastModified). An input whose
+# upstream is quiet reads old although it is current, so this reports and
+# never grades. An input that follows another has no node of its own and is
+# left out. null without a readable lock at the repository root.
+input_ages() {
+  local ages
+  if [ ! -e "$DOTFILES/flake.lock" ] || ! at_repo_root; then
+    echo null
+    return
+  fi
+  ages=$(jq -c --argjson now "$(date +%s)" '
+    .nodes as $nodes
+    | [.nodes[.root].inputs // {} | to_entries[]
+      | select(.value | type == "string")
+      | ($nodes[.value].locked.lastModified // null) as $time
+      | select($time | type == "number")
+      | { key, value: ([(($now - $time) / 86400 | floor), 0] | max) }]
+    | from_entries
+  ' "$DOTFILES/flake.lock" 2>/dev/null) || ages=null
+  echo "${ages:-null}"
+}
+
 # Commits on the checkout's HEAD that the running system lacks: null unless
 # the revision is a hex commit id in this checkout's history. Checking the
 # shape first keeps a recorded value from reaching git as an option.
@@ -87,6 +110,7 @@ agent_version() {
 gen=$(active_system_generation)
 gen=${gen:-unknown}
 age=$(lock_age_days)
+inputs=$(input_ages)
 dirty=0
 if at_repo_root; then
   dirty=$(git_dotfiles status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
@@ -118,6 +142,7 @@ if [ "$json" = true ]; then
     --arg revision "$revision" \
     --argjson revision_dirty "$revision_dirty" \
     --arg commits_behind_head "$behind" \
+    --argjson input_age_days "$inputs" \
     '{
       host: $host,
       generation: $generation,
@@ -128,6 +153,7 @@ if [ "$json" = true ]; then
       # tonumber? is empty for the string "null"; // null keeps the field in
       # the document instead of dropping the whole object.
       flake_lock_age_days: ($lock_age_days | tonumber? // null),
+      input_age_days: $input_age_days,
       dirty_files: ($dirty_files | tonumber),
       free_gib: ($free_gib | tonumber),
       nix_store: $nix_store,
@@ -155,6 +181,10 @@ if [ "$age" = null ]; then
   say "flake.lock  unknown age"
 else
   say "flake.lock  ${age} day(s) old"
+fi
+# Oldest pinned revision first; the JSON has every input.
+if [ "$inputs" != null ] && [ "$inputs" != "{}" ]; then
+  say "inputs      $(jq -r 'to_entries | sort_by(-.value, .key) | map("\(.key) \(.value)d") | join(", ")' <<<"$inputs")"
 fi
 say "repo        ${dirty} uncommitted file(s)"
 say "disk        ${disk} GiB free, /nix $(nix_size)"
