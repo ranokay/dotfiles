@@ -195,7 +195,7 @@ printf 'ok %s\n' "$name"
 # with symlinks resolved. The fixture's git reads no machine configuration.
 name="a linked worktree runs its own tasks on its own checkout"
 export GIT_CONFIG_GLOBAL=$scratch/gitconfig GIT_CONFIG_NOSYSTEM=1
-: >"$GIT_CONFIG_GLOBAL"
+printf '[init]\n\tdefaultBranch = main\n' >"$GIT_CONFIG_GLOBAL"
 home=$scratch/home
 mkdir -p "$home/dotfiles/mise-tasks/mac"
 cp "$lib" "$home/dotfiles/mise-tasks/mac/_lib"

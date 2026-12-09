@@ -150,6 +150,11 @@ in
       gnugrep
       jq
     ];
+    # git reads no configuration from the machine that builds the check.
+    env = {
+      GIT_CONFIG_GLOBAL = "/dev/null";
+      GIT_CONFIG_NOSYSTEM = "1";
+    };
   };
   taps = shellTest "taps" { files = [ tasks ]; };
   homebrew-cleanup = shellTest "homebrew-cleanup" {

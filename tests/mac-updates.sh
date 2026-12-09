@@ -49,11 +49,11 @@ mkdir -p "$running"
 commit=0123456789abcdef0123456789abcdef01234567
 printf '{"configurationRevision":"%s"}\n' "$commit" >"$running/darwin-version.json"
 
-run() { # json(true|false) → prints output, sets $code; runs in RUN_DIR
+run() { # json(true|false) → prints output, sets $code; runs in RUN_DIR, else $scratch
   rm -f "$scratch/gh-calls"
   code=0
   # The ceiling keeps git from reading a repository above $scratch.
-  out=$(cd "${RUN_DIR:-.}" && usage_json=$1 MAC_NO_PROFILE_PATH=1 NO_COLOR=1 MAC_GH="$gh" \
+  out=$(cd "${RUN_DIR:-$scratch}" && usage_json=$1 MAC_NO_PROFILE_PATH=1 NO_COLOR=1 MAC_GH="$gh" \
     GIT_CEILING_DIRECTORIES="$scratch" MAC_DOTFILES="$repo" MAC_RUNNING_SYSTEM="$running" \
     bash "$task" 2>"$scratch/stderr") || code=$?
 }
@@ -207,5 +207,11 @@ RUN_DIR=$scratch/linked run false
 [ "$code" = 1 ] || fail "worktree behind" "exit $code, want 1"
 [ "$out" = $'update PRs  none open\nmain        applied\ncheckout    4 commit(s) behind main; update this worktree\'s branch with git' ] ||
   fail "worktree behind text" "[$out]"
+# Level, a worktree reads as any level checkout, with no --pull hint.
+STUB_CHECKOUT_AHEAD=0
+RUN_DIR=$scratch/linked run false
+[ "$code" = 0 ] || fail "worktree level" "exit $code, want 0"
+[ "$out" = $'update PRs  none open\nmain        applied\ncheckout    not behind main' ] ||
+  fail "worktree level text" "[$out]"
 
 printf 'ok mac updates\n'
