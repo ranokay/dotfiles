@@ -33,6 +33,9 @@ export NOM=${MAC_NOM:-nom}
 # gum draws prompts and spinners, only on a terminal (ADR 0010); MAC_GUM is
 # the fixtures' stand-in.
 export GUM=${MAC_GUM:-gum}
+# macOS's plist reader, for the version a self-updating app reports; MAC_PLUTIL
+# is the fixtures' stand-in.
+export PLUTIL=${MAC_PLUTIL:-/usr/bin/plutil}
 
 # Color only for a terminal, never with NO_COLOR (no-color.org), always with
 # CLICOLOR_FORCE; the fixtures run with NO_COLOR=1.
@@ -472,6 +475,106 @@ activation_bundle_line() { # system store path
   local activate=$1/activate
   [ -f "$activate" ] || return 0
   grep -m1 'brew bundle --file=' "$activate" 2>/dev/null || true
+}
+
+# The declared casks whose version in the closure's pinned taps differs from
+# the one installed: what `brew bundle` upgrades at activation now that
+# onActivation.upgrade is on (ADR 0007). It follows `brew outdated --cask`
+# without --greedy: a cask with no fixed version (:latest) is skipped, and a
+# cask not installed yet is an install, not an upgrade. A cask that updates
+# itself (auto_updates) counts only when its app reports a version older than
+# the pin, the core of brew's own check; one whose app cannot be read is
+# skipped, as brew skips what it cannot compare. The first `version` and
+# `app` lines are read, so per-architecture casks may differ from brew's
+# answer; apply's brew is authoritative.
+# Prints cask<TAB>installed<TAB>pinned, nothing for a closure that does not
+# upgrade; returns 1 when the closure's Brewfile or pinned taps are
+# unreadable, so the set is unknown.
+cask_upgrades() { # system store path
+  local closure=$1 line brewfile setup taps index cask token file pinned installed
+  local room=${MAC_CASKROOM:-/opt/homebrew/Caskroom}
+  line=$(activation_bundle_line "$closure")
+  case " $line " in
+    "  ") return 0 ;;
+    *" --no-upgrade "*) return 0 ;;
+  esac
+  brewfile=$(printf '%s\n' "$line" | sed -n "s/.*--file='\([^']*\)'.*/\1/p" | head -n 1)
+  [ -n "$brewfile" ] && [ -r "$brewfile" ] || return 1
+  setup=$(grep -o "[^ \"']*-setup-homebrew" "$closure/activate" 2>/dev/null | head -n 1) || true
+  [ -n "$setup" ] && [ -r "$setup" ] || return 1
+  taps=$(taps_link_target "$setup")
+  [ -n "$taps" ] && [ -d "$taps" ] || return 1
+  # One walk of the taps, not one per cask: homebrew-cask holds thousands.
+  index=$(find "$taps/" -path '*/Casks/*' -name '*.rb' 2>/dev/null)
+  while IFS= read -r cask; do
+    token=${cask##*/}
+    [ -d "$room/$token" ] || continue
+    file=$(printf '%s\n' "$index" | awk -v want="$token.rb" '{ n = split($0, part, "/") } part[n] == want { print; exit }')
+    [ -n "$file" ] || continue
+    pinned=$(sed -n 's/^[[:space:]]*version "\([^"]*\)".*/\1/p' "$file" | head -n 1)
+    [ -n "$pinned" ] || continue
+    installed=$(find "$room/$token" -mindepth 1 -maxdepth 1 ! -name '.*' -exec basename {} \; | sort -V | tail -n 1)
+    [ -n "$installed" ] && [ "$installed" != "$pinned" ] || continue
+    if grep -Eq '^[[:space:]]*auto_updates true' "$file"; then
+      installed=$(app_behind_pin "$file" "${pinned%%,*}") || continue
+    fi
+    printf '%s\t%s\t%s\n' "$cask" "$installed" "$pinned"
+  done < <(sed -n 's/^cask "\([^"]*\)".*/\1/p' "$brewfile")
+  return 0
+}
+
+# A self-updating cask's app version when it is older than the pinned one:
+# its bundle version or short version equal to the pin means the app updated
+# itself there, and one that does not sort below the pin is newer. Returns 1
+# for those and for an app it cannot read.
+app_behind_pin() { # cask-file pinned-short-version
+  local app plist short build
+  app=$(sed -n 's/^[[:space:]]*app "\([^"]*\.app\)".*/\1/p' "$1" | head -n 1)
+  [ -n "$app" ] || return 1
+  plist=${MAC_APPLICATIONS:-/Applications}/$app/Contents/Info.plist
+  [ -r "$plist" ] || return 1
+  short=$("$PLUTIL" -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || short=
+  build=$("$PLUTIL" -extract CFBundleVersion raw "$plist" 2>/dev/null) || build=
+  [ -n "$short" ] && [ "$short" != "$2" ] && [ "$build" != "$2" ] || return 1
+  version_older "$short" "$2" || return 1
+  printf '%s\n' "$short"
+}
+
+# Whether version a is older than b, in brew's order: runs of digits and of
+# letters compare in turn, digits by value, letters as text, a number above
+# letters (02 is newer than stable_02), and a missing run as 0 against a
+# number but newer than letters (1.0b is older than 1.0).
+version_older() { # a b
+  awk -v a="$1" -v b="$2" '
+    function runs(v, out,   n) {
+      n = 0
+      while (match(v, /[0-9]+|[A-Za-z]+/)) {
+        out[++n] = substr(v, RSTART, RLENGTH)
+        v = substr(v, RSTART + RLENGTH)
+      }
+      return n
+    }
+    function numeric(t) { return t ~ /^[0-9]+$/ }
+    BEGIN {
+      na = runs(a, x); nb = runs(b, y)
+      n = na > nb ? na : nb
+      for (i = 1; i <= n; i++) {
+        p = (i <= na) ? x[i] : ""; q = (i <= nb) ? y[i] : ""
+        if (p == q) continue
+        if (p == "") { if (numeric(q)) { if (q + 0 == 0) continue; exit 0 } exit 1 }
+        if (q == "") { if (numeric(p)) { if (p + 0 == 0) continue; exit 1 } exit 0 }
+        if (numeric(p) && numeric(q)) { if (p + 0 == q + 0) continue; exit (p + 0 < q + 0) ? 0 : 1 }
+        if (numeric(p)) exit 1
+        if (numeric(q)) exit 0
+        exit (p < q) ? 0 : 1
+      }
+      exit 1
+    }'
+}
+
+# cask_upgrades' rows as one line: "alpha (1.0 -> 1.1) beta (2 -> 3)".
+upgrade_text() {
+  awk -F '\t' 'NF == 3 { printf "%s%s (%s -> %s)", sep, $1, $2, $3; sep = " " } END { if (sep) print "" }'
 }
 
 # The Homebrew removal set belongs to a system closure: its activate script

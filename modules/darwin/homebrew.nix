@@ -56,7 +56,13 @@ in
       # Store apps too. It is on ([ADR 0007](../../docs/adr/0007-homebrew.md)).
       cleanup = if vars.homebrewZap then "zap" else "none";
       autoUpdate = false;
-      upgrade = false;
+      # Installed casks move to the version the pinned taps carry, so the
+      # update PR that bumps the taps upgrades them at the next apply. No cask
+      # is greedy: one that updates itself is upgraded only while its app is
+      # older than the pin, never reinstalled over a newer self-update, and
+      # a :latest cask is left alone. Outdated App Store apps upgrade through
+      # mas in the same step.
+      upgrade = true;
     };
 
     # Same names as nix-homebrew.taps, the alignment its README documents.

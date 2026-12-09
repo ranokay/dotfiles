@@ -26,6 +26,10 @@ fi
 # then activate that same closure. Evaluating the flake again here could
 # activate a system whose removals were never shown.
 cleanup_guard "$next" "$allow"
+# The upgrades need no confirmation, only a mention: they are why an apply
+# with no package changes can still take a while.
+upgrades=$(cask_upgrades "$next" | upgrade_text) || upgrades=
+[ -z "$upgrades" ] || say "casks to upgrade: $upgrades"
 activate_system "$next"
 
 # Doctor findings (1) are information; an error (2) is still an error.

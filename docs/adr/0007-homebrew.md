@@ -24,6 +24,15 @@ explicit trust, so the CompressO cask is declared in
 `nix-homebrew.trust.casks`. Cask versions then move only when the weekly
 update PR bumps those inputs ([ADR 0005](0005-updates.md)).
 
+`onActivation.upgrade` is on, so the next `mac apply` after such a bump
+moves the installed casks to the pinned versions instead of leaving them at
+whatever version first installed them. No cask is greedy: brew upgrades a
+cask that updates itself (`auto_updates`) only while its app is older than
+the pin, and leaves `:latest` casks alone. The same `brew bundle` step runs
+`mas upgrade` for outdated App Store apps, which needs the App Store sign-in
+`masApps` already requires. `mac diff` lists the cask upgrades under
+`casks to upgrade`, and `mac apply` names them before it activates.
+
 `onActivation.cleanup` is `"zap"` (`vars.homebrewZap`). It was flipped for
 [#25](https://github.com/ranokay/dotfiles/issues/25) after the inventory
 landed and the zap audit found nothing installed that cleanup would remove.

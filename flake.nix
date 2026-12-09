@@ -21,7 +21,8 @@
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
 
     # The taps are the cask catalog, so their revisions are part of the pin:
-    # a cask version moves only when an update PR bumps these inputs
+    # the weekly update PR bumps these inputs, and the next `mac apply`
+    # upgrades the installed casks to the pinned versions
     # ([ADR 0007](docs/adr/0007-homebrew.md)). CompressO is the one declared
     # cask outside homebrew-cask.
     homebrew-core = {

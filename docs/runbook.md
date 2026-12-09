@@ -138,7 +138,7 @@ the next boot.
 
 ```zsh
 mac doctor      # expect warnings for anything still manual
-mac diff        # expect no drift, "casks to zap: none", "formulae to uninstall: none", "taps to untap: none", "App Store apps to uninstall: none"
+mac diff        # expect no drift, "casks to zap: none", "casks to upgrade: none", "formulae to uninstall: none", "taps to untap: none", "App Store apps to uninstall: none"
 ls -la /opt/homebrew/Library/Taps                     # store links, not git checkouts
 print -l $path | head -3                              # Nix first, no mise shims
 (cd ~/Developer/factory && print -l $path | head -3)  # project tools first

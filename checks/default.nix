@@ -95,8 +95,10 @@ in
     files = [ tasks ];
     tools = with pkgs; [
       coreutils
+      findutils
       gawk
       gnugrep
+      gnused
       jq
     ];
   };
