@@ -140,11 +140,14 @@ jq -e '.apps | any(.name == "atuin")' "$generated" >/dev/null || fail generated 
 # Every hand-installed app doctor accepts is in the Map, at its line in the
 # list, and nothing else claims that file.
 : "${MAC_GENERATED_EXPECTED:?set MAC_GENERATED_EXPECTED to the generated expected.json}"
-jq -e --slurpfile expected "$MAC_GENERATED_EXPECTED" '
-  [.apps[] | select(.file == "modules/home/mac/manual-apps.nix")] as $listed
-  | ($listed | length > 0)
-  and ($listed | all(.kind == "app" and .source == "manual" and (.line | type == "number")))
-  and (($listed | map(.name) | sort) == ($expected[0].manualApps | sort))
-' "$generated" >/dev/null || fail generated "the manual apps differ from manual-apps.nix"
+listed='[.apps[] | select(.file == "modules/home/mac/manual-apps.nix")]'
+jq -e "$listed | length > 0" "$generated" >/dev/null || fail generated "lists no app from manual-apps.nix"
+jq -e "$listed | all(.kind == \"app\" and .source == \"manual\")" "$generated" >/dev/null ||
+  fail generated "lists a manual-apps.nix entry that is not a manual app"
+jq -e "$listed | all(.line | type == \"number\")" "$generated" >/dev/null ||
+  fail generated "cannot place a manual-apps.nix entry on its line"
+jq -e --slurpfile expected "$MAC_GENERATED_EXPECTED" \
+  "($listed | map(.name) | sort) == (\$expected[0].manualApps | sort)" "$generated" >/dev/null ||
+  fail generated "the manual apps differ from the expectations' manualApps"
 
 echo "mac-inventory: ok"

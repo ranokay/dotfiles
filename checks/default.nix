@@ -182,6 +182,7 @@ in
   doctor-apps = shellTest "doctor-apps" {
     files = [ tasks ];
     tools = with pkgs; [
+      coreutils
       gawk
       gnugrep
       gnused
