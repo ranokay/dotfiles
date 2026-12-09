@@ -205,25 +205,23 @@ check_apps() {
     return
   fi
   # A name is a plain string or a { target } object; a path keeps its last
-  # component, so a delete path matches the bundle it removes. Each read
-  # stands alone, so a failure is unknown and never leaves a file missing.
+  # component, so a delete path matches the bundle it removes. One read
+  # tags each line as an app name or a quit bundle ID, so a failure is
+  # unknown before either list exists.
   if ! jq -r '
     def names: (if type == "array" then .[] else . end)
       | (if type == "object" then .target? else . end) | strings | sub(".*/"; "");
     .casks[].artifacts[] | objects
-    | (.app // empty | names), (.suite // empty | names),
-      (.uninstall // empty | .[] | objects | .delete // empty | names)
-  ' "$work/cask-info" 2>/dev/null | sort -u >"$work/cask-app-names"; then
+    | ((.app // empty | names), (.suite // empty | names),
+        (.uninstall // empty | .[] | objects | .delete // empty | names) | "name\t\(.)"),
+      (.uninstall // empty | .[] | objects | .quit // empty
+        | (if type == "array" then .[] else . end) | strings | "id\t\(.)")
+  ' "$work/cask-info" >"$work/cask-apps" 2>/dev/null; then
     unknown apps "brew info --installed --cask printed no readable JSON"
     return
   fi
-  if ! jq -r '
-    .casks[].artifacts[] | objects | .uninstall // empty | .[] | objects
-    | .quit // empty | (if type == "array" then .[] else . end) | strings
-  ' "$work/cask-info" 2>/dev/null | sort -u >"$work/cask-app-ids"; then
-    unknown apps "brew info --installed --cask printed no readable JSON"
-    return
-  fi
+  awk -F'\t' '$1 == "name" { print $2 }' "$work/cask-apps" | sort -u >"$work/cask-app-names"
+  awk -F'\t' '$1 == "id" { print $2 }' "$work/cask-apps" | sort -u >"$work/cask-app-ids"
   jq -r '.manualApps[]' "$EXPECTED" | sort -u >"$work/manual-apps"
   while IFS= read -r dir; do
     [ -d "$dir" ] || continue

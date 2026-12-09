@@ -123,6 +123,11 @@ row apps "brew missing" unknown "brew missing at $work/bin/no-brew" null MAC_BRE
 row apps "brew info fails" unknown "brew info --installed --cask failed" null STUB_BREW_FAILS=1
 row apps "brew info prints no JSON" unknown "brew info --installed --cask printed no readable JSON" null \
   STUB_CASK_INFO="$work/broken.json"
+# Valid JSON in a shape the read cannot walk is unknown too, never a scan
+# against half a list.
+printf '%s\n' '{"casks":[{"artifacts":[{"uninstall":5}]}]}' >"$work/bad-uninstall.json"
+row apps "an uninstall stanza is not a list" unknown \
+  "brew info --installed --cask printed no readable JSON" null STUB_CASK_INFO="$work/bad-uninstall.json"
 
 # --- login ---
 
