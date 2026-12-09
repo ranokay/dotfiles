@@ -50,8 +50,13 @@ open PR instead of opening another. When `main` already holds the change, the
 next run closes the PR and deletes its branch (`delete-branch: true`).
 
 The default-branch ruleset requires the `check` status, so an update PR cannot
-merge before the closure build passes. The two updater PRs are merged by hand;
-their workflows do not enable auto-merge.
+merge before the closure build passes. The daily PR enables auto-merge
+(squash) with the App token, so it merges once `check` passes and its review
+threads are resolved; merging changes no Mac until `mac apply`, which shows
+the diff first. It carries llm-agents and the pinned mise, hk, Periphery Pro
+and macbar releases, so a new macbar release reaches the Mac at the next
+`mac apply` without a review. The weekly flake-inputs PR moves nixpkgs and
+the taps, and stays merged by hand.
 
 Renovate is scoped to GitHub Actions only (`enabledManagers:
 ["github-actions"]`, `nix` disabled) and pins every action by digest with its
@@ -93,7 +98,8 @@ Built ([#6](https://github.com/ranokay/dotfiles/issues/6)): the two workflows,
 the `GH_TOKEN_FOR_UPDATES` requirement, and the Actions-only Renovate config.
 The default-branch ruleset that requires `check` is applied by ranokay after
 the PR merges, because repository settings need `repo-settings.py --apply` or
-`gh api`; update PRs are merged by hand. [`mac update`](../../mise-tasks/mac/update)
+`gh api`; update PRs were merged by hand until the daily one began to merge
+itself. [`mac update`](../../mise-tasks/mac/update)
 still runs `nix flake update` and activation only; it never commits or pushes.
 [#5](https://github.com/ranokay/dotfiles/issues/5) removed the nightly launchd
 `agents-update` job, so nothing on the Mac updates or activates unattended.
