@@ -13,7 +13,9 @@ in
     enableMcpIntegration = true;
 
     settings = {
-      includeCoAuthoredBy = false;
+      # Commits and PRs carry no Claude trailer, PR text or session link;
+      # `false` turns off all three (Claude Code 2.1.281 or later).
+      attribution = false;
       cleanupPeriodDays = 30;
     };
   };

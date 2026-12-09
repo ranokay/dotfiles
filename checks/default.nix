@@ -82,6 +82,15 @@ in
     tools = [ pkgs.jq ];
     env.MAC_EXPECTED = expected;
   };
+  mac-clean = shellTest "mac-clean" {
+    files = [ tasks ];
+    tools = with pkgs; [
+      coreutils
+      findutils
+      jq
+    ];
+    env.MAC_EXPECTED = expected;
+  };
   mac-diff = shellTest "mac-diff" {
     files = [ tasks ];
     tools = with pkgs; [
@@ -106,6 +115,7 @@ in
     files = [ tasks ];
     tools = [ pkgs.jq ];
   };
+  mac-update = shellTest "mac-update" { files = [ tasks ]; };
   mac-status = shellTest "mac-status" {
     files = [ tasks ];
     tools = with pkgs; [

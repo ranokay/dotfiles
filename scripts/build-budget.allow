@@ -34,6 +34,7 @@
 ^home-manager-agents$                                # generated launchd agents directory
 ^home-manager-agent-domains$                         # generated agent domain list
 ^home-manager-agent-restart-triggers$                # generated restart-trigger list
+^launchd-restart-triggers\.json$                     # generated launchd restart-trigger list
 ^home-manager-applications$                          # generated application links
 ^home-manager-fonts$                                 # generated font links
 ^hm_\.\.zprofile$                                    # Home Manager link for ~/.zprofile
@@ -59,6 +60,7 @@
 ^launchd-empty-restart-triggers\.json$               # generated empty trigger list
 ^claude-code-settings\.json$                         # generated Claude Code settings
 ^gh-config\.yml$                                     # generated GitHub CLI config
+^atuin-config$                                        # generated ~/.config/atuin/config.toml
 ^mise-config$                                        # generated mise config
 ^starship-config$                                    # generated starship config
 ^brew$                                               # nix-homebrew brew launcher

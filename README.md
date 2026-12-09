@@ -98,8 +98,10 @@ changes only when you run `mac apply`.
 - **Undeclared means removed.** `mac apply` uninstalls casks (with their data)
   and App Store apps the configuration doesn't list, after showing you the
   list ([ADR 0007](docs/adr/0007-homebrew.md)).
-- **No global runtimes.** Language runtimes come from each project's own
-  `mise.toml` ([ADR 0008](docs/adr/0008-runtimes-and-path.md)).
+- **Runtimes have one owner.** The few runtimes the machine needs everywhere
+  come from Nix; a project's own `mise.toml` pins the ones it builds with, and
+  mise puts them first inside that project
+  ([ADR 0008](docs/adr/0008-runtimes-and-path.md)).
 - **App state stays mutable.** Settings and sessions that apps own are rebuilt
   by hand, never snapshotted
   ([ADR 0013](docs/adr/0013-app-state.md)).
@@ -126,14 +128,14 @@ linters and pinned binaries, is in [AGENTS.md](AGENTS.md#adding-things).
    ```sh
    git clone https://github.com/ranokay/dotfiles.git ~/dotfiles
    cd ~/dotfiles
-   nix run .#darwin-rebuild -- switch --flake .#mac
+   sudo nix run .#darwin-rebuild -- switch --flake .#mac
    ```
 
 3. `mac restore` walks the rest of the runbook, and `mac manual` prints what
    only you can do.
 
-The [restore runbook](docs/runbook.md) has every step, including adopting apps
-that are already installed.
+The [restore runbook](docs/runbook.md) has every step, from a wiped disk to a
+verified machine.
 
 ## Where things live
 
