@@ -57,6 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/bump-release.sh all
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        id: pr
         with:
           token: ${{ steps.app-token.outputs.token }}
           # Commit through the API so GitHub signs it as the App's bot: the
@@ -75,4 +76,14 @@ jobs:
           body: |
             The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise, hk, Periphery Pro and macbar releases.
 
-            `check` runs on this PR because the update App authored it, and GitHub signed its commit. Merge by hand after it is green.
+            `check` runs on this PR because the update App authored it, and GitHub signed its commit. It squash-merges itself once `check` passes and its review threads are resolved; merging changes no Mac until `mac apply`.
+      # The daily PR merges itself: the default-branch ruleset still holds it
+      # until `check` passes and every review thread is resolved, and merging
+      # changes no Mac until `mac apply` (ADR 0005). The weekly flake-inputs
+      # PR stays manual. The App token enables it, as the PR's author.
+      - name: Merge once check passes
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash
