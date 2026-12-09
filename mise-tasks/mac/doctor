@@ -567,12 +567,19 @@ check_xcode() {
   if [ "${MAC_FIXTURE:-0}" = 1 ]; then select=${MAC_XCODE_SELECT:-$select}; fi
   app=$(expected '.xcode')
   developer=$app/Contents/Developer
-  if [ ! -d "$developer" ]; then
+  if [ ! -e "$app" ]; then
     ok xcode "no Xcode at $app; the Command Line Tools serve"
     return
   fi
-  selected=$("$select" -p 2>/dev/null) || selected=
-  [ "$selected" = "$developer" ] || findings+=("xcode-select points at ${selected:-nothing}")
+  if [ ! -d "$developer" ]; then
+    warn xcode "$app has no Contents/Developer; reinstall Xcode"
+    return
+  fi
+  if selected=$("$select" -p 2>/dev/null); then
+    [ "${selected%/}" = "$developer" ] || findings+=("xcode-select points at ${selected:-nothing}")
+  else
+    findings+=("xcode-select -p failed")
+  fi
   "$developer/usr/bin/xcodebuild" -checkFirstLaunchStatus >/dev/null 2>&1 ||
     findings+=("its system components are missing or stale")
   if [ ${#findings[@]} -eq 0 ]; then

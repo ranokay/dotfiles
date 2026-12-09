@@ -9,9 +9,17 @@ let
   developer = "${vars.xcode}/Contents/Developer";
 in
 {
+  assertions = [
+    {
+      assertion = lib.hasPrefix "/" vars.xcode && lib.hasSuffix ".app" vars.xcode;
+      message = "vars.xcode must be an absolute path to an .app bundle, not ${vars.xcode}";
+    }
+  ];
+
   system.activationScripts.postActivation.text = lib.mkAfter ''
     if [ -d ${lib.escapeShellArg developer} ]; then
-      if [ "$(/usr/bin/xcode-select -p 2>/dev/null)" != ${lib.escapeShellArg developer} ]; then
+      xcode_selected=$(/usr/bin/xcode-select -p 2>/dev/null || true)
+      if [ "''${xcode_selected%/}" != ${lib.escapeShellArg developer} ]; then
         echo >&2 "selecting Xcode..."
         /usr/bin/xcode-select -s ${lib.escapeShellArg developer} ||
           echo >&2 "warning: xcode-select failed (exit $?); mac doctor will report it"

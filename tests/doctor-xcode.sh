@@ -26,6 +26,7 @@ mkdir -p "$work/bin"
 cat >"$work/bin/xcode-select" <<'EOF'
 #!/usr/bin/env bash
 [ "$*" = -p ] || exit 2
+[ -z "${STUB_SELECT_FAILS:-}" ] || exit 1
 printf '%s\n' "$STUB_SELECTED"
 EOF
 chmod +x "$work/bin/xcode-select"
@@ -49,6 +50,8 @@ row() { # name want-status want-detail [env...]
 }
 
 row "no Xcode" ok "no Xcode at $app; the Command Line Tools serve"
+mkdir -p "$app/Contents"
+row "Xcode without its Developer directory" warn "$app has no Contents/Developer; reinstall Xcode"
 
 # The stub xcodebuild answers -checkFirstLaunchStatus with $STUB_FIRST_LAUNCH.
 mkdir -p "$developer/usr/bin"
@@ -61,6 +64,11 @@ chmod +x "$developer/usr/bin/xcodebuild"
 
 row "selected and installed" ok "$app is selected and its system components are installed" \
   STUB_SELECTED="$developer"
+row "selected with a trailing slash" ok "$app is selected and its system components are installed" \
+  STUB_SELECTED="$developer/"
+row "xcode-select fails" warn \
+  "xcode-select -p failed; mac apply selects Xcode and runs its first launch" \
+  STUB_SELECT_FAILS=1
 row "stale components" warn \
   "its system components are missing or stale; mac apply selects Xcode and runs its first launch" \
   STUB_SELECTED="$developer" STUB_FIRST_LAUNCH=1
