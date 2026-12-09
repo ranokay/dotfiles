@@ -49,12 +49,13 @@ mkdir -p "$running"
 commit=0123456789abcdef0123456789abcdef01234567
 printf '{"configurationRevision":"%s"}\n' "$commit" >"$running/darwin-version.json"
 
-run() { # json(true|false) → prints output, sets $code
+run() { # json(true|false) → prints output, sets $code; runs in RUN_DIR
   rm -f "$scratch/gh-calls"
   code=0
   # The ceiling keeps git from reading a repository above $scratch.
-  out=$(usage_json=$1 MAC_NO_PROFILE_PATH=1 NO_COLOR=1 MAC_GH="$gh" GIT_CEILING_DIRECTORIES="$scratch" \
-    MAC_DOTFILES="$repo" MAC_RUNNING_SYSTEM="$running" bash "$task" 2>"$scratch/stderr") || code=$?
+  out=$(cd "${RUN_DIR:-.}" && usage_json=$1 MAC_NO_PROFILE_PATH=1 NO_COLOR=1 MAC_GH="$gh" \
+    GIT_CEILING_DIRECTORIES="$scratch" MAC_DOTFILES="$repo" MAC_RUNNING_SYSTEM="$running" \
+    bash "$task" 2>"$scratch/stderr") || code=$?
 }
 
 expect() { # name want-code want-json
@@ -191,5 +192,18 @@ run false
   fail "checkout unknown to GitHub text" "[$out]"
 STUB_PRS=fail STUB_CHECKOUT_AHEAD=0
 expect "offline with a commit" 2 '{"prs":null,"commits_behind_main":null,"checkout_behind_main":null}'
+
+# In a linked worktree the checkout is the worktree, and `mac apply --pull`
+# refuses there, so the advice names git instead.
+: >"$repo/flake.nix"
+git -C "$repo" add flake.nix
+git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
+  commit -q -m flake
+git -C "$repo" worktree add -q --detach "$scratch/linked" 2>/dev/null
+STUB_HEAD=$(git -C "$scratch/linked" rev-parse HEAD)
+STUB_PRS='[]' STUB_AHEAD=0 STUB_CHECKOUT_AHEAD=4
+RUN_DIR=$scratch/linked run false
+[ "$out" = $'update PRs  none open\nmain        applied\ncheckout    4 commit(s) behind main; update this worktree\'s branch with git' ] ||
+  fail "worktree behind text" "[$out]"
 
 printf 'ok mac updates\n'

@@ -14,9 +14,12 @@ fi
 # The root of the linked git worktree the current directory is in, when it
 # belongs to the repository of the checkout given, is not that checkout and
 # holds a flake. mac-cli.sh has the same function and calls it with the same
-# checkout, so mac runs the tasks of the directory they then read.
+# checkout, so mac runs the tasks of the directory they then read;
+# tests/mac-cli.sh runs both on each case. An empty checkout is none: git -C
+# '' would ask the current directory.
 linked_worktree() { # checkout
   local top common home_top home_common
+  [ -n "$1" ] || return 1
   home_common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   home_top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
   common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
