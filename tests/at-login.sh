@@ -152,8 +152,12 @@ row "doctor: applied before this session" 300 ok "no setting waits for a login"
 row "doctor: applied as this session began" 200 ok "no setting waits for a login"
 row "doctor: no session start" none unknown \
   "cannot tell whether a setting waits for a login: no loginwindow start time for this user"
+unreadable="cannot tell whether a setting waits for a login: $pending_file is unreadable or has no applied stamp; the next mac apply rewrites it"
 printf 'garbage\n' >"$pending_file"
-row "doctor: an unreadable record" 100 unknown \
-  "cannot tell whether a setting waits for a login: $pending_file is unreadable or has no applied stamp; the next mac apply rewrites it"
+row "doctor: a record with no stamp" 100 unknown "$unreadable"
+printf 'applied\t200\nNSGlobalDomain KeyRepeat\n' >"$pending_file"
+chmod 000 "$pending_file"
+row "doctor: a record it cannot read" 100 unknown "$unreadable"
+chmod 600 "$pending_file"
 
 printf 'ok at-login\n'
