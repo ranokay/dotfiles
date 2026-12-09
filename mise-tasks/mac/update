@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Update the flake lock, then activate"
 #MISE quiet=true
+#USAGE flag "--allow-cleanup" help="Run Homebrew cleanup without confirming removals"
 set -euo pipefail
 TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck disable=SC1091
@@ -16,5 +17,21 @@ if interactive && has_gum; then
 else
   (cd "$DOTFILES" && "$NIX" flake update)
 fi
-"$TASK_DIR/apply"
-say "flake.lock updated in the working tree; review and commit it explicitly"
+# apply reads the same usage_allow_cleanup. The lock has already moved, so
+# every outcome says where it stands: a declined cleanup or a failed build
+# must not leave an unexplained diff behind.
+status=0
+"${MAC_APPLY:-$TASK_DIR/apply}" || status=$?
+case "$status" in
+  0) say "flake.lock updated in the working tree; review and commit it explicitly" ;;
+  1)
+    warning "flake.lock moved in the working tree, but nothing was activated"
+    warning "run mac apply to activate it, or discard it: git -C $DOTFILES checkout flake.lock"
+    exit 1
+    ;;
+  *)
+    warning "flake.lock moved in the working tree, but apply failed with exit $status"
+    warning "fix it and run mac apply, or discard it: git -C $DOTFILES checkout flake.lock"
+    exit 2
+    ;;
+esac

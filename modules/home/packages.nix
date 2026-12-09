@@ -82,10 +82,22 @@
     # (nix-index-database), so nothing indexes nixpkgs here.
     nix-index-database.comma.enable = true;
 
-    # Home Manager writes Atuin's zsh init line.
+    # Home Manager writes Atuin's zsh init line, its config and the daemon's
+    # launchd agent. Atuin's own autostart would write a plist that freezes
+    # the PATH of whichever shell started it, so it stays off.
     atuin = {
       enable = true;
       enableZshIntegration = true;
+      daemon.enable = true;
+      settings = {
+        # Enter runs the selected command instead of only editing it.
+        enter_accept = true;
+        # Fuzzy search through the daemon's in-memory index.
+        search_mode = "daemon-fuzzy";
+        sync.records = true;
+        daemon.autostart = false;
+        ai.enabled = true;
+      };
     };
   };
 }

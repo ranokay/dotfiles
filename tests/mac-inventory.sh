@@ -132,5 +132,10 @@ jq -e '
       else false end)))
 ' "$generated" >/dev/null || fail generated "does not keep the documented shape"
 run "$generated" >/dev/null || fail generated "text output exit $?"
+# Module plumbing stays out of the Map; programs the configuration enables
+# through a module stay in.
+plumbing=$(jq -r '.apps[] | select(.name | IN("hm-session-vars.sh", "darwin-rebuild", "bash-interactive", "nix-zsh-completions") or endswith("-completions")) | .name' "$generated")
+[ -z "$plumbing" ] || fail generated "lists module plumbing: $(echo "$plumbing" | paste -sd ' ' -)"
+jq -e '.apps | any(.name == "atuin")' "$generated" >/dev/null || fail generated "drops atuin, a program the configuration enables"
 
 echo "mac-inventory: ok"

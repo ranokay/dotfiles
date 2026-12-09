@@ -106,17 +106,18 @@ catalog. The other six taps the old machine carried are no longer pinned
 (`abue-ammar/tinycast`, `aprilnea/tap`, `barutsrb/tap`, `omacom/mac`,
 `periphery-pro/tap`, `withgraphite/tap`); the one installed artefact from
 them, `periphery-pro/tap/periphery-cli`, is replaced by the pinned release
-binary in [ADR 0016](0016-pinned-release-binaries.md) and removed by the
-one-time formula cleanup in [docs/runbook.md](../runbook.md). The
+binary in [ADR 0016](0016-pinned-release-binaries.md) and was removed by a
+one-time formula cleanup. The
 four font casks are gone from `homebrew.casks`; `fonts.packages` provides the
 same families. `mac diff` prints the removal set from the target closure's
 Brewfile and brew dry run, and `mac doctor` no longer repeats that list. `mac apply` and `mac update` preflight the Taps directory
-and print the move command instead of failing activation halfway; the same
-step is in [docs/runbook.md](../runbook.md), and `mac doctor` reports a
-mutable Taps directory. `tests/taps.sh` pins the preflight's two outcomes.
-The runbook also carries the one-time removal of the font casks that
-`cleanup = "none"` leaves installed, and the ordered adoption commands for the
-[#1](https://github.com/ranokay/dotfiles/issues/1) cutover.
+and print the move command instead of failing activation halfway, and
+`mac doctor` reports a mutable Taps directory. `tests/taps.sh` pins the
+preflight's two outcomes. The one-time steps of the
+[#1](https://github.com/ranokay/dotfiles/issues/1) cutover (adopting the
+installed casks, removing the formula leaves and font casks) ran once; the
+runbook keeps only the path from a wiped disk, and git history keeps the
+cutover commands.
 
 The `zap` cleanup is on ([#25](https://github.com/ranokay/dotfiles/issues/25)).
 All four preconditions held: `t3-code` was absent from `brew list --cask`,

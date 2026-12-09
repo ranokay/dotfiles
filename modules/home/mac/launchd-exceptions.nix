@@ -14,7 +14,6 @@
   "io.koito.lastfm-sync" = "Koito last.fm scrobbler";
   "org.chromium.keystone.agent" = "Chrome updater";
   "org.chromium.keystone.xpcservice" = "Chrome updater";
-  "sh.atuin.daemon" = "Atuin background daemon; Home Manager wires the shell only";
   "com.google.keystone.agent" = "Google software update";
   "com.google.keystone.xpcservice" = "Google software update";
   "com.logi.cp-dev-mgr" = "Logi Options+ agent";

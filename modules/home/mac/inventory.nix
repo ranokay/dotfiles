@@ -22,6 +22,7 @@ let
     elem
     filter
     hasPrefix
+    hasSuffix
     head
     last
     mapAttrsToList
@@ -266,14 +267,26 @@ let
     )
   ) (import manualFile);
 
-  apps = concatLists [
+  # Plumbing an input's module adds for itself, which this configuration
+  # never chose: the module's own tools (nix-darwin's darwin-rebuild, Home
+  # Manager's session variables), shell completions, the -interactive builds
+  # of the default shells, and packages with no source position at all.
+  plumbing =
+    it:
+    it.source == "unknown"
+    || (
+      it.via or null != null
+      && (it.source == it.via || hasSuffix "-completions" it.name || hasSuffix "-interactive" it.name)
+    );
+
+  apps = filter (it: !plumbing it) (concatLists [
     caskItems
     masItems
     (packageItems "package" "user" options.home.packages)
     (packageItems "package" "system" osOptions.environment.systemPackages)
     (packageItems "font" "system" osOptions.fonts.packages)
     manualItems
-  ];
+  ]);
 
   # Settings come from the three defaults files (AGENTS.md rule 4), read as
   # written: the evaluated config has the values, but only the source

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-#MISE description="Clean caches, pre-Nix state, backups and old generations"
+#MISE description="Clean caches, unused tool versions, backups, old installers and generations"
 #MISE quiet=true
 #USAGE flag "--dry-run" help="Print what would be removed and remove nothing"
 #USAGE flag "--agents" help="Remove only agent caches"
-#USAGE flag "--mise" help="Remove only pre-Nix mise installs and shims"
+#USAGE flag "--mise" help="Prune only mise tool versions no project selects, and the shims dir"
 #USAGE flag "--backups" help="Remove only *.before-nix-darwin backups"
+#USAGE flag "--installers" help="Move only .dmg and .pkg files in ~/Downloads older than the budget to the Trash"
 #USAGE flag "--generations" help="Prune old generations and collect store garbage"
 set -euo pipefail
 TASK_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -13,7 +14,7 @@ TASK_DIR=$(cd "$(dirname "$0")" && pwd)
 
 dry=${usage_dry_run:-false}
 mode=""
-for flag in agents mise backups generations; do
+for flag in agents mise backups installers generations; do
   var="usage_$flag"
   if [ "${!var:-false}" = true ]; then
     [ -z "$mode" ] || die "one clean mode at a time"
@@ -46,8 +47,14 @@ clean_agents() {
   fi
 }
 
+export MISE=${MAC_MISE:-mise}
+export TRASH=${MAC_TRASH:-/usr/bin/trash}
+
+# `mise prune` deletes the tool versions no tracked config selects, so a
+# project's pinned tools stay installed. The shims dir is pre-Nix state:
+# mise activates without shims here (modules/home/packages.nix).
 clean_mise() {
-  local data=${MISE_DATA_DIR:-$HOME/.local/share/mise} dir size total=0
+  local data=${MISE_DATA_DIR:-$HOME/.local/share/mise} size
   case "$data" in
     / | "$HOME")
       die "refusing to clean mise data at $data"
@@ -63,23 +70,21 @@ clean_mise() {
   case ":$PATH:" in
     *"/mise/shims:"*) warning "this shell still has the mise shims dir on PATH; run 'exec zsh' when done" ;;
   esac
-  for dir in "$data/installs" "$data/shims"; do
-    [ -e "$dir" ] || continue
-    size=$(size_kib "$dir")
-    total=$((total + ${size:-0}))
-    remove_path "$dir" "$((size / 1024)) MiB"
-  done
   if [ "$dry" = true ]; then
-    say "dry run: would free $((total / 1024)) MiB"
+    "$MISE" prune --dry-run || die "mise prune --dry-run failed"
   else
-    say "freed $((total / 1024)) MiB; mise recreates installs only for projects that declare tools"
+    "$MISE" prune || die "mise prune failed"
+  fi
+  if [ -e "$data/shims" ]; then
+    size=$(size_kib "$data/shims")
+    remove_path "$data/shims" "$((${size:-0} / 1024)) MiB"
   fi
 }
 
 clean_backups() {
   local file found=0
-  # Only the two places Home Manager has ever written a backup: $HOME itself
-  # and ~/.config. Walking all of $HOME would crawl ~/Library.
+  # Only the places Home Manager writes a backup: $HOME itself, ~/.config
+  # and ~/.ssh. Walking all of $HOME would crawl ~/Library.
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     found=1
@@ -87,8 +92,36 @@ clean_backups() {
   done < <(
     find "$HOME" -maxdepth 1 -name '*.before-nix-darwin' -type f -print 2>/dev/null
     find "$HOME/.config" -name '*.before-nix-darwin' -type f -print 2>/dev/null
+    find "$HOME/.ssh" -maxdepth 1 -name '*.before-nix-darwin' -type f -print 2>/dev/null
   )
   [ "$found" -eq 1 ] || say "no *.before-nix-darwin files found"
+}
+
+# Disk images and packages a download left behind. Doctor runs in the
+# background under macbar and never reads ~/Downloads, which macOS guards
+# with a privacy prompt; clean runs from a terminal. Files go to the Trash,
+# not straight to deletion: they are the user's downloads.
+old_installers() {
+  local age_days
+  need_expected
+  age_days=$(expected '.budgets.installerAgeDays')
+  [ -d "$HOME/Downloads" ] || return 0
+  find "$HOME/Downloads" -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.pkg' \) -mtime +"$age_days" -print 2>/dev/null
+}
+
+clean_installers() {
+  local file found=0
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    found=1
+    if [ "$dry" = true ]; then
+      say "would move $file to the Trash"
+    else
+      say "moving $file to the Trash"
+      "$TRASH" "$file" || warning "could not move $file to the Trash"
+    fi
+  done < <(old_installers)
+  [ "$found" -eq 1 ] || say "no installers older than $(expected '.budgets.installerAgeDays') days in ~/Downloads"
 }
 
 # nh applies ADR 0015's retention to every profile: the newest N generations
@@ -116,6 +149,7 @@ case "$mode" in
   agents) clean_agents ;;
   mise) clean_mise ;;
   backups) clean_backups ;;
+  installers) clean_installers ;;
   generations) clean_generations ;;
   "")
     if [ "$dry" = true ]; then
@@ -125,6 +159,8 @@ case "$mode" in
       /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warning "brew cleanup failed"
     fi
     clean_generations
+    count=$(old_installers | wc -l | tr -d ' ')
+    [ "$count" -eq 0 ] || say "$count installer(s) older than $(expected '.budgets.installerAgeDays') days in ~/Downloads; mac clean --installers moves them to the Trash"
     say "free space now: $(free_gib) GiB"
     ;;
 esac

@@ -433,10 +433,11 @@ check_manual() {
 
 # Loose binaries under the manual exceptions in docs/manual.md. The names
 # doctor tolerates come from modules/home/mac/manual-binaries.nix via the JSON.
+# Old installers in ~/Downloads are `mac clean --installers`' job: macOS
+# guards that folder, and doctor runs in the background under macbar.
 check_installers() {
-  local dir file name stale=() downloads manual age_days
+  local dir file name stale=() manual
   manual=$(jq -r '.manualBinaries[]' "$EXPECTED")
-  age_days=$(expected '.budgets.installerAgeDays')
   for dir in "$HOME/.local/bin" "$HOME/.bun/bin" "$HOME/.opencode/bin"; do
     [ -d "$dir" ] || continue
     for file in "$dir"/*; do
@@ -449,15 +450,10 @@ check_installers() {
       fi
     done
   done
-  downloads=$(find "$HOME/Downloads" -maxdepth 1 \( -name '*.dmg' -o -name '*.pkg' \) -mtime +"$age_days" 2>/dev/null | wc -l | tr -d ' ')
-  if [ ${#stale[@]} -eq 0 ] && [ "$downloads" -eq 0 ]; then
-    ok installers "0 stale loose binaries, 0 installers older than $age_days days"
+  if [ ${#stale[@]} -eq 0 ]; then
+    ok installers "0 stale loose binaries"
   else
-    local loose="none"
-    if [ ${#stale[@]} -gt 0 ]; then
-      loose=$(printf '%s\n' "${stale[@]}" | sort -u | paste -sd ' ' -)
-    fi
-    warn installers "loose: $loose; installers older than $age_days days: $downloads"
+    warn installers "loose: $(printf '%s\n' "${stale[@]}" | sort -u | paste -sd ' ' -)"
   fi
 }
 
