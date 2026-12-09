@@ -168,7 +168,7 @@ check_bundles() {
 }
 
 check_brew() {
-  local declared installed formulae formula_count missing
+  local declared installed formulae formula_count missing remedy
   if [ ! -x "$BREW" ]; then
     fail brew "brew missing at $BREW"
     return
@@ -187,7 +187,14 @@ check_brew() {
   if [ -n "$missing" ]; then
     fail brew "missing casks: $(printf '%s\n' "$missing" | paste -sd ' ' -); ${formula_count} formula leaf(s); run mac apply"
   elif [ -n "$formulae" ]; then
-    warn brew "${formula_count} formula leaf(s): $(printf '%s\n' "$formulae" | head -n 8 | paste -sd ' ' -); brew uninstall them"
+    # Zap cleanup uninstalls every formula the Brewfile does not name, and it
+    # names none; without it they stay until removed by hand.
+    if [ "$(expected '.homebrew.cleanup')" = zap ]; then
+      remedy="run mac apply, whose cleanup uninstalls them"
+    else
+      remedy="brew uninstall them"
+    fi
+    warn brew "${formula_count} formula leaf(s): $(printf '%s\n' "$formulae" | head -n 8 | paste -sd ' ' -); $remedy"
   else
     ok brew "every declared cask is installed and no formulae remain"
   fi
@@ -204,8 +211,10 @@ check_mas() {
     unknown mas "the running system generation has no mas; run mac apply"
     return 0
   fi
+  # The generation names this mas, so its absence is broken, like a missing
+  # brew; a generation that names none is unreadable, above.
   if [ ! -x "$mas" ]; then
-    unknown mas "mas at $mas is not executable; run mac apply"
+    fail mas "mas at $mas is not executable; run mac apply"
     return 0
   fi
   if ! "$mas" list >"$work/mas-list" 2>/dev/null; then
@@ -332,14 +341,22 @@ check_defaults() {
   fi
 }
 
+# MAC_SOCKETFILTERFW is the fixture's stand-in for socketfilterfw, honored
+# only with MAC_FIXTURE=1.
 check_firewall() {
   local enable stealth signed state stealth_state signed_state findings=() off=false
+  local socketfilterfw=/usr/libexec/ApplicationFirewall/socketfilterfw
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then socketfilterfw=${MAC_SOCKETFILTERFW:-$socketfilterfw}; fi
   enable=$(expected '.firewall.enable')
   stealth=$(expected '.firewall.stealth')
   signed=$(expected '.firewall.signed')
-  state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>/dev/null || true)
-  stealth_state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode 2>/dev/null || true)
-  signed_state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned 2>/dev/null || true)
+  state=$("$socketfilterfw" --getglobalstate 2>/dev/null || true)
+  stealth_state=$("$socketfilterfw" --getstealthmode 2>/dev/null || true)
+  signed_state=$("$socketfilterfw" --getallowsigned 2>/dev/null || true)
+  if [ -z "$state" ]; then
+    unknown firewall "socketfilterfw reported no global state"
+    return
+  fi
   if [ "$enable" = true ]; then
     [[ "$state" == *enabled* ]] || {
       findings+=("firewall=$state")

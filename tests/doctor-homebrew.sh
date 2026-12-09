@@ -102,13 +102,13 @@ export MAC_MAS="$mas_failing"
 doctor_row "mas list fails" mas unknown "mas list at $mas_failing failed"
 
 export MAC_MAS="$scratch/no-such-mas"
-doctor_row "mas missing" mas unknown "not executable"
+doctor_row "mas missing" mas fail "not executable"
 
 export MAC_MAS="$mas"
 write_expected "$script" '{}'
 doctor_row "no declarations" mas ok "no App Store apps are declared"
 export MAC_MAS="$scratch/no-such-mas"
-doctor_row "no declarations, no mas" mas unknown "not executable"
+doctor_row "no declarations, no mas" mas fail "not executable"
 write_expected "$script" '{"One": 1111111111, "Two Beta": 2222222222}'
 
 # Without MAC_MAS, doctor reads the mas the running generation's bundle line
@@ -206,12 +206,20 @@ chmod +x "$scratch/brew"
 write_expected "$script" '{}'
 all_casks=$(jq -r '.casks[]' "$MAC_EXPECTED" | sort -u | paste -sd ' ' -)
 first_cask=$(jq -r '.casks[0]' "$MAC_EXPECTED")
-[ -n "$first_cask" ] || fail "fixture" "the generated expectations declare no casks"
+case "$first_cask" in
+  "" | null) fail "fixture" "the generated expectations declare no casks" ;;
+esac
 
 doctor_row "brew missing" brew fail "brew missing at $scratch/no-brew"
 export MAC_BREW="$scratch/brew"
 STUB_CASKS=$all_casks doctor_row "every cask, no leaves" brew ok "every declared cask is installed"
-STUB_CASKS=$all_casks STUB_LEAVES="foo bar" doctor_row "formula leaves" brew warn "2 formula leaf(s): bar foo"
+STUB_CASKS=$all_casks STUB_LEAVES="foo bar" doctor_row "formula leaves" brew warn \
+  "2 formula leaf(s): bar foo; run mac apply, whose cleanup uninstalls them"
+jq '.homebrew.cleanup = "none"' "$MAC_EXPECTED" >"$scratch/next.json"
+mv "$scratch/next.json" "$MAC_EXPECTED"
+STUB_CASKS=$all_casks STUB_LEAVES=foo doctor_row "formula leaves without zap" brew warn \
+  "1 formula leaf(s): foo; brew uninstall them"
+write_expected "$script" '{}'
 STUB_CASKS=$(tr ' ' '\n' <<<"$all_casks" | grep -vx "$first_cask" | paste -sd ' ' -) STUB_LEAVES=foo \
   doctor_row "a cask missing" brew fail "missing casks: $first_cask; 1 formula leaf(s)"
 unset MAC_BREW

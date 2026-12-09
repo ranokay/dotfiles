@@ -110,7 +110,8 @@ App Store apps upgrade through `mas` in the same step and are not listed.
 
 `status` is one of `ok`, `warn`, `fail` or `unknown`. `fail` means broken now
 or a state `mac apply` refuses: a broken app bundle or shell file, an
-unreachable Nix store or daemon, under 10 GiB free, no `brew`, a declared
+unreachable Nix store or daemon, under 10 GiB free, no `brew`, no `mas` where
+the running generation names one, a declared
 cask or App Store app missing, mutable tap checkouts, commits that cannot be
 signed, or a declared firewall that is off. `warn` is drift or clutter that
 `mac apply` or `mac clean` fixes. `unknown` means the
@@ -123,9 +124,10 @@ The Homebrew rows split reading from removal, mirroring `mac diff`:
 `mas` needs `mas` and a working `mas list` even when `homebrew.masApps` is
 empty; it is then `ok` ("no App Store apps are declared") or, with
 declarations, `ok` when every id appears and `fail` naming each declared app
-that is missing, and `unknown` when `mas` cannot be found or `mas list`
-fails. `brew` fails when `brew` or a declared cask is missing and warns on
-formula leaves. Installed apps the declaration does not name stay `mac diff`'s report.
+that is missing, `fail` when the `mas` the running generation names is
+missing, and `unknown` when the generation names none or `mas list` fails.
+`brew` fails when `brew` or a declared cask is missing and warns on formula
+leaves, which `mac apply` uninstalls under `zap` cleanup. Installed apps the declaration does not name stay `mac diff`'s report.
 `taps` is `ok` when `/opt/homebrew/Library/Taps` links to the store path
 written by the setup script `homebrew.setupScript` names, `warn` when the
 link points at another path, `fail` when the directory holds mutable

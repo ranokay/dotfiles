@@ -174,6 +174,11 @@ in
     tools = [ pkgs.jq ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  doctor-firewall = shellTest "doctor-firewall" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
   doctor-signing = shellTest "doctor-signing" {
     files = [ tasks ];
     tools = with pkgs; [
