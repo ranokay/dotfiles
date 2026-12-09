@@ -157,7 +157,7 @@ git -C "$repo" remote set-url origin git@github.com:owner/dotfiles.git
 printf '{"configurationRevision":"%s"}\n' "$commit" >"$running/darwin-version.json"
 git -C "$repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false \
   commit -q --allow-empty -m one
-STUB_HEAD=$(git -C "$repo" rev-parse HEAD) STUB_CHECKOUT_AHEAD=
+STUB_HEAD=$(git -C "$repo" rev-parse HEAD)
 export STUB_HEAD STUB_CHECKOUT_AHEAD
 # Distinct answers for the two compares prove each field reads its own.
 STUB_PRS='[]' STUB_AHEAD=2 STUB_CHECKOUT_AHEAD=5
