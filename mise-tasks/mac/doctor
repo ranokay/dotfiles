@@ -176,8 +176,14 @@ check_brew() {
   declared="$work/declared-casks"
   installed="$work/installed-casks"
   declared_casks "$EXPECTED" >"$declared"
-  installed_casks >"$installed"
-  formulae=$("$BREW" leaves 2>/dev/null | sort -u)
+  if ! installed_casks >"$installed" 2>/dev/null; then
+    unknown brew "brew list --cask failed"
+    return
+  fi
+  if ! formulae=$("$BREW" leaves 2>/dev/null | sort -u); then
+    unknown brew "brew leaves failed"
+    return
+  fi
   formula_count=$(printf '%s\n' "$formulae" | sed '/^$/d' | wc -l | tr -d ' ')
   missing=$(comm -13 "$installed" "$declared" | sed '/^$/d')
   # Undeclared casks are `mac diff`'s report: that is the next activation's
@@ -353,8 +359,8 @@ check_firewall() {
   state=$("$socketfilterfw" --getglobalstate 2>/dev/null || true)
   stealth_state=$("$socketfilterfw" --getstealthmode 2>/dev/null || true)
   signed_state=$("$socketfilterfw" --getallowsigned 2>/dev/null || true)
-  if [ -z "$state" ]; then
-    unknown firewall "socketfilterfw reported no global state"
+  if [ -z "$state" ] || [ -z "$stealth_state" ] || [ -z "$signed_state" ]; then
+    unknown firewall "socketfilterfw reported no global state, stealth mode or signed-software setting"
     return
   fi
   if [ "$enable" = true ]; then

@@ -8,6 +8,9 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
+# The brew doctor runs; a plain variable each row passes, so a stub is never
+# left exported. No brew until the brew rows.
+brew=$scratch/no-brew
 trap 'rm -rf "$scratch"' EXIT
 
 : "${MAC_GENERATED_EXPECTED:?set MAC_GENERATED_EXPECTED to the generated expected.json}"
@@ -64,8 +67,8 @@ doctor_row() { # name check want pattern
   out=$(env usage_json=true MAC_FIXTURE=1 MAC_FIXTURE_ONLY="$check" \
     MAC_EXPECTED="$MAC_EXPECTED" MAC_HOMEBREW_TAPS="$MAC_HOMEBREW_TAPS" \
     MAC_MAS="${MAC_MAS:-}" MAC_MAS_LIST="${MAC_MAS_LIST:-}" \
-    MAC_RUNNING_SYSTEM="${MAC_RUNNING_SYSTEM:-}" MAC_BREW="${MAC_BREW:-$scratch/no-brew}" \
-    STUB_CASKS="${STUB_CASKS:-}" STUB_LEAVES="${STUB_LEAVES:-}" \
+    MAC_RUNNING_SYSTEM="${MAC_RUNNING_SYSTEM:-}" MAC_BREW="$brew" \
+    STUB_CASKS="${STUB_CASKS:-}" STUB_LEAVES="${STUB_LEAVES:-}" STUB_BREW_FAILS="${STUB_BREW_FAILS:-}" \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
   state=$(printf '%s\n' "$out" | jq -r --arg id "$check" '.[] | select(.id == $id) | .status')
   detail=$(printf '%s\n' "$out" | jq -r --arg id "$check" '.[] | select(.id == $id) | .detail')
@@ -197,8 +200,8 @@ doctor_row "no taps directory" taps unknown "no Homebrew taps"
 cat >"$scratch/brew" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
-  "list --cask") printf '%s\n' $STUB_CASKS ;;
-  leaves) printf '%s\n' $STUB_LEAVES ;;
+  "list --cask") [ "$STUB_BREW_FAILS" != list ] || exit 1; printf '%s\n' $STUB_CASKS ;;
+  leaves) [ "$STUB_BREW_FAILS" != leaves ] || exit 1; printf '%s\n' $STUB_LEAVES ;;
   *) exit 2 ;;
 esac
 EOF
@@ -211,7 +214,7 @@ case "$first_cask" in
 esac
 
 doctor_row "brew missing" brew fail "brew missing at $scratch/no-brew"
-export MAC_BREW="$scratch/brew"
+brew=$scratch/brew
 STUB_CASKS=$all_casks doctor_row "every cask, no leaves" brew ok "every declared cask is installed"
 STUB_CASKS=$all_casks STUB_LEAVES="foo bar" doctor_row "formula leaves" brew warn \
   "2 formula leaf(s): bar foo; run mac apply, whose cleanup uninstalls them"
@@ -221,7 +224,9 @@ STUB_CASKS=$all_casks STUB_LEAVES=foo doctor_row "formula leaves without zap" br
   "1 formula leaf(s): foo; brew uninstall them"
 write_expected "$script" '{}'
 STUB_CASKS=$(tr ' ' '\n' <<<"$all_casks" | grep -vx "$first_cask" | paste -sd ' ' -) STUB_LEAVES=foo \
-  doctor_row "a cask missing" brew fail "missing casks: $first_cask; 1 formula leaf(s)"
-unset MAC_BREW
+  doctor_row "a cask missing" brew fail "missing casks: $first_cask; 1 formula leaf(s); run mac apply"
+STUB_CASKS=$all_casks STUB_BREW_FAILS=list doctor_row "brew list fails" brew unknown "brew list --cask failed"
+STUB_CASKS=$all_casks STUB_BREW_FAILS=leaves doctor_row "brew leaves fails" brew unknown "brew leaves failed"
+brew=$scratch/no-brew
 
 printf 'ok doctor homebrew\n'

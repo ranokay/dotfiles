@@ -57,6 +57,9 @@ row "firewall off" off on on fail "firewall=Firewall is disabled. (State = 0); r
 row "stealth off" on off on warn "stealth=Firewall stealth mode is off; run mac apply"
 row "signed off" on on off warn \
   "signed=Automatically allow built-in signed software DISABLED.; run mac apply"
-row "unreadable" none on on unknown "socketfilterfw reported no global state"
+unreadable="socketfilterfw reported no global state, stealth mode or signed-software setting"
+row "unreadable state" none on on unknown "$unreadable"
+row "unreadable stealth mode" on none on unknown "$unreadable"
+row "unreadable signed setting" on on none unknown "$unreadable"
 
 printf 'ok doctor firewall\n'
