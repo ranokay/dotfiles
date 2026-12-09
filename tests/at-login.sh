@@ -76,10 +76,14 @@ printf 'com.example.host\tMode\t8\n' >>"$work/after"
 name="the snapshot keeps one line per declared default"
 in_lib "$work/before" "$work/host" 0 snapshot_defaults "$work/expected.json" "$work/snapshot"
 [ "$(wc -l <"$work/snapshot" | tr -d ' ')" = 4 ] || fail "$name" "$(cat "$work/snapshot")"
-grep -qxF "$(printf 'com.example.list\tItems\t(     a )')" "$work/snapshot" ||
+grep -qxF "$(printf 'com.example.list\tItems\tfalse\t(     a )')" "$work/snapshot" ||
   fail "$name" "a multi-line value was not flattened: $(cat "$work/snapshot")"
-grep -qxF "$(printf 'com.example.host\tMode\t1')" "$work/snapshot" ||
+grep -qxF "$(printf 'com.example.host\tMode\ttrue\t1')" "$work/snapshot" ||
   fail "$name" "the by-host key was not read with -currentHost: $(cat "$work/snapshot")"
+status=0
+in_lib "$work/before" "$work/host" 0 snapshot_defaults "$work/expected.json" "$work/no-dir/snapshot" 2>/dev/null ||
+  status=$?
+[ "$status" -ne 0 ] || fail "$name" "a snapshot it could not write succeeded"
 printf 'ok %s\n' "$name"
 
 name="an apply records only the at-login values it changed"
@@ -91,10 +95,13 @@ applied=$(awk -F '\t' 'NR == 1 && $1 == "applied" { print $2 }' "$pending_file")
 [ "$applied" -ge "$now" ] || fail "$name" "stamped [$applied], want at least $now"
 printf 'ok %s\n' "$name"
 
+# The snapshot is now taken after the change, so this apply changes nothing:
+# KeyRepeat is still printed only because the record carries it.
 name="a later apply in the same session carries the pending ones"
 in_lib "$work/after" "$work/host" 0 snapshot_defaults "$work/expected.json" "$work/snapshot"
 out=$(in_lib "$work/after" "$work/host" $((now - 100)) record_at_login "$work/snapshot")
 [ "$out" = "NSGlobalDomain KeyRepeat" ] || fail "$name" "printed [$out]"
+[ "$(tail -n +2 "$pending_file")" = "NSGlobalDomain KeyRepeat" ] || fail "$name" "recorded [$(cat "$pending_file")]"
 printf 'ok %s\n' "$name"
 
 name="a login since the record clears it"
@@ -118,9 +125,11 @@ printf 'ok %s\n' "$name"
 
 row() { # name session-start want-status want-detail
   local out status detail code=0
-  out=$(env MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" XDG_STATE_HOME="$state" usage_json=true \
+  out=$(env MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" DEFAULTS_TABLE="$work/after" \
+    DEFAULTS_HOST_TABLE="$work/host" XDG_STATE_HOME="$state" usage_json=true \
     MAC_FIXTURE=1 MAC_FIXTURE_ONLY=session MAC_SESSION_START="$2" MAC_EXPECTED="$work/expected.json" \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
+  printf '%s\n' "$out" | jq -e . >/dev/null 2>&1 || fail "$1" "doctor printed no JSON: $out"
   status=$(printf '%s\n' "$out" | jq -r '.[] | select(.id == "session") | .status')
   detail=$(printf '%s\n' "$out" | jq -r '.[] | select(.id == "session") | .detail')
   [ "$status" = "$3" ] || fail "$1" "status [$status], want [$3] ($out)"
@@ -139,9 +148,12 @@ printf 'applied\t200\nNSGlobalDomain KeyRepeat\ncom.example.host Mode\n' >"$pend
 row "doctor: applied this session" 100 warn \
   "log out and back in to finish: NSGlobalDomain KeyRepeat, com.example.host Mode (mac apply changed them this session)"
 row "doctor: applied before this session" 300 ok "no setting waits for a login"
-unreadable="cannot tell whether a setting waits for a login: unreadable $pending_file, or no loginwindow start time"
-row "doctor: no session start" none unknown "$unreadable"
+# A login in the same second as the apply read the new values.
+row "doctor: applied as this session began" 200 ok "no setting waits for a login"
+row "doctor: no session start" none unknown \
+  "cannot tell whether a setting waits for a login: no loginwindow start time for this user"
 printf 'garbage\n' >"$pending_file"
-row "doctor: an unreadable record" 100 unknown "$unreadable"
+row "doctor: an unreadable record" 100 unknown \
+  "cannot tell whether a setting waits for a login: unreadable $pending_file; the next mac apply rewrites it"
 
 printf 'ok at-login\n'

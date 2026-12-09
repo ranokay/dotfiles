@@ -50,7 +50,7 @@ activate_system "$next"
 if ! pending=$(record_at_login "$snapshot"); then
   warning "could not record which settings wait for a login ($LOGIN_PENDING)"
 elif [ -n "$pending" ]; then
-  warning "log out and back in to finish: $(printf '%s\n' "$pending" | paste -sd ',' - | sed 's/,/, /g')"
+  warning "log out and back in to finish: $(pairs_joined "$pending")"
 fi
 
 # Doctor findings (1) are information; an error (2) is still an error.

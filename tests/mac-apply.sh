@@ -91,6 +91,7 @@ apply() { # env...
   [ "$status" -eq 0 ] || fail "apply" "exit $status: $(cat "$work/out")"
 }
 
+started=$(date +%s)
 apply MAC_ACTIVATE="$work/bin/activate"
 [ "$(cat "$work/builds")" = 1 ] || fail "apply" "built $(cat "$work/builds") times, want 1"
 [ "$(cat "$work/activated")" = "$work/closure-1" ] ||
@@ -106,6 +107,9 @@ grep -qF "log out and back in to finish: NSGlobalDomain KeyRepeat" "$work/out" |
   fail "at-login" "no logout line: $(cat "$work/out")"
 [ "$(tail -n +2 "$work/state/mac/logout-pending")" = "NSGlobalDomain KeyRepeat" ] ||
   fail "at-login" "recorded [$(cat "$work/state/mac/logout-pending" 2>/dev/null)]"
+# Doctor keys on the stamp, so it must be this apply's time.
+applied=$(awk -F '\t' 'NR == 1 && $1 == "applied" { print $2 }' "$work/state/mac/logout-pending")
+[ "${applied:-0}" -ge "$started" ] || fail "at-login" "stamped [$applied], want at least $started"
 printf 'ok apply says when an activation changed a setting read at login\n'
 
 # A first activation has no running system: apply says so instead of asking
