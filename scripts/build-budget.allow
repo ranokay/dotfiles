@@ -87,7 +87,6 @@
 ^_mac$                                                # the zsh completion file for mac
 ^macbar-[0-9]+\.[0-9]+\.[0-9]+$                       # unpacks the pinned Macbar.app (ADR 0020)
 ^Macbar\.app\.zip$                                   # macbar fixed-output download
-^macbar-agent$                                       # macbar launchd launcher script
 ^hm_\.warptab_configsmac_(apply|diff|doctor|pull)\.toml$ # Warp Tab Configs macbar's menu opens
 ^mise-[0-9]{4}\.[0-9]+\.[0-9]+$                      # installs the pinned mise binary
 ^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download

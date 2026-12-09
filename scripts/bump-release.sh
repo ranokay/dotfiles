@@ -135,6 +135,7 @@ bump() {
   # runner, not someone with write access to the release. gh reads the
   # token from GH_TOKEN.
   if [[ -n "$signer" ]]; then
+    command -v gh >/dev/null || die "$name: gh is needed to verify $want's attestation"
     gh attestation verify "$tmp/asset" --repo "$repo" --signer-workflow "$signer" \
       --deny-self-hosted-runners >/dev/null ||
       die "$name: $want fails its build provenance attestation (signer $signer)"
