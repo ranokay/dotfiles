@@ -112,6 +112,7 @@ in
       ../modules/home/mac/mac-completion.zsh
     ];
     tools = with pkgs; [
+      coreutils
       git
       zsh
     ];

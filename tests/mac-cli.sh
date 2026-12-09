@@ -184,8 +184,10 @@ printf 'ok %s\n' "$name"
 # A linked worktree of the checkout runs its own tasks, and _lib reads and
 # builds that worktree, saying so; the checkout itself and an unrelated
 # repository keep the checkout's tasks. Paths are compared as git prints them,
-# with symlinks resolved.
+# with symlinks resolved. The fixture's git reads no machine configuration.
 name="a linked worktree runs its own tasks on its own checkout"
+export GIT_CONFIG_GLOBAL=$scratch/gitconfig GIT_CONFIG_NOSYSTEM=1
+: >"$GIT_CONFIG_GLOBAL"
 home=$scratch/home
 mkdir -p "$home/dotfiles/mise-tasks/mac"
 cp "$lib" "$home/dotfiles/mise-tasks/mac/_lib"
@@ -207,7 +209,6 @@ git -C "$home/dotfiles" worktree add -q "$scratch/linked" 2>/dev/null
 mkdir -p "$scratch/linked/sub" "$scratch/other"
 git -C "$scratch/other" init -q
 linked=$(cd "$scratch/linked" && pwd -P)
-checkout=$(cd "$home/dotfiles" && pwd -P)
 in_dir() { # dir command...
   local dir=$1
   shift
@@ -218,15 +219,38 @@ err=$(in_dir "$scratch/linked/sub" bash "$mac" where 2>&1 >"$scratch/out") || fa
 [ "$(cat "$scratch/out")" = "tasks=$linked/mise-tasks/mac dotfiles=$linked" ] ||
   fail "$name" "printed '$(cat "$scratch/out")'"
 [ "$err" = "checkout: $linked (a linked worktree of ~/dotfiles)" ] || fail "$name" "said '$err'"
-out=$(in_dir "$home/dotfiles" bash "$mac" where 2>&1) || fail "$name" "the checkout exited $?"
-[ "$out" = "tasks=$home/dotfiles/mise-tasks/mac dotfiles=$home/dotfiles" ] ||
-  [ "$out" = "tasks=$checkout/mise-tasks/mac dotfiles=$home/dotfiles" ] ||
-  fail "$name" "the checkout printed '$out'"
+# The checkout, and any directory in it, is no linked worktree: its own
+# tasks run on it, without the notice.
+for dir in "$home/dotfiles" "$home/dotfiles/mise-tasks"; do
+  out=$(in_dir "$dir" bash "$mac" where 2>&1) || fail "$name" "$dir exited $?"
+  [ "$out" = "tasks=$home/dotfiles/mise-tasks/mac dotfiles=$home/dotfiles" ] ||
+    fail "$name" "$dir printed '$out'"
+done
 status=0
 out=$(in_dir "$scratch/other" bash "$mac" where 2>&1) || status=$?
 # Outside both, mac looks for Home Manager's links, which the fixture lacks.
 [ "$status" -eq 2 ] && [[ $out == "mac: no tasks at $home/.config/mise/tasks/mac;"* ]] ||
   fail "$name" "an unrelated repository used the checkout's repo copy or the worktree: $out"
+printf 'ok %s\n' "$name"
+
+# A worktree without its own tasks runs Home Manager's, on the worktree's
+# flake; one without a flake is no checkout to either side, so Home
+# Manager's tasks run on ~/dotfiles.
+name="a worktree missing its tasks or its flake falls back the same way on both sides"
+links=$home/.config/mise/tasks/mac
+mkdir -p "$links"
+cp "$home/dotfiles/mise-tasks/mac/_lib" "$home/dotfiles/mise-tasks/mac/where" "$links/"
+git -C "$home/dotfiles" worktree add -q --detach "$scratch/no-tasks" 2>/dev/null
+rm -r "$scratch/no-tasks/mise-tasks"
+no_tasks=$(cd "$scratch/no-tasks" && pwd -P)
+err=$(in_dir "$scratch/no-tasks" bash "$mac" where 2>&1 >"$scratch/out") || fail "$name" "no tasks exited $?: $err"
+[ "$(cat "$scratch/out")" = "tasks=$links dotfiles=$no_tasks" ] ||
+  fail "$name" "without tasks printed '$(cat "$scratch/out")'"
+[ "$err" = "checkout: $no_tasks (a linked worktree of ~/dotfiles)" ] || fail "$name" "without tasks said '$err'"
+git -C "$home/dotfiles" worktree add -q --detach "$scratch/no-flake" 2>/dev/null
+rm "$scratch/no-flake/flake.nix"
+out=$(in_dir "$scratch/no-flake" bash "$mac" where 2>&1) || fail "$name" "no flake exited $?"
+[ "$out" = "tasks=$links dotfiles=$home/dotfiles" ] || fail "$name" "without a flake printed '$out'"
 printf 'ok %s\n' "$name"
 
 name="an explicit MAC_TASKS wins inside the repository"

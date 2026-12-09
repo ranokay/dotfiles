@@ -36,7 +36,7 @@ subcommand is a mise file task in
 repo copy wins inside `~/dotfiles`. Inside a linked git worktree of it, `mac`
 runs that worktree's tasks on that worktree's flake, so `mac diff` there
 previews the branch; `diff`, `apply`, `rollback` and `update` say so on
-stderr. `mac doctor` and `mac clean` read
+stderr, and `mac apply --pull` refuses there. `mac doctor` and `mac clean` read
 `~/.config/mac/expected.json`, which Home Manager writes from the evaluated
 configuration; `mac diff` builds the same expectations for the next
 configuration. `doctor` also reads the root-owned status file declared by
