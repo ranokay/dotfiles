@@ -170,6 +170,11 @@ in
     tools = [ pkgs.jq ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
+  at-login = shellTest "at-login" {
+    files = [ tasks ];
+    tools = [ pkgs.jq ];
+    env.MAC_GENERATED_EXPECTED = expected;
+  };
   doctor-homebrew = shellTest "doctor-homebrew" {
     files = [ tasks ];
     tools = [ pkgs.jq ];

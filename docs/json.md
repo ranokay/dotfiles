@@ -157,6 +157,14 @@ macOS lets start at login or run in the background, as `items`; it is `ok`
 whatever they are, `warn` when an enabled one's app is gone, and `unknown`
 when the dump fails or holds no records for this user.
 
+`session` covers the settings macOS reads only at login, the pairs
+`modules/home/mac/at-login.nix` lists (`atLogin` in the expectations'
+`defaults`). `mac apply` records each one an activation changed in
+`~/.local/state/mac/logout-pending`. The row is `warn` naming them while that
+record is newer than this login session (the start of the user's
+`loginwindow`), `ok` when there is no record or a login has happened since,
+and `unknown` when the record or the session start cannot be read.
+
 ## updates
 
 ```json

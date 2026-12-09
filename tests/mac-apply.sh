@@ -38,11 +38,21 @@ n=$(($(cat "$STUB_DIR/builds" 2>/dev/null || echo 0) + 1))
 printf '%s' "$n" >"$STUB_DIR/builds"
 printf '%s/closure-%s\n' "$STUB_DIR" "$n"
 EOF
+# The seam's activation also changes a value macOS reads only at login, so
+# apply asks for a logout; the closures' activate scripts change nothing.
 cat >"$work/bin/activate" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >>"$STUB_DIR/activated"
 printf 'activated\n' >>"$STUB_DIR/log"
+printf 'NSGlobalDomain\tKeyRepeat\t2\n' >"$STUB_DIR/defaults"
 EOF
+cat >"$work/bin/defaults" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = read ] || exit 1
+awk -F '\t' -v d="$2" -v k="$3" '$1 == d && $2 == k { print $3; found = 1 } END { exit !found }' "$STUB_DIR/defaults"
+EOF
+printf '%s\n' '{"defaults":[{"domain":"NSGlobalDomain","key":"KeyRepeat","value":"2","byHost":false,"atLogin":true}]}' \
+  >"$work/expected.json"
 cat >"$work/bin/dix" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >"$STUB_DIR/dix-args"
@@ -60,7 +70,8 @@ cat >"$work/bin/doctor" <<'EOF'
 #!/usr/bin/env bash
 printf 'doctor\n' >>"$STUB_DIR/log"
 EOF
-chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/sudo" "$work/bin/nix-env" "$work/bin/dix" "$work/bin/doctor"
+chmod +x "$work/bin/nix" "$work/bin/activate" "$work/bin/sudo" "$work/bin/nix-env" "$work/bin/dix" "$work/bin/doctor" \
+  "$work/bin/defaults"
 
 # The running system is a fixture link, so the diff's old side never depends
 # on the machine the test runs on.
@@ -69,8 +80,10 @@ ln -s "$work/closure-0" "$work/current-system"
 
 apply() { # env...
   local status=0
-  rm -f "$work/builds" "$work/activated" "$work/log" "$work/dix-args"
+  rm -rf "$work/builds" "$work/activated" "$work/log" "$work/dix-args" "$work/state"
+  printf 'NSGlobalDomain\tKeyRepeat\t6\n' >"$work/defaults"
   env STUB_DIR="$work" MAC_DOTFILES="$work/dotfiles" MAC_NIX="$work/bin/nix" \
+    MAC_EXPECTED="$work/expected.json" XDG_STATE_HOME="$work/state" \
     MAC_DOCTOR="$work/bin/doctor" MAC_HOMEBREW_TAPS="$work/taps" \
     MAC_DIX="$work/bin/dix" MAC_PROGRESS=plain MAC_RUNNING_SYSTEM="$work/current-system" \
     MAC_NO_PROFILE_PATH=1 PATH="$work/bin:$PATH" "$@" \
@@ -89,6 +102,11 @@ apply MAC_ACTIVATE="$work/bin/activate"
 [ "$(cat "$work/dix-args")" = "diff $work/closure-0 $work/closure-1" ] ||
   fail "apply" "dix diffed [$(cat "$work/dix-args")], want the running system against the guarded closure"
 printf 'ok apply activates the guarded closure\n'
+grep -qF "log out and back in to finish: NSGlobalDomain KeyRepeat" "$work/out" ||
+  fail "at-login" "no logout line: $(cat "$work/out")"
+[ "$(tail -n +2 "$work/state/mac/logout-pending")" = "NSGlobalDomain KeyRepeat" ] ||
+  fail "at-login" "recorded [$(cat "$work/state/mac/logout-pending" 2>/dev/null)]"
+printf 'ok apply says when an activation changed a setting read at login\n'
 
 # A first activation has no running system: apply says so instead of asking
 # dix to diff a missing path, and still activates.
@@ -112,6 +130,9 @@ $(cat "$work/log")
 want:
 $want"
 printf 'ok apply sets the profile, then activates, as darwin-rebuild switch does\n'
+! grep -q 'log out' "$work/out" || fail "at-login" "asked for a logout with nothing changed: $(cat "$work/out")"
+[ ! -e "$work/state/mac/logout-pending" ] || fail "at-login" "recorded with nothing changed"
+printf 'ok apply asks for no logout when nothing read at login changed\n'
 
 # A closure without an activate script is refused before sudo runs anything.
 mkdir -p "$work/no-activate"

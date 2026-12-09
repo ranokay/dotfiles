@@ -489,6 +489,25 @@ check_defaults() {
   fi
 }
 
+# Settings macOS reads only at login (modules/home/mac/at-login.nix): mac
+# apply records the ones an activation changed, and they wait until the next
+# login. A record from before this session began is already in effect.
+check_session() {
+  local pending status=0
+  pending=$(pending_at_login) || status=$?
+  case $status in
+    0)
+      if [ -z "$pending" ]; then
+        ok session "no setting waits for a login"
+      else
+        warn session "log out and back in to finish: $(pairs_joined "$pending") (mac apply changed them this session)"
+      fi
+      ;;
+    3) unknown session "cannot tell whether a setting waits for a login: no loginwindow start time for this user" ;;
+    *) unknown session "cannot tell whether a setting waits for a login: unreadable $LOGIN_PENDING; the next mac apply rewrites it" ;;
+  esac
+}
+
 # MAC_SOCKETFILTERFW is the fixture's stand-in for socketfilterfw, honored
 # only with MAC_FIXTURE=1.
 check_firewall() {
@@ -855,6 +874,7 @@ if selected check_mas; then check_mas; fi
 if selected check_taps; then check_taps; fi
 if selected check_rc; then check_rc; fi
 if selected check_defaults; then check_defaults; fi
+if selected check_session; then check_session; fi
 if selected check_firewall; then check_firewall; fi
 if selected check_agents; then check_agents; fi
 if selected check_nix; then check_nix; fi
