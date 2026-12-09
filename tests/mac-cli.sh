@@ -103,15 +103,50 @@ err=$(TASK_EXIT=1 run doctor 2>&1 >/dev/null) || status=$?
 printf 'ok %s\n' "$name"
 
 name="a flag the task does not declare exits 2 before the task runs"
-for args in "doctor --nope" "doctor json" "status --json"; do
+for args in "doctor --nope" "doctor json" "status --json" "doctor -q" "doctor -e" "doctor --json=true"; do
   status=0
   # shellcheck disable=SC2086 # each row is several arguments
   err=$(run $args 2>&1) || status=$?
   [ "$status" -eq 2 ] || fail "$name" "mac $args exited $status, want 2"
   [[ $err == "mac ${args%% *}: unknown argument: ${args#* }"*"usage: mac ${args%% *}"* ]] ||
     fail "$name" "mac $args printed: $err"
-  [[ $err != *"json=true"* && $err != *"status at="* ]] || fail "$name" "mac $args ran the task"
+  [[ $err != *"doctor json="* && $err != *"status at="* ]] || fail "$name" "mac $args ran the task"
 done
+printf 'ok %s\n' "$name"
+
+# A task may declare -h, --help or a one-dash flag; the task gets them, and
+# a task file without its execute bit is an error naming it.
+mkdir -p "$scratch/own-tasks"
+cat >"$scratch/own-tasks/own" <<'EOF'
+#!/usr/bin/env bash
+#MISE description="Declares its own help"
+#USAGE flag "--help" help="The task's own help"
+#USAGE flag "-v" help="One dash"
+printf 'own help=%s v=%s\n' "${usage_help:-}" "${usage_v:-}"
+EOF
+chmod +x "$scratch/own-tasks/own"
+cp "$scratch/own-tasks/own" "$scratch/own-tasks/stale"
+chmod -x "$scratch/own-tasks/stale"
+
+name="a declared --help or one-dash flag reaches the task"
+out=$(MAC_TASKS=$scratch/own-tasks run own --help -v) || fail "$name" "exited $?"
+[ "$out" = "own help=true v=true" ] || fail "$name" "the task printed '$out'"
+out=$(MAC_TASKS=$scratch/own-tasks run own -h) || fail "$name" "-h exited $?"
+[[ $out == "usage: mac own [--help] [-v]"* ]] || fail "$name" "an undeclared -h printed '$out'"
+printf 'ok %s\n' "$name"
+
+name="a task file without its execute bit exits 2 naming it"
+status=0
+err=$(MAC_TASKS=$scratch/own-tasks run stale 2>&1) || status=$?
+[ "$status" -eq 2 ] || fail "$name" "exited $status, want 2"
+[[ $err == "mac stale: $scratch/own-tasks/stale is not executable" ]] || fail "$name" "printed: $err"
+printf 'ok %s\n' "$name"
+
+name="mac runs a task with no mise on PATH"
+mkdir -p "$scratch/no-mise"
+for tool in bash sed grep; do ln -s "$(command -v "$tool")" "$scratch/no-mise/$tool"; done
+out=$(PATH=$scratch/no-mise bash "$mac" doctor --json) || fail "$name" "exited $?"
+[ "$out" = "doctor json=true args=0" ] || fail "$name" "the task printed '$out'"
 printf 'ok %s\n' "$name"
 
 name="a command's --help lists its flags"

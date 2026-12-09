@@ -110,25 +110,40 @@ if ! known "$command"; then
   exit 2
 fi
 # Every #USAGE flag is an on/off switch, set as mise sets it: usage_ and the
-# name with each - (or other non-alphanumeric) as _, to "true". Anything
-# else is refused before the task runs.
+# flag without its leading dashes, each other non-alphanumeric as _, to
+# "true". A declared flag wins over -h and --help; anything else is refused
+# before the task runs.
+declared=()
+while IFS=$'\t' read -r flag _; do declared+=("$flag"); done < <(flags "$command")
+is_declared() {
+  local flag
+  for flag in ${declared[@]+"${declared[@]}"}; do
+    [ "$flag" = "$1" ] && return 0
+  done
+  return 1
+}
 while [ $# -gt 0 ]; do
   arg=$1
   shift
-  case $arg in
-    -h | --help)
-      command_help "$command"
-      exit 0
-      ;;
-    # `mise run`'s separator, still accepted from scripts written for it.
-    --) continue ;;
-  esac
-  if ! flags "$command" | cut -f1 | grep -qxF -- "$arg"; then
+  if ! is_declared "$arg"; then
+    case $arg in
+      -h | --help)
+        command_help "$command"
+        exit 0
+        ;;
+      # `mise run`'s separator, skipped for scripts written for it; what
+      # follows must still be declared flags, as every task takes only flags.
+      --) continue ;;
+    esac
     printf 'mac %s: unknown argument: %s\n\n' "$command" "$arg" >&2
     command_help "$command" >&2
     exit 2
   fi
-  name=${arg#--}
+  name=${arg#"${arg%%[!-]*}"}
   export "usage_${name//[^a-zA-Z0-9]/_}=true"
 done
+if [ ! -x "$tasks/$command" ]; then
+  printf 'mac %s: %s is not executable\n' "$command" "$tasks/$command" >&2
+  exit 2
+fi
 exec "$tasks/$command"
