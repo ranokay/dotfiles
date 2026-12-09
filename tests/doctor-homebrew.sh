@@ -207,20 +207,27 @@ esac
 EOF
 chmod +x "$scratch/brew"
 write_expected "$script" '{}'
+doctor_row "brew missing" brew fail "brew missing at $scratch/no-brew"
+
+brew=$scratch/brew
 all_casks=$(jq -r '.casks[]' "$MAC_EXPECTED" | sort -u | paste -sd ' ' -)
 first_cask=$(jq -r '.casks[0]' "$MAC_EXPECTED")
 case "$first_cask" in
   "" | null) fail "fixture" "the generated expectations declare no casks" ;;
 esac
-
-doctor_row "brew missing" brew fail "brew missing at $scratch/no-brew"
-brew=$scratch/brew
+[ "$(jq -r '.homebrew.cleanup' "$MAC_EXPECTED")" = zap ] ||
+  fail "fixture" "the generated expectations do not declare zap cleanup"
 STUB_CASKS=$all_casks doctor_row "every cask, no leaves" brew ok "every declared cask is installed"
+STUB_CASKS='' doctor_row "no cask installed" brew fail "missing casks: $all_casks; run mac apply"
 STUB_CASKS=$all_casks STUB_LEAVES="foo bar" doctor_row "formula leaves" brew warn \
   "2 formula leaf(s): bar foo; run mac apply, whose cleanup uninstalls them"
 jq '.homebrew.cleanup = "none"' "$MAC_EXPECTED" >"$scratch/next.json"
 mv "$scratch/next.json" "$MAC_EXPECTED"
 STUB_CASKS=$all_casks STUB_LEAVES=foo doctor_row "formula leaves without zap" brew warn \
+  "1 formula leaf(s): foo; brew uninstall them"
+jq 'del(.homebrew.cleanup)' "$MAC_EXPECTED" >"$scratch/next.json"
+mv "$scratch/next.json" "$MAC_EXPECTED"
+STUB_CASKS=$all_casks STUB_LEAVES=foo doctor_row "formula leaves, cleanup not recorded" brew warn \
   "1 formula leaf(s): foo; brew uninstall them"
 write_expected "$script" '{}'
 STUB_CASKS=$(tr ' ' '\n' <<<"$all_casks" | grep -vx "$first_cask" | paste -sd ' ' -) STUB_LEAVES=foo \

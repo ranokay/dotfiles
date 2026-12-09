@@ -168,7 +168,7 @@ check_bundles() {
 }
 
 check_brew() {
-  local declared installed formulae formula_count missing remedy
+  local declared installed formulae formula_count missing remedy leaves
   if [ ! -x "$BREW" ]; then
     fail brew "brew missing at $BREW"
     return
@@ -191,11 +191,13 @@ check_brew() {
   # declared cask is present; a missing one is broken, a formula leaf is
   # clutter.
   if [ -n "$missing" ]; then
-    fail brew "missing casks: $(printf '%s\n' "$missing" | paste -sd ' ' -); ${formula_count} formula leaf(s); run mac apply"
+    leaves=
+    if [ "$formula_count" -gt 0 ]; then leaves="; ${formula_count} formula leaf(s)"; fi
+    fail brew "missing casks: $(printf '%s\n' "$missing" | paste -sd ' ' -)${leaves}; run mac apply"
   elif [ -n "$formulae" ]; then
     # Zap cleanup uninstalls every formula the Brewfile does not name, and it
     # names none; without it they stay until removed by hand.
-    if [ "$(expected '.homebrew.cleanup')" = zap ]; then
+    if [ "$(expected '.homebrew.cleanup // "none"')" = zap ]; then
       remedy="run mac apply, whose cleanup uninstalls them"
     else
       remedy="brew uninstall them"
@@ -356,13 +358,26 @@ check_firewall() {
   enable=$(expected '.firewall.enable')
   stealth=$(expected '.firewall.stealth')
   signed=$(expected '.firewall.signed')
-  state=$("$socketfilterfw" --getglobalstate 2>/dev/null || true)
-  stealth_state=$("$socketfilterfw" --getstealthmode 2>/dev/null || true)
-  signed_state=$("$socketfilterfw" --getallowsigned 2>/dev/null || true)
-  if [ -z "$state" ] || [ -z "$stealth_state" ] || [ -z "$signed_state" ]; then
-    unknown firewall "socketfilterfw reported no global state, stealth mode or signed-software setting"
-    return
-  fi
+  # Each answer must come from a successful run with output; otherwise the
+  # row is unknown, naming the flag and how it failed.
+  local flag answer code
+  for flag in --getglobalstate --getstealthmode --getallowsigned; do
+    code=0
+    answer=$("$socketfilterfw" "$flag" 2>/dev/null) || code=$?
+    if [ "$code" -ne 0 ]; then
+      unknown firewall "socketfilterfw $flag failed (exit $code)"
+      return
+    fi
+    if [ -z "$answer" ]; then
+      unknown firewall "socketfilterfw $flag printed nothing"
+      return
+    fi
+    case $flag in
+      --getglobalstate) state=$answer ;;
+      --getstealthmode) stealth_state=$answer ;;
+      --getallowsigned) signed_state=$answer ;;
+    esac
+  done
   if [ "$enable" = true ]; then
     [[ "$state" == *enabled* ]] || {
       findings+=("firewall=$state")

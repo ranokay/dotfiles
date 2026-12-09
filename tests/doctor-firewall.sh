@@ -17,8 +17,9 @@ fail() {
 expected=$work/expected.json
 jq '.firewall = {enable: true, stealth: true, signed: true}' "$MAC_GENERATED_EXPECTED" >"$expected"
 
-# STUB_STATE, STUB_STEALTH and STUB_SIGNED pick each answer; "none" prints
-# nothing and fails, the way a missing tool reads.
+# STUB_STATE, STUB_STEALTH and STUB_SIGNED pick each answer: "on" or "off"
+# prints the real tool's line, "none" prints nothing and fails, "empty"
+# prints nothing and succeeds, and "onfail" prints the "on" line and fails.
 cat >"$work/socketfilterfw" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
@@ -30,6 +31,11 @@ esac
 case "$answer" in
   on) printf '%s\n' "$on" ;;
   off) printf '%s\n' "$off" ;;
+  empty) ;;
+  onfail)
+    printf '%s\n' "$on"
+    exit 1
+    ;;
   *) exit 1 ;;
 esac
 EOF
@@ -57,9 +63,15 @@ row "firewall off" off on on fail "firewall=Firewall is disabled. (State = 0); r
 row "stealth off" on off on warn "stealth=Firewall stealth mode is off; run mac apply"
 row "signed off" on on off warn \
   "signed=Automatically allow built-in signed software DISABLED.; run mac apply"
-unreadable="socketfilterfw reported no global state, stealth mode or signed-software setting"
-row "unreadable state" none on on unknown "$unreadable"
-row "unreadable stealth mode" on none on unknown "$unreadable"
-row "unreadable signed setting" on on none unknown "$unreadable"
+row "global state fails" none on on unknown "socketfilterfw --getglobalstate failed (exit 1)"
+row "stealth mode prints nothing" on empty on unknown "socketfilterfw --getstealthmode printed nothing"
+row "signed setting fails with output" on on onfail unknown "socketfilterfw --getallowsigned failed (exit 1)"
+
+# Declared off: off is the healthy state, and a firewall that is on is
+# drift, not breakage.
+jq '.firewall = {enable: false, stealth: false, signed: false}' "$MAC_GENERATED_EXPECTED" >"$expected"
+row "declared off, off" off off off ok "declared firewall state is active"
+row "declared off, on" on off off warn "firewall=Firewall is enabled. (State = 1); run mac apply"
+row "declared off, stealth on" off on off warn "stealth=Firewall stealth mode is on; run mac apply"
 
 printf 'ok doctor firewall\n'
