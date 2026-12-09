@@ -124,7 +124,8 @@ carries no Taps line.
       "mergeable": true
     }
   ],
-  "commits_behind_main": 0
+  "commits_behind_main": 0,
+  "checkout_behind_main": 0
 }
 ```
 
@@ -136,10 +137,13 @@ is still computing it. `commits_behind_main` is how many of GitHub's `main`
 commits the running system's `revision` (see status) lacks, counted by
 GitHub's compare API, so nothing is fetched into the checkout. It is `null`
 when the running system has no recorded revision or GitHub does not know the
-commit. `mac updates` is the only `mac` command that uses the network: offline,
-signed out of `gh`, or with an origin outside GitHub, both values are `null`
-and the task exits 2. It exits 1 when a PR is open or `main` is ahead, and 0
-otherwise.
+commit. `checkout_behind_main` counts the same way for the checkout's `HEAD`:
+how many commits `mac apply --pull` would bring in; it is `null` when GitHub
+does not know `HEAD`, such as an unpushed local commit. `mac updates` is the
+only `mac` command that uses the network: offline, signed out of `gh`, or with
+an origin outside GitHub, all three values are `null` and the task exits 2. It
+exits 1 when a PR is open or `main` is ahead of the running system or the
+checkout, and 0 otherwise.
 
 ## inventory
 

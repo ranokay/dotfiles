@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="List open update PRs and the commits on GitHub's main not yet applied"
+#MISE description="List open update PRs, the commits on GitHub's main not yet applied, and how far the checkout lags"
 #MISE quiet=true
 #USAGE flag "--json" help="Machine-readable output"
 set -euo pipefail
@@ -67,10 +67,24 @@ if [ "$prs" != null ] && [ -n "$revision" ]; then
   esac
 fi
 
+# The same count for the checkout itself: how far `mac apply --pull` would
+# move it. A local commit GitHub has never seen counts nothing.
+checkout=null
+head=$(git -C "$DOTFILES" rev-parse --verify --quiet HEAD 2>/dev/null) || head=
+if [ "$prs" != null ] && [ -n "$head" ]; then
+  ahead=$("$GH" api "repos/$repo/compare/$head...main" --jq .ahead_by 2>/dev/null) || ahead=
+  case $ahead in
+    '' | *[!0-9]*) ;;
+    *) checkout=$ahead ;;
+  esac
+fi
+
 status=0
 if [ "$prs" = null ]; then
   status=2
-elif [ "$(printf '%s\n' "$prs" | jq length)" -gt 0 ] || { [ "$behind" != null ] && [ "$behind" -gt 0 ]; }; then
+elif [ "$(printf '%s\n' "$prs" | jq length)" -gt 0 ] ||
+  { [ "$behind" != null ] && [ "$behind" -gt 0 ]; } ||
+  { [ "$checkout" != null ] && [ "$checkout" -gt 0 ]; }; then
   status=1
 fi
 if [ "$status" = 2 ]; then
@@ -82,8 +96,8 @@ if [ "$status" = 2 ]; then
 fi
 
 if [ "$json" = true ]; then
-  jq -n --argjson prs "$prs" --argjson behind "$behind" \
-    '{ prs: $prs, commits_behind_main: $behind }'
+  jq -n --argjson prs "$prs" --argjson behind "$behind" --argjson checkout "$checkout" \
+    '{ prs: $prs, commits_behind_main: $behind, checkout_behind_main: $checkout }'
   exit "$status"
 fi
 
@@ -107,5 +121,8 @@ elif [ -z "$revision" ]; then
   say "main        unknown (the running system has no recorded revision)"
 else
   say "main        unknown (GitHub does not know commit ${revision:0:7})"
+fi
+if [ "$checkout" != null ] && [ "$checkout" -gt 0 ]; then
+  say "checkout    ${checkout} commit(s) behind main; mac apply --pull"
 fi
 exit "$status"

@@ -116,6 +116,10 @@ in
     tools = [ pkgs.jq ];
   };
   mac-update = shellTest "mac-update" { files = [ tasks ]; };
+  mac-pull = shellTest "mac-pull" {
+    files = [ tasks ];
+    tools = [ pkgs.git ];
+  };
   mac-status = shellTest "mac-status" {
     files = [ tasks ];
     tools = with pkgs; [

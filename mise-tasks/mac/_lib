@@ -197,6 +197,29 @@ activate_system() {
 
 # The system closure diff and apply inspect, validated: a stray stdout line
 # must not become a path the cleanup guard reads.
+# `mac apply --pull`: fast-forward the checkout to origin's main, only when
+# that cannot lose or mix work. Anything else refuses before a build: another
+# branch, uncommitted changes, or local commits main does not have. A
+# checkout already level with origin goes on to apply unchanged.
+pull_checkout() {
+  local branch ahead behind
+  branch=$(git -C "$DOTFILES" symbolic-ref --quiet --short HEAD 2>/dev/null) ||
+    die "the checkout is on a detached HEAD; check out main to pull"
+  [ "$branch" = main ] || die "the checkout is on $branch, not main; switch to main to pull"
+  [ -z "$(git -C "$DOTFILES" status --porcelain --untracked-files=no)" ] ||
+    die "the checkout has uncommitted changes; commit or stash them to pull"
+  git -C "$DOTFILES" fetch --quiet origin main || die "fetching origin's main failed"
+  read -r ahead behind < <(git -C "$DOTFILES" rev-list --left-right --count HEAD...FETCH_HEAD)
+  [ "$ahead" -eq 0 ] ||
+    die "main has $ahead local commit(s) origin lacks; push or rebase them to pull"
+  if [ "$behind" -eq 0 ]; then
+    say "the checkout is level with origin's main"
+    return
+  fi
+  git -C "$DOTFILES" merge --quiet --ff-only FETCH_HEAD || die "fast-forwarding main failed"
+  say "pulled $behind commit(s) from origin's main"
+}
+
 build_system_closure() {
   local out status=0 flake="$DOTFILES#darwinConfigurations.mac.system"
   if use_nom; then
