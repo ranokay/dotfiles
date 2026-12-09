@@ -23,6 +23,24 @@ in
   # The generation key is `readlink -f /run/current-system` on both sides.
   spotlightStatus = "/var/db/mac/spotlight.json";
 
+  # Power, per source as pmset keeps it (nix-darwin's power.sleep sets one
+  # value for every source). On battery the display sleeps after 2 minutes to
+  # save charge, on the adapter after 10; the computer's sleep timer is 1
+  # minute on both, and Power Nap keeps mail, backups and updates current
+  # while asleep. Activation applies these and `mac doctor` reports drift.
+  power = {
+    battery = {
+      displaysleep = 2;
+      sleep = 1;
+      powernap = 1;
+    };
+    ac = {
+      displaysleep = 10;
+      sleep = 1;
+      powernap = 1;
+    };
+  };
+
   # Homebrew cleanup at activation: true is `zap`, which removes what the
   # flake does not declare, with its data ([ADR 0007](../docs/adr/0007-homebrew.md)).
   homebrewZap = true;
