@@ -12,6 +12,7 @@
         automaticallyInstallSystemDataFilesAndSecurityUpdates = true;
         automaticallyInstallApplicationUpdatesFromTheAppStore = true;
       };
+      # No crash or usage data leaves the Mac, for Apple or for app developers.
       privacyAndSecurity.analyticsAndImprovements = {
         shareMacAnalytics = false;
         shareWithAppDevelopers = false;
