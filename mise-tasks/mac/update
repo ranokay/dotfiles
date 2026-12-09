@@ -17,9 +17,11 @@ if interactive && has_gum; then
 else
   (cd "$DOTFILES" && "$NIX" flake update)
 fi
-# apply reads the same usage_allow_cleanup. The lock has already moved, so
+# apply reads the same usage_allow_cleanup, exported so the child inherits it
+# however this task was started. The lock has already moved, so
 # every outcome says where it stands: a declined cleanup or a failed build
 # must not leave an unexplained diff behind.
+export usage_allow_cleanup=${usage_allow_cleanup:-false}
 status=0
 "${MAC_APPLY:-$TASK_DIR/apply}" || status=$?
 case "$status" in

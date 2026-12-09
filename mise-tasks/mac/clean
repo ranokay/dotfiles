@@ -101,16 +101,15 @@ clean_backups() {
 # background under macbar and never reads ~/Downloads, which macOS guards
 # with a privacy prompt; clean runs from a terminal. Files go to the Trash,
 # not straight to deletion: they are the user's downloads.
-old_installers() {
-  local age_days
-  need_expected
-  age_days=$(expected '.budgets.installerAgeDays')
+old_installers() { # age-days
   [ -d "$HOME/Downloads" ] || return 0
-  find "$HOME/Downloads" -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.pkg' \) -mtime +"$age_days" -print 2>/dev/null
+  find "$HOME/Downloads" -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.pkg' \) -mtime +"$1" -print 2>/dev/null
 }
 
 clean_installers() {
-  local file found=0
+  local file found=0 age_days
+  need_expected
+  age_days=$(expected '.budgets.installerAgeDays')
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     found=1
@@ -120,8 +119,8 @@ clean_installers() {
       say "moving $file to the Trash"
       "$TRASH" "$file" || warning "could not move $file to the Trash"
     fi
-  done < <(old_installers)
-  [ "$found" -eq 1 ] || say "no installers older than $(expected '.budgets.installerAgeDays') days in ~/Downloads"
+  done < <(old_installers "$age_days")
+  [ "$found" -eq 1 ] || say "no installers older than $age_days days in ~/Downloads"
 }
 
 # nh applies ADR 0015's retention to every profile: the newest N generations
@@ -159,8 +158,9 @@ case "$mode" in
       /opt/homebrew/bin/brew cleanup --prune=30 >/dev/null 2>&1 || warning "brew cleanup failed"
     fi
     clean_generations
-    count=$(old_installers | wc -l | tr -d ' ')
-    [ "$count" -eq 0 ] || say "$count installer(s) older than $(expected '.budgets.installerAgeDays') days in ~/Downloads; mac clean --installers moves them to the Trash"
+    age_days=$(expected '.budgets.installerAgeDays')
+    count=$(old_installers "$age_days" | wc -l | tr -d ' ')
+    [ "$count" -eq 0 ] || say "$count installer(s) older than $age_days days in ~/Downloads; mac clean --installers moves them to the Trash"
     say "free space now: $(free_gib) GiB"
     ;;
 esac
