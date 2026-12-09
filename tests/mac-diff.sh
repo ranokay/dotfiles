@@ -323,9 +323,11 @@ App Store apps to uninstall: none
 CHANGED (1)
 [U.] clang  1.0 -> 1.1
 EOF
-# The misuse log is cleared before each run and checked after it.
+# Every run from here on starts with no misuse log and is checked after;
+# plutil_clean also removes the log, so no run can inherit one.
 plutil_clean() { # label
   [ ! -e "$scratch/plutil-misuse" ] || fail "$1" "plutil called as: $(cat "$scratch/plutil-misuse")"
+  rm -f "$scratch/plutil-misuse"
 }
 status=0
 rm -f "$scratch/plutil-misuse"
@@ -345,12 +347,15 @@ assert_json "upgrade json" "$scratch/upgrade.json" \
 # error: the exit stays the drift's.
 rm "$scratch/fixture-setup-homebrew"
 status=0
+rm -f "$scratch/plutil-misuse"
 run_diff "$up" false "$scratch/no-taps.out" || status=$?
+plutil_clean "no taps"
 [ "$status" -eq 1 ] || fail "no taps" "exit $status, want 1: $(cat "$scratch/no-taps.out.err")"
 grep -qx 'casks to upgrade: unknown (the closure names no readable Brewfile or pinned taps)' "$scratch/no-taps.out" ||
   fail "no taps" "$(cat "$scratch/no-taps.out")"
 status=0
 run_diff "$up" true "$scratch/no-taps.json" || status=$?
+plutil_clean "no taps json"
 [ "$status" -eq 1 ] || fail "no taps json" "exit $status, want 1: $(cat "$scratch/no-taps.json")"
 assert_json "no taps json" "$scratch/no-taps.json" 'has("casks_to_upgrade") and .casks_to_upgrade == null'
 
