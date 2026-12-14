@@ -157,7 +157,8 @@ jq -e --slurpfile expected "$MAC_GENERATED_EXPECTED" \
 unplaced=$(jq -r '
   [(.apps[] | select(.source | IN("cask", "app-store", "manual"))),
    (.services[] | select(.declared == false))]
-  | map(select(.line | type != "number") | .name // .label) | join(" ")' "$generated")
+  | map(select(.line | type != "number") | .name // .label // "an unnamed entry") | join(" ")' "$generated") ||
+  fail generated "cannot read the apps and services from the generated inventory"
 [ -z "$unplaced" ] || fail generated "cannot place these on their line: $unplaced"
 
 echo "mac-inventory: ok"
