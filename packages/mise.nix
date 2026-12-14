@@ -11,11 +11,11 @@
 }:
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "mise";
-  version = "2026.12.7";
+  version = "2026.12.8";
 
   src = fetchurl {
     url = "https://github.com/jdx/mise/releases/download/v${finalAttrs.version}/mise-v${finalAttrs.version}-macos-arm64.tar.gz";
-    hash = "sha256-fL0FWCgu8hRgFEteDxKksv3PK8hrlY3YH38qIebbaow=";
+    hash = "sha256-T2x/ev2/UobPOnxTs2vjgBK5+ECUYRoktA/CToOrYXs=";
   };
 
   sourceRoot = "mise";
