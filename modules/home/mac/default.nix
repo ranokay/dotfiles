@@ -234,17 +234,18 @@ let
     # which would run it twice or mix two definitions.
     mcpServers = builtins.attrNames config.programs.mcp.servers;
     # The files MCP servers read a secret from at launch (env file refs in
-    # modules/home/agents/mcp.nix). Doctor checks each exists and is private;
-    # it never reads one.
-    mcpSecretFiles = lib.concatLists (
-      lib.mapAttrsToList (
-        _: server:
-        map (value: value.file) (
-          builtins.filter (value: builtins.isAttrs value && value ? file) (
-            builtins.attrValues (server.env or { })
+    # modules/home/agents/mcp.nix). `renderEnv` applies Home Manager's own
+    # test for a file ref, rendering each as a marker here. Doctor checks
+    # each file exists and is private; it never reads one.
+    mcpSecretFiles = lib.unique (
+      lib.concatMap (
+        server:
+        map (ref: ref.secretFile) (
+          builtins.filter builtins.isAttrs (
+            builtins.attrValues (lib.hm.mcp.renderEnv (path: { secretFile = path; }) (server.env or { }))
           )
         )
-      ) config.programs.mcp.servers
+      ) (builtins.attrValues config.programs.mcp.servers)
     );
     # Doctor checks the signing agent holds this key and the token's Keychain
     # item exists; it never reads the token.

@@ -223,7 +223,11 @@ in
   };
   doctor-agents = shellTest "doctor-agents" {
     files = [ tasks ];
-    tools = [ pkgs.jq ];
+    tools = with pkgs; [
+      coreutils
+      findutils
+      jq
+    ];
     env.MAC_GENERATED_EXPECTED = expected;
   };
   doctor-signing = shellTest "doctor-signing" {

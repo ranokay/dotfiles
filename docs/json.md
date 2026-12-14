@@ -165,6 +165,17 @@ record is newer than this login session (the start of the user's
 `loginwindow`), `ok` when there is no record or a login has happened since,
 and `unknown`, naming which, when the record cannot be read or has no stamp, or the session start cannot be read.
 
+`agents` compares what the agents keep for themselves with the MCP servers
+`programs.mcp` declares. It is `warn` when `~/.claude.json`,
+`~/.claude/settings.json`, `~/.codex/config.toml` or OpenCode's
+`opencode.json` is a symlink, when Claude Code's user scope or
+`opencode.json` declares a declared server again, or when a file an MCP
+server reads its secret from is missing, a symlink, not a regular file,
+unreadable, or readable beyond its owner; doctor reads only that file's
+mode. It is `unknown` when a config is unreadable, not JSON, or keeps its
+servers in something other than an object, or a secret file's directory
+cannot be searched; a `warn` lists those after `cannot tell:`.
+
 ## updates
 
 ```json

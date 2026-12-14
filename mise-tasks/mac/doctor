@@ -79,6 +79,8 @@ check_expected() {
     and (.budgets.generationAgeDays | type == "number")
     and (.budgets.installerAgeDays | type == "number")
     and (.nix.determinateVersion | type == "string")
+    and (.mcpServers | type == "array")
+    and (.mcpSecretFiles | type == "array")
   ' "$EXPECTED" >/dev/null 2>&1; then
     die "expectations at $EXPECTED are incomplete; run mac apply"
   fi
@@ -571,47 +573,82 @@ check_firewall() {
 # Claude Code's user scope or OpenCode's own config: Claude Code would run it
 # twice, and OpenCode would merge two definitions into one. Codex needs no
 # check, since Home Manager's merge replaces its entry.
+# The names in $3 (a JSON array) that the JSON file $1 declares again in its
+# object $2. Exits 1, printing why, when that cannot be read.
+mcp_repeats() { # file key declared
+  local file=$1 key=$2 shape
+  if [ ! -r "$file" ]; then
+    printf '%s is unreadable\n' "$file"
+    return 1
+  fi
+  if ! shape=$(jq -r --arg key "$key" '
+    if type != "object" then "holds a JSON \(type), not an object"
+    elif (.[$key] // {} | type) != "object" then "has \($key) as a JSON \(.[$key] | type), not an object"
+    else empty end' "$file" 2>/dev/null); then
+    printf '%s is not JSON\n' "$file"
+    return 1
+  fi
+  if [ -n "$shape" ]; then
+    printf '%s %s\n' "$file" "$shape"
+    return 1
+  fi
+  jq -r --arg key "$key" --argjson declared "$3" \
+    '[.[$key] // {} | keys[] | select(IN($declared[]))] | join(" ")' "$file"
+}
+
 check_agents() {
-  local findings=() file declared again
+  local findings=() unread=() file declared again dir loose detail
   for file in "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.codex/config.toml" "$HOME/.config/opencode/opencode.json"; do
-    [ -e "$file" ] || continue
     [ -L "$file" ] && findings+=("$file is a symlink")
   done
-  declared=$(jq -c '.mcpServers // []' "$EXPECTED")
-  if [ -f "$HOME/.claude.json" ]; then
-    if again=$(jq -r --argjson declared "$declared" \
-      '[(.mcpServers // {}) | keys[] | select(IN($declared[]))] | join(" ")' "$HOME/.claude.json" 2>/dev/null); then
+  declared=$(jq -c '.mcpServers' "$EXPECTED")
+  file=$HOME/.claude.json
+  if [ -e "$file" ]; then
+    if again=$(mcp_repeats "$file" mcpServers "$declared"); then
       [ -z "$again" ] ||
         findings+=("Claude Code's user scope declares $again again; remove each with claude mcp remove -s user NAME")
     else
-      findings+=("$HOME/.claude.json is not JSON")
+      unread+=("$again")
     fi
   fi
   file=$HOME/.config/opencode/opencode.json
-  if [ -f "$file" ]; then
-    if again=$(jq -r --argjson declared "$declared" \
-      '[(.mcp // {}) | keys[] | select(IN($declared[]))] | join(" ")' "$file" 2>/dev/null); then
+  if [ -e "$file" ]; then
+    if again=$(mcp_repeats "$file" mcp "$declared"); then
       [ -z "$again" ] || findings+=("$file declares $again again; delete them from its mcp object")
     else
-      findings+=("$file is not JSON")
+      unread+=("$again")
     fi
   fi
   while IFS= read -r file; do
-    [ -n "$file" ] || continue
-    if [ ! -f "$file" ]; then
+    dir=${file%/*}
+    if [ -L "$file" ]; then
+      findings+=("$file is a symlink; keep the key in a private regular file")
+    elif [ -d "$dir" ] && [ ! -x "$dir" ]; then
+      unread+=("$dir cannot be searched, so $file cannot be checked")
+    elif [ ! -e "$file" ]; then
       findings+=("$file is missing, so its MCP server runs without its key (docs/runbook.md)")
-      continue
-    fi
+    elif [ ! -f "$file" ]; then
+      findings+=("$file is not a regular file, so its MCP server cannot read its key")
+    elif [ ! -r "$file" ]; then
+      findings+=("$file is unreadable, so its MCP server cannot read its key")
     # Any group or other bit; `-perm -<bit>` reads the same in BSD and GNU find.
-    if [ -n "$(find "$file" -maxdepth 0 \( -perm -040 -o -perm -020 -o -perm -010 \
-      -o -perm -004 -o -perm -002 -o -perm -001 \) -print)" ]; then
+    elif ! loose=$(find "$file" -maxdepth 0 \( -perm -040 -o -perm -020 -o -perm -010 \
+      -o -perm -004 -o -perm -002 -o -perm -001 \) -print 2>/dev/null); then
+      unread+=("the mode of $file cannot be read")
+    elif [ -n "$loose" ]; then
       findings+=("$file is readable beyond its owner; run chmod 600 on it")
     fi
-  done < <(jq -r '.mcpSecretFiles[]?' "$EXPECTED")
-  if [ ${#findings[@]} -eq 0 ]; then
-    ok agents "agent state is the agents' own; MCP servers are declared once and their secret files are private"
+  done < <(jq -r '.mcpSecretFiles[]' "$EXPECTED")
+  # Each finding is a sentence, so they are joined with "; ".
+  if [ ${#findings[@]} -gt 0 ]; then
+    detail=$(printf '%s; ' "${findings[@]}")
+    [ ${#unread[@]} -eq 0 ] || detail+=$(printf 'cannot tell: %s; ' "${unread[@]}")
+    warn agents "${detail%; }"
+  elif [ ${#unread[@]} -gt 0 ]; then
+    detail=$(printf '%s; ' "${unread[@]}")
+    unknown agents "${detail%; }"
   else
-    warn agents "${findings[*]}"
+    ok agents "agent state is the agents' own; MCP servers are declared once and their secret files are private"
   fi
 }
 
