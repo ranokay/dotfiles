@@ -150,4 +150,14 @@ jq -e --slurpfile expected "$MAC_GENERATED_EXPECTED" \
   "($listed | map(.name) | sort) == (\$expected[0].manualApps | sort)" "$generated" >/dev/null ||
   fail generated "the manual apps differ from the expectations' manualApps"
 
+# The lists the inventory reads line numbers from by text (casks, App Store
+# apps, hand-installed apps and binaries, launchd exceptions) place every
+# entry: a declaration whose text moved out of reach would otherwise send
+# the Map to the top of the file without saying so.
+unplaced=$(jq -r '
+  [(.apps[] | select(.source | IN("cask", "app-store", "manual"))),
+   (.services[] | select(.declared == false))]
+  | map(select(.line | type != "number") | .name // .label) | join(" ")' "$generated")
+[ -z "$unplaced" ] || fail generated "cannot place these on their line: $unplaced"
+
 echo "mac-inventory: ok"
