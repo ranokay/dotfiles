@@ -225,6 +225,8 @@ let
     # and writes the measured result to the same status path.
     spotlight = vars.spotlightPaths;
     inherit (vars) spotlightStatus;
+    # The root launchd daemon writes sfltool's dump here; doctor only reads it.
+    inherit (vars) loginItemsDump;
     # pmset values per power source; activation applies the same set.
     inherit (vars) power;
     # The hand-installed Xcode activation selects and first-launches.

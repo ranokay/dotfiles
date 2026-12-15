@@ -5,6 +5,7 @@
     ./homebrew.nix
     ./defaults
     ./spotlight
+    ./login-items
     ./power.nix
     ./xcode.nix
     ./fonts.nix

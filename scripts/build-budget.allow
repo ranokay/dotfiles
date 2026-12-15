@@ -23,6 +23,8 @@
 ^check-link-targets\.sh$                             # nix-darwin symlink-check script
 ^activate-system-start$                              # nix-darwin launchd helper script
 ^org\.nixos\.activate-system\.plist$                 # nix-darwin launchd plist
+^login-items-dump-start$                             # login items dump daemon launcher script (ADR 0021)
+^org\.nixos\.login-items-dump\.plist$                # login items dump launchd plist (ADR 0021)
 ^launchd$                                            # nix-darwin launchd directory tree
 ^activation-[a-z0-9]+$                               # nix-darwin activation shell scripts
 ^set-environment$                                    # activation environment script

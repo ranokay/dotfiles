@@ -85,9 +85,9 @@ env MAC_NO_PROFILE_PATH=1 GIT_CEILING_DIRECTORIES="$work" MAC_GH="$work/gh" \
 valid updates "$schemas/updates.schema.json" "$work/updates.json"
 
 # doctor reads the generated expectations and one fixture check. The login
-# stub names an installed app under a scratch HOME, so the row carries
-# `items` as well as the required fields and no fixture touches the caller's
-# home.
+# dump fixture names an installed app under a scratch HOME, so the row
+# carries `items` as well as the required fields and no fixture touches the
+# caller's home.
 uid=$(id -u)
 home=$work/home
 mkdir -p "$home/Applications/Fixture.app"
@@ -103,22 +103,11 @@ cat >"$work/btm" <<EOF
           Disposition: [enabled, allowed, notified] (0xb)
                   URL: $home/Applications/Fixture.app
 EOF
-cat >"$work/sfltool" <<EOF
-#!/usr/bin/env bash
-case "\$*" in
-  dumpbtm) ;;
-  *)
-    printf 'sfltool stub: unexpected call: %s\n' "\$*" >&2
-    exit 2
-    ;;
-esac
-cat "$work/btm"
-EOF
-chmod +x "$work/sfltool"
 
 status=0
 env MAC_NO_PROFILE_PATH=1 MAC_FIXTURE=1 MAC_FIXTURE_ONLY=login HOME="$home" \
-  PATH="$bin:$PATH" MAC_SFLTOOL="$work/sfltool" \
+  PATH="$bin:$PATH" MAC_LOGIN_ITEMS_DUMP="$work/btm" \
+  MAC_LOGIN_ITEMS_STORE_DIR="$work/no-store" \
   MAC_EXPECTED="$MAC_GENERATED_EXPECTED" usage_json=true \
   bash "$task/doctor" >"$work/doctor.json" || status=$?
 # 1 is a warn or fail row, which the schema still validates; 2 is no run.
