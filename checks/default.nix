@@ -282,14 +282,22 @@ in
     let
       args = hm.launchd.agents.macbar.config.ProgramArguments;
       at = lib.lists.findFirstIndex (arg: arg == "--settings") null args;
-      program = lib.escapeShellArg (builtins.head args);
-      file = lib.escapeShellArg (builtins.elemAt args (at + 1));
+      file = if at != null && at + 1 < lib.length args then builtins.elemAt args (at + 1) else null;
     in
-    assert lib.assertMsg (at != null) "macbar-settings: the macbar agent passes no --settings";
-    pkgs.runCommandLocal "check-macbar-settings" { } ''
-      ${program} --check-settings ${file}
-      touch $out
-    '';
+    # A failing build rather than an evaluation error, so the other checks
+    # still run and report.
+    pkgs.runCommandLocal "check-macbar-settings" { } (
+      if file == null then
+        ''
+          echo "macbar-settings: the macbar agent passes no --settings file" >&2
+          exit 1
+        ''
+      else
+        ''
+          ${lib.escapeShellArg (builtins.head args)} --check-settings ${lib.escapeShellArg file}
+          touch $out
+        ''
+    );
   spotlight = shellTest "spotlight" {
     files = [ tasks ];
     tools = [ pkgs.jq ];
