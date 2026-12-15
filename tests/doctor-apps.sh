@@ -220,12 +220,16 @@ row login "dump missing" unknown "no login items dump at $work/absent.txt: mac a
   MAC_LOGIN_ITEMS_DUMP="$work/absent.txt"
 row login "dump is not a regular file" unknown "no login items dump at $work/not-a-dump: mac apply writes it" null \
   MAC_LOGIN_ITEMS_DUMP="$work/not-a-dump"
-unreadable_dump=$work/btm-unreadable.txt
-cp "$work/btm-ok.txt" "$unreadable_dump"
-chmod 000 "$unreadable_dump"
-row login "dump is not readable" unknown "no login items dump at $unreadable_dump: mac apply writes it" null \
-  MAC_LOGIN_ITEMS_DUMP="$unreadable_dump"
-chmod 600 "$unreadable_dump"
+# Root reads a 000 file anyway, so the unreadable case only means something
+# for the ordinary user the task runs as.
+if [ "$(id -u)" -ne 0 ]; then
+  unreadable_dump=$work/btm-unreadable.txt
+  cp "$work/btm-ok.txt" "$unreadable_dump"
+  chmod 000 "$unreadable_dump"
+  row login "dump is not readable" unknown "no login items dump at $unreadable_dump: mac apply writes it" null \
+    MAC_LOGIN_ITEMS_DUMP="$unreadable_dump"
+  chmod 600 "$unreadable_dump"
+fi
 row login "dump cannot be parsed" unknown "could not parse the login items dump at $work/btm-ok.txt" null \
   MAC_LOGIN_ITEMS_DUMP="$work/btm-ok.txt" PATH="$work/fail-awk:$PATH"
 row login "fresh dump" ok \
