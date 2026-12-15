@@ -275,6 +275,21 @@ in
       MAC_GENERATED_EXPECTED = expected;
     };
   };
+  # macbar's settings, read by the program and file its launchd agent runs:
+  # the pinned macbar validates them with --check-settings, so a value macbar
+  # would refuse at startup fails the gate instead of the agent.
+  macbar-settings =
+    let
+      args = hm.launchd.agents.macbar.config.ProgramArguments;
+      at = lib.lists.findFirstIndex (arg: arg == "--settings") null args;
+      program = lib.escapeShellArg (builtins.head args);
+      file = lib.escapeShellArg (builtins.elemAt args (at + 1));
+    in
+    assert lib.assertMsg (at != null) "macbar-settings: the macbar agent passes no --settings";
+    pkgs.runCommandLocal "check-macbar-settings" { } ''
+      ${program} --check-settings ${file}
+      touch $out
+    '';
   spotlight = shellTest "spotlight" {
     files = [ tasks ];
     tools = [ pkgs.jq ];

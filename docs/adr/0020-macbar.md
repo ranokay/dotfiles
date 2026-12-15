@@ -42,7 +42,9 @@ terminal, so Touch ID, the removal list and the confirmation stay in the CLI.
 Local signals refresh every 15 minutes, on wake, when `/run/current-system`
 changes and when the checkout's HEAD moves. `mac updates` refreshes every 30
 minutes, and opening the menu never waits. A notification fires once for each
-doctor row that starts failing, and clicking it opens the Map.
+doctor row that starts failing, and clicking it opens the Map. These intervals,
+the notifications, the actions and the editor are settings the dotfiles
+declare, never macbar (see Consequences).
 
 **The Map window (v0.2).** A Rune window with five sections: Status, Apps and
 tools by source, macOS settings by area, Agents and MCP servers, and Services.
@@ -102,6 +104,9 @@ from the `docs/json.md` fixtures, plus one screenshot of the real menu.
   only checks downloads it quarantines. A Nix fetch is not one.
 - **A Login Item that the app registers itself.** That is state outside the
   configuration; the launchd agent is declared.
+- **Settings macbar stores itself**, in its defaults or a file its Settings
+  window writes. That is state outside the configuration too, and the Map
+  would show values nothing declares.
 - **Terminal.app for the actions.** It needs no configuration but is not the
   terminal in use. Warp cannot run a command from a URL, so Tab Configs carry
   the commands.
@@ -128,3 +133,14 @@ it opens its rolling PR once the update App's client ID and private key are
 set on ranokay/macbar as `UPDATE_APP_CLIENT_ID` and `UPDATE_APP_PRIVATE_KEY`,
 and fails naming them until then. ranokay approved release tags in advance, so
 a merged version bump is tagged without a separate ask.
+
+macbar v0.5 reads its settings from a JSON file that `modules/home/macbar.nix`
+declares and the agent passes as `--settings`: the check intervals, which
+transitions notify and what clicking one opens, the terminal actions and the
+editor, and the icon style. Its Settings window shows them read-only, and
+Edit… opens that file, so changing one is an edit and `mac apply`. An action
+is either `open` with a URL or `run` with a program and its arguments, so a
+terminal other than Warp needs a settings change, not a macbar release. The
+`macbar-settings` flake check runs the agent's own macbar with
+`--check-settings` on the agent's own file, so a value macbar would refuse
+fails the gate rather than the agent.
