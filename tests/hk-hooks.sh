@@ -17,12 +17,12 @@ fail() {
   exit 1
 }
 
-# Replaces every literal $1 with @bin@. A line that already holds @bin@ could
-# compare equal by accident, so it fails instead.
+# Replaces every literal $1 with @bin@ in the lines of $2. A line that
+# already holds @bin@ could compare equal by accident, so it fails instead.
 as_bin() {
-  [ -n "$1" ] || fail "as_bin: empty directory"
-  awk -v dir="$1" '
-    index($0, "@bin@") { print "FAIL hk-hooks: already holds @bin@: " $0 > "/dev/stderr"; exit 1 }
+  [ -n "$1" ] || fail "as_bin: empty directory for $2"
+  awk -v dir="$1" -v from="$2" '
+    index($0, "@bin@") { print "FAIL hk-hooks: " from " already hold @bin@: " $0 > "/dev/stderr"; exit 1 }
     {
       while ((i = index($0, dir)) > 0) $0 = substr($0, 1, i - 1) "@bin@" substr($0, i + length(dir))
       print
@@ -44,12 +44,12 @@ $others"
 
 # One line per hook: name, event and command, with the bin directory as @bin@.
 installed=$(sed -E 's/^hook\.([^.]+)\.(event|command)=/\1 \2 /' <<<"$written" |
-  as_bin "$mise_dir" |
+  as_bin "$mise_dir" "the hooks hk writes" |
   sed 's| @bin@/mise x hk -- hk run | @bin@/mise x -- @bin@/hk run |' | sort)
 [ -n "$installed" ] || fail "hk install --global --mise wrote no hook.hk-* entries"
 
 declared=$(jq -r 'to_entries[] | "\(.key) event \(.value.event)", "\(.key) command \(.value.command)"' \
-  <<<"$MAC_DECLARED_HOOKS" | as_bin "$MAC_PROFILE_BIN" | sort)
+  <<<"$MAC_DECLARED_HOOKS" | as_bin "$MAC_PROFILE_BIN" "the declared hooks" | sort)
 
 if [ "$installed" != "$declared" ]; then
   fail "hk's global hooks changed; update modules/home/git.nix (WA-009):

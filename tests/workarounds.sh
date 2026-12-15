@@ -55,24 +55,32 @@ with_canary=
 while read -r id kind check reviewed; do
   case $kind in
     defect | gap | requirement) ;;
-    *) problems+=("$id has no Kind line of defect, gap or requirement alone") ;;
+    '?') problems+=("$id's Kind line holds more than defect, gap or requirement") ;;
+    *) problems+=("$id has no Kind of defect, gap or requirement") ;;
   esac
-  [[ $reviewed =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
-    problems+=("$id has no Reviewed line of a date (YYYY-MM-DD) alone")
+  case $reviewed in
+    '?') problems+=("$id's Reviewed line holds more than its date") ;;
+    *)
+      [[ $reviewed =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+        problems+=("$id has no Reviewed date (YYYY-MM-DD)")
+      ;;
+  esac
   case $check in
     canary) with_canary+="$id"$'\n' ;;
     review) ;;
     check) problems+=("$id has a Check of check without the flake check's name") ;;
     check:*)
       name=${check#check:}
-      # A plain attribute name, so the pattern below matches it literally.
+      # A plain attribute name, so the pattern matches it literally; nix fmt
+      # writes a top-level check as `  name =`.
       if ! [[ $name =~ ^[a-z][a-z0-9-]*$ ]]; then
         problems+=("$id names the flake check '$name', which is no attribute name")
       elif ! grep -qE "^  $name =( |$)" checks/default.nix; then
         problems+=("$id names the flake check $name, which checks/default.nix lacks")
       fi
       ;;
-    *) problems+=("$id has no Check line of canary, check <name> or review alone") ;;
+    '?') problems+=("$id's Check line holds more than canary, check <name> or review") ;;
+    *) problems+=("$id has no Check of canary, check <name> or review") ;;
   esac
 done <<<"$fields"
 
@@ -82,8 +90,12 @@ status=0
 canaried=$(grep -oE '^  WA-[0-9]{3} =' "$canaries" | grep -oE 'WA-[0-9]{3}' | sort) || status=$?
 [ "$status" -le 1 ] || fail "grep could not read $canaries (exit $status)"
 with_canary=$(sed '/^$/d' <<<"$with_canary" | sort)
-[ "$canaried" = "$with_canary" ] ||
-  problems+=("canaries and entries marked canary differ: $(diff <(printf '%s\n' "$with_canary") <(printf '%s\n' "$canaried") | grep -E '^[<>]' | sed 's/^</entry without canary:/; s/^>/canary without entry:/' | tr '\n' ' ')")
+if [ "$canaried" != "$with_canary" ]; then
+  # diff exits 1 on a difference, which here is the expected outcome.
+  differ=$(diff <(printf '%s\n' "$with_canary") <(printf '%s\n' "$canaried") | grep -E '^[<>]' |
+    sed 's/^</entry without canary:/; s/^>/canary without entry:/' | tr '\n' ' ') || true
+  problems+=("canaries and entries marked canary differ: $differ")
+fi
 
 [ "${#problems[@]}" -eq 0 ] || fail "$(printf '\n  %s' "${problems[@]}")"
 printf 'ok workarounds: %s\n' "$(tr '\n' ' ' <<<"$listed")"
