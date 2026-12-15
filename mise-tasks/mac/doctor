@@ -65,6 +65,7 @@ check_expected() {
     and (.manualApps | type == "array")
     and (.spotlight | type == "array")
     and (.spotlightStatus | type == "string")
+    and (.loginItemsDump | type == "string")
     and (.power | type == "object")
     and (.xcode | type == "string")
     and (.signing.publicKey | type == "string")
@@ -263,18 +264,21 @@ check_apps() {
   fi
 }
 
-# What macOS lets start at login or run in the background, from its
-# Background Task Management records for this user: reported, not enforced,
-# since the configuration declares no login items. An enabled record whose
-# app is gone is clutter. sfltool's dump is not a stable format, so one with
-# no records for this user is unknown; it writes the home directory as
-# /Users/<uid>. MAC_SFLTOOL is the fixture's stand-in, honored only with
-# MAC_FIXTURE=1.
+# What macOS lets start at login or run in the background, from the
+# Background Task Management dump a root launchd daemon writes at
+# vars.loginItemsDump (ADR 0021): reported, not enforced, since the
+# configuration declares no login items. Doctor only reads the dump, because
+# sfltool as the user opens an authorization dialog every run. An enabled
+# record whose app is gone is clutter. sfltool's dump is not a stable format,
+# so one with no records for this user is unknown; it writes the home
+# directory as /Users/<uid>. MAC_LOGIN_ITEMS_DUMP is the fixture's stand-in,
+# honored only with MAC_FIXTURE=1.
 check_login() {
-  local sfltool=/usr/bin/sfltool status=0 uid name url names=() gone=()
-  if [ "${MAC_FIXTURE:-0}" = 1 ]; then sfltool=${MAC_SFLTOOL:-$sfltool}; fi
-  if ! "$sfltool" dumpbtm >"$work/btm" 2>/dev/null; then
-    unknown login "sfltool dumpbtm failed"
+  local dump status=0 uid name url names=() gone=()
+  dump=$(expected '.loginItemsDump // empty')
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then dump=${MAC_LOGIN_ITEMS_DUMP:-$dump}; fi
+  if [ -z "$dump" ] || [ ! -f "$dump" ] || [ ! -r "$dump" ]; then
+    unknown login "no login items dump at $dump: mac apply writes it"
     return
   fi
   uid=$(id -u)
@@ -290,9 +294,12 @@ check_login() {
     /^ *URL: / { sub(/^ *URL: /, ""); url = $0 }
     /^ *Name: / { sub(/^ *Name: /, ""); name = $0 }
     END { flush(); if (!found) exit 3 }
-  ' "$work/btm" >"$work/login" || status=$?
-  if [ "$status" -ne 0 ]; then
-    unknown login "sfltool dumpbtm listed no records for this user"
+  ' "$dump" >"$work/login" || status=$?
+  if [ "$status" -eq 3 ]; then
+    unknown login "login items dump at $dump has no records for this user"
+    return
+  elif [ "$status" -ne 0 ]; then
+    unknown login "no login items dump at $dump: mac apply writes it"
     return
   fi
   while IFS=$'\t' read -r name url; do

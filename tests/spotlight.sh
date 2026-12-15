@@ -18,7 +18,7 @@ export MAC_SPOTLIGHT_STATUS="$scratch/spotlight.json"
 # Every field check_expected requires, so the file passes its schema. Each run
 # selects spotlight alone, so the empty signing values never reach a check;
 # tests/doctor-signing.sh drives that row and the missing-field error.
-jq -n --arg status "$declared_status_path" '{
+jq -n --arg status "$declared_status_path" --arg dump "$scratch/login-items.txt" '{
   version: 1,
   defaults: [],
   casks: [],
@@ -28,6 +28,7 @@ jq -n --arg status "$declared_status_path" '{
   manualApps: [],
   spotlight: ["/nix", "/Users/fixture/Developer"],
   spotlightStatus: $status,
+  loginItemsDump: $dump,
   power: {battery: {}, ac: {}},
   xcode: "/nonexistent/Xcode.app",
   path: {allowed: [], nixDirs: [], nixPrefixes: []},

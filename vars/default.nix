@@ -22,6 +22,10 @@ in
   # The status path is machine policy so activation and doctor cannot drift.
   # The generation key is `readlink -f /run/current-system` on both sides.
   spotlightStatus = "/var/db/mac/spotlight.json";
+  # The login items dump is machine policy so the root daemon that writes it
+  # and `mac doctor` that reads it cannot drift. Root runs sfltool without a
+  # user authorization dialog ([ADR 0021](../docs/adr/0021-login-items-dump.md)).
+  loginItemsDump = "/var/db/mac/login-items.txt";
 
   # Power, per source as pmset keeps it (nix-darwin's power.sleep sets one
   # value for every source). On battery the display sleeps after 2 minutes to

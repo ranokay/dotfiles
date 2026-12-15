@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # The doctor apps and login rows against fixture app directories, a brew stub
-# that prints `brew info --installed --cask --json=v2`, a plutil stub and a
-# stub sfltool dump. Apps: each owner (cask app, target, suite, delete path,
-# quit ID, App Store receipt, Apple, manual-apps.nix) is accepted, anything
-# else warns with its name in `items`, and a listed name that is not
+# that prints `brew info --installed --cask --json=v2`, a plutil stub and
+# login items dump fixtures. Apps: each owner (cask app, target, suite, delete
+# path, quit ID, App Store receipt, Apple, manual-apps.nix) is accepted,
+# anything else warns with its name in `items`, and a listed name that is not
 # installed warns. Login: only this user's enabled app records are listed,
-# one whose app is gone warns, and an unreadable dump is unknown.
+# one whose app is gone warns, and a missing or unreadable dump is unknown.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -82,7 +82,7 @@ row() { # id name want-status want-detail want-items-json [env...]
   shift 5
   out=$(env MAC_NO_PROFILE_PATH=1 HOME="$work/home" MAC_BREW="$work/bin/brew" MAC_PLUTIL="$work/bin/plutil" \
     MAC_APP_DIRS="$(printf '%s\n%s' "$system" "$user")" STUB_CASK_INFO="$work/cask-info.json" \
-    MAC_SFLTOOL="$work/bin/sfltool" "$@" \
+    "$@" \
     usage_json=true MAC_FIXTURE=1 MAC_FIXTURE_ONLY="$id" MAC_EXPECTED="$expected" \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
   status=$(printf '%s\n' "$out" | jq -r --arg id "$id" '.[] | select(.id == $id) | .status')
@@ -184,22 +184,24 @@ cat >"$work/btm-ok.txt" <<EOF
 EOF
 sed "s|/Users/$uid/Applications/Here.app|/Users/$uid/Applications/Gone.app|" "$work/btm-ok.txt" >"$work/btm-gone.txt"
 grep -v "Records for UID $uid" "$work/btm-ok.txt" >"$work/btm-none.txt"
-cat >"$work/bin/sfltool" <<'EOF'
-#!/usr/bin/env bash
-[ "$*" = dumpbtm ] || exit 2
-[ -n "${STUB_BTM:-}" ] || exit 1
-cat "$STUB_BTM"
-EOF
-chmod +x "$work/bin/sfltool"
+mkdir -p "$work/not-a-dump"
+
+# Doctor reads the dump path from expectations unless the fixture overrides it.
+declared_dump=$work/declared-dump.txt
+cp "$work/btm-ok.txt" "$declared_dump"
+jq --arg dump "$declared_dump" '.loginItemsDump = $dump' "$expected" >"$work/expected-dump.json"
+mv "$work/expected-dump.json" "$expected"
 
 row login "enabled apps of this user" ok \
-  "2 apps may start at login or run in the background: Here, Root Thing" '["Here","Root Thing"]' \
-  STUB_BTM="$work/btm-ok.txt"
+  "2 apps may start at login or run in the background: Here, Root Thing" '["Here","Root Thing"]'
 row login "an enabled app that is gone" warn \
   "enabled for apps that are gone: Here ($work/home/Applications/Gone.app); remove them in System Settings → General → Login Items" \
-  '["Here","Root Thing"]' STUB_BTM="$work/btm-gone.txt"
-row login "no records for this user" unknown "sfltool dumpbtm listed no records for this user" null \
-  STUB_BTM="$work/btm-none.txt"
-row login "sfltool fails" unknown "sfltool dumpbtm failed" null
+  '["Here","Root Thing"]' MAC_LOGIN_ITEMS_DUMP="$work/btm-gone.txt"
+row login "no records for this user" unknown "login items dump at $work/btm-none.txt has no records for this user" null \
+  MAC_LOGIN_ITEMS_DUMP="$work/btm-none.txt"
+row login "dump missing" unknown "no login items dump at $work/absent.txt: mac apply writes it" null \
+  MAC_LOGIN_ITEMS_DUMP="$work/absent.txt"
+row login "dump is not a regular file" unknown "no login items dump at $work/not-a-dump: mac apply writes it" null \
+  MAC_LOGIN_ITEMS_DUMP="$work/not-a-dump"
 
 printf 'ok doctor apps\n'
