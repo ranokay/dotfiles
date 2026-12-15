@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mac diff --json",
+  "type": "object",
+  "required": [
+    "drift",
+    "cleanup",
+    "casks_to_remove",
+    "casks_to_upgrade",
+    "formulae_to_uninstall",
+    "taps_to_untap",
+    "app_store_apps_to_uninstall"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "drift": {
+      "type": "boolean"
+    },
+    "next": {
+      "type": "string"
+    },
+    "current": {
+      "type": "string"
+    },
+    "cleanup": {
+      "enum": ["none", "cleanup", "zap", "unknown"]
+    },
+    "casks_to_remove": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string"
+      }
+    },
+    "casks_to_upgrade": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["cask", "installed", "pinned"],
+        "additionalProperties": false,
+        "properties": {
+          "cask": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "formulae_to_uninstall": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string"
+      }
+    },
+    "taps_to_untap": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string"
+      }
+    },
+    "app_store_apps_to_uninstall": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "drift": {
+            "const": true
+          }
+        },
+        "required": ["drift"]
+      },
+      "then": {
+        "required": ["next", "current"]
+      }
+    }
+  ]
+}

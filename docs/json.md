@@ -8,6 +8,18 @@ the document and then honours the exit code. An error (2) may carry no
 document; `mac diff` carries one when a removal set is unknown, and stderr
 says what failed otherwise.
 
+Each shape is a JSON Schema in [`schemas/`](schemas/), and the flake's
+`json-schemas` check validates real output and every example below against
+them:
+
+| Command     | Schema                                                   |
+| ----------- | -------------------------------------------------------- |
+| `status`    | [`status.schema.json`](schemas/status.schema.json)       |
+| `diff`      | [`diff.schema.json`](schemas/diff.schema.json)           |
+| `doctor`    | [`doctor.schema.json`](schemas/doctor.schema.json)       |
+| `updates`   | [`updates.schema.json`](schemas/updates.schema.json)     |
+| `inventory` | [`inventory.schema.json`](schemas/inventory.schema.json) |
+
 ## status
 
 ```json
@@ -116,17 +128,16 @@ App Store apps upgrade through `mas` in the same step and are not listed.
 [{ "id": "string", "status": "ok", "detail": "string" }]
 ```
 
-`status` is one of `ok`, `warn`, `fail` or `unknown`. `fail` means broken now
-or a state `mac apply` refuses: a broken app bundle or shell file, an
-unreachable Nix store or daemon, under 10 GiB free, no `brew`, no `mas` where
-the running generation names one, a declared
-cask or App Store app missing, mutable tap checkouts, commits that cannot be
-signed, or a declared firewall that is off. `warn` is drift or clutter that
-`mac apply` or `mac clean` fixes. `unknown` means the
-check could not determine the machine state — a missing tool or directory, an
-unreadable file, or a state that needs privileges; the detail says why.
-Doctor exits 1 when any status is not `ok`, and 2 when it cannot run at all
-(for example a missing `~/.config/mac/expected.json`).
+A row's `status` grades what it found: `fail` means broken now or a state
+`mac apply` refuses: a broken app bundle or shell file, an unreachable Nix
+store or daemon, under 10 GiB free, no `brew`, no `mas` where the running
+generation names one, a declared cask or App Store app missing, mutable tap
+checkouts, commits that cannot be signed, or a declared firewall that is off.
+`warn` is drift or clutter that `mac apply` or `mac clean` fixes. `unknown`
+means the check could not determine the machine state — a missing tool or
+directory, an unreadable file, or a state that needs privileges; the detail
+says why. Doctor exits 1 when any status is not `ok`, and 2 when it cannot run
+at all (for example a missing `~/.config/mac/expected.json`).
 
 The Homebrew rows split reading from removal, mirroring `mac diff`:
 `mas` needs `mas` and a working `mas list` even when `homebrew.masApps` is
@@ -143,19 +154,19 @@ checkouts, and
 `unknown` when the directory is absent or that script cannot be read or
 carries no Taps line.
 
-A row may also carry `items`, an array of names, so a reader lists them
-without parsing `detail`: the undeclared apps for `apps`, the login items for
-`login`. `apps` looks at the top-level bundles in
-`/Applications` and `~/Applications`: each must come from a declared cask (an
-app or suite artifact, an uninstall delete path, or the bundle ID its
-uninstall quits), carry an App Store receipt, be Apple's (a `com.apple.`
-bundle ID), or be named in `modules/home/mac/manual-apps.nix`. It is `warn`
-with the others in `items`, and also when a listed name is not installed (a
-Finder alias counts), which only `detail` names, and `unknown` when `brew` or its cask JSON cannot be
-read. `login` reports, from `sfltool dumpbtm`, the apps of this user that
-macOS lets start at login or run in the background, as `items`; it is `ok`
-whatever they are, `warn` when an enabled one's app is gone, and `unknown`
-when the dump fails or holds no records for this user.
+A row may also carry `items` so a reader lists them without parsing `detail`:
+the undeclared apps for `apps`, the login items for `login`. `apps` looks at
+the top-level bundles in `/Applications` and `~/Applications`: each must come
+from a declared cask (an app or suite artifact, an uninstall delete path, or
+the bundle ID its uninstall quits), carry an App Store receipt, be Apple's (a
+`com.apple.` bundle ID), or be named in `modules/home/mac/manual-apps.nix`. It
+is `warn` with the others in `items`, and also when a listed name is not
+installed (a Finder alias counts), which only `detail` names, and `unknown`
+when `brew` or its cask JSON cannot be read. `login` reports, from `sfltool
+dumpbtm`, the apps of this user that macOS lets start at login or run in the
+background, as `items`; it is `ok` whatever they are, `warn` when an enabled
+one's app is gone, and `unknown` when the dump fails or holds no records for
+this user.
 
 `session` covers the settings macOS reads only at login, the pairs
 `modules/home/mac/at-login.nix` lists (`atLogin` in the expectations'
@@ -300,9 +311,9 @@ path.
 
 `apps` holds casks, App Store apps (`id` is the store id), the user's and the
 system's Nix packages, fonts, and the hand-installed binaries and apps
-`mac doctor` allows. `kind` is `app`, `package`, `font` or `binary`. `source` is the
-owner from [ADR 0001](adr/0001-nix-first-ownership.md): `cask`, `app-store`,
-`manual` (a binary or app installed by hand), `release` (a pinned release binary in
+`mac doctor` allows. `source` is the owner from
+[ADR 0001](adr/0001-nix-first-ownership.md): `cask`, `app-store`, `manual` (a
+binary or app installed by hand), `release` (a pinned release binary in
 `packages/`), `dotfiles` (built in this repository), or the input whose
 package set holds the package's expression, such as `nixpkgs`, `llm-agents`
 or `nix-darwin`; `unknown` when the package records no source position. A

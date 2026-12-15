@@ -249,6 +249,27 @@ in
       MAC_GENERATED_EXPECTED = expected;
     };
   };
+  # The mac JSON contract: every command's schema holds the generated
+  # inventory, real output from the task fixtures and the examples in
+  # docs/json.md, which macbar's copy of the schemas must keep matching.
+  # [#115]
+  json-schemas = shellTest "json-schemas" {
+    files = [
+      tasks
+      ../docs/json.md
+      ../docs/schemas
+    ];
+    tools = with pkgs; [
+      check-jsonschema
+      coreutils
+      git
+      jq
+    ];
+    env = {
+      MAC_GENERATED_INVENTORY = inventory;
+      MAC_GENERATED_EXPECTED = expected;
+    };
+  };
   spotlight = shellTest "spotlight" {
     files = [ tasks ];
     tools = [ pkgs.jq ];
