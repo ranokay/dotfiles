@@ -113,7 +113,7 @@ Built: [#81](https://github.com/ranokay/dotfiles/issues/81),
 [#83](https://github.com/ranokay/dotfiles/issues/83), macbar v0.1, the Map
 window in v0.2 ([ranokay/macbar#5](https://github.com/ranokay/macbar/issues/5))
 and, by [#84](https://github.com/ranokay/dotfiles/issues/84), its install:
-`packages/macbar.nix` pins v0.3.0, and `modules/home/macbar.nix` declares the
+`packages/macbar.nix` pins a published release, which the daily update moves (`scripts/bump-release.sh`), and `modules/home/macbar.nix` declares the
 launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff`,
 `mac_doctor` and `mac_pull`. The agent sets `PATH` to the Nix profiles ahead of the OS
 directories, because launchd's own `PATH` has no `mac`; a `code` launcher in
