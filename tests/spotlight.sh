@@ -40,6 +40,8 @@ jq -n --arg status "$declared_status_path" '{
   },
   nix: {determinateVersion: "0.0.0"},
   signing: {publicKey: "", socket: "", keychainItem: ""},
+  # Present only so check_expected accepts the file; tests/doctor-agents.sh
+  # checks the generated lists.
   mcpServers: [],
   mcpSecretFiles: []
 }' >"$MAC_EXPECTED"

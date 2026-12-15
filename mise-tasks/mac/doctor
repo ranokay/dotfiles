@@ -573,10 +573,15 @@ check_firewall() {
 # Claude Code's user scope or OpenCode's own config: Claude Code would run it
 # twice, and OpenCode would merge two definitions into one. Codex needs no
 # check, since Home Manager's merge replaces its entry.
-# The names in $3 (a JSON array) that the JSON file $1 declares again in its
-# object $2. Exits 1, printing why, when that cannot be read.
+# The names in $3, the expectations' mcpServers array (check_expected makes
+# it one), that the JSON file $1 declares again in its object $2; a missing
+# or null $2 declares none. Exits 1, printing why, when that cannot be read.
 mcp_repeats() { # file key declared
   local file=$1 key=$2 shape
+  if [ ! -f "$file" ]; then
+    printf '%s is not a regular file\n' "$file"
+    return 1
+  fi
   if [ ! -r "$file" ]; then
     printf '%s is unreadable\n' "$file"
     return 1
@@ -620,8 +625,11 @@ check_agents() {
     fi
   fi
   while IFS= read -r file; do
+    [ -n "$file" ] || continue
     dir=${file%/*}
-    if [ -L "$file" ]; then
+    if [ "${file#/}" = "$file" ]; then
+      findings+=("the secret file $file is not an absolute path; run mac apply")
+    elif [ -L "$file" ]; then
       findings+=("$file is a symlink; keep the key in a private regular file")
     elif [ -d "$dir" ] && [ ! -x "$dir" ]; then
       unread+=("$dir cannot be searched, so $file cannot be checked")
