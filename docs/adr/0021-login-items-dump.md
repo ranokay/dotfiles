@@ -41,9 +41,10 @@ To catch a daemon that stopped refreshing the dump, doctor compares the
 dump's mtime with the newest `.btm` file under
 `/private/var/db/com.apple.backgroundtaskmanagement` using `stat -f %m`. A
 newer store file reports `unknown login "login items dump at <path> is older than the Background Task Management store: the login-items-dump daemon has not refreshed it"`.
-A missing store directory or one with no `.btm` files skips the comparison.
-`MAC_LOGIN_ITEMS_DUMP` and `MAC_LOGIN_ITEMS_STORE_DIR` are the fixture
-overrides, honored only with `MAC_FIXTURE=1`. The daemon is declared through
+A missing store directory or one with no `.btm` files skips the comparison,
+and a time `stat` cannot read reports `unknown`.
+`MAC_LOGIN_ITEMS_DUMP`, `MAC_LOGIN_ITEMS_STORE_DIR` and `MAC_STAT` are the
+fixture overrides, honored only with `MAC_FIXTURE=1`. The daemon is declared through
 nix-darwin, so the expectations' launchd list already accepts it.
 
 ## Alternatives considered

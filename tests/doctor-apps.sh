@@ -206,7 +206,7 @@ chmod +x "$work/fail-awk/awk"
 # stat fails for the one path STUB_STAT_FAIL names and reads every other.
 cat >"$work/bin/stat" <<'EOF'
 #!/usr/bin/env bash
-[ "${!#}" != "$STUB_STAT_FAIL" ] || exit 1
+[ "${!#}" != "${STUB_STAT_FAIL:-}" ] || exit 1
 exec /usr/bin/stat "$@"
 EOF
 chmod +x "$work/bin/stat"
@@ -237,6 +237,8 @@ if [ "$(id -u)" -ne 0 ]; then
   row login "dump is not readable" unknown "no login items dump at $unreadable_dump: mac apply writes it" null \
     MAC_LOGIN_ITEMS_DUMP="$unreadable_dump"
   chmod 600 "$unreadable_dump"
+else
+  printf 'skip dump is not readable: root reads a mode 000 file\n'
 fi
 row login "dump cannot be parsed" unknown "could not parse the login items dump at $work/btm-ok.txt" null \
   MAC_LOGIN_ITEMS_DUMP="$work/btm-ok.txt" PATH="$work/fail-awk:$PATH"
