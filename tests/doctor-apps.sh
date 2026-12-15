@@ -188,8 +188,9 @@ grep -v "Records for UID $uid" "$work/btm-ok.txt" >"$work/btm-none.txt"
 mkdir -p "$work/not-a-dump" "$work/empty-store"
 store=$work/btm-store
 mkdir -p "$store"
-printf 'store\n' >"$store/BackgroundItems-v18.btm"
-touch -t 202601010000 "$store/BackgroundItems-v18.btm"
+store_file=$store/BackgroundItems-v18.btm
+printf 'store\n' >"$store_file"
+touch -t 202601010000 "$store_file"
 fresh_dump=$work/btm-fresh.txt
 cp "$work/btm-ok.txt" "$fresh_dump"
 touch -t 202601010001 "$fresh_dump"
@@ -202,6 +203,13 @@ cat >"$work/fail-awk/awk" <<'EOF'
 exit 2
 EOF
 chmod +x "$work/fail-awk/awk"
+# stat fails for the one path STUB_STAT_FAIL names and reads every other.
+cat >"$work/bin/stat" <<'EOF'
+#!/usr/bin/env bash
+[ "${!#}" != "$STUB_STAT_FAIL" ] || exit 1
+exec /usr/bin/stat "$@"
+EOF
+chmod +x "$work/bin/stat"
 
 # Doctor reads the dump path from expectations unless the fixture overrides it.
 declared_dump=$work/declared-dump.txt
@@ -241,5 +249,12 @@ row login "stale dump" unknown \
 row login "store has no btm file" ok \
   "2 apps may start at login or run in the background: Here, Root Thing" '["Here","Root Thing"]' \
   MAC_LOGIN_ITEMS_DUMP="$stale_dump" MAC_LOGIN_ITEMS_STORE_DIR="$work/empty-store"
+row login "store time unreadable" unknown "could not read the modification time of $store_file" null \
+  MAC_LOGIN_ITEMS_DUMP="$fresh_dump" MAC_LOGIN_ITEMS_STORE_DIR="$store" \
+  MAC_STAT="$work/bin/stat" STUB_STAT_FAIL="$store_file"
+row login "dump time unreadable" unknown \
+  "could not read the modification time of the login items dump at $fresh_dump" null \
+  MAC_LOGIN_ITEMS_DUMP="$fresh_dump" MAC_LOGIN_ITEMS_STORE_DIR="$store" \
+  MAC_STAT="$work/bin/stat" STUB_STAT_FAIL="$fresh_dump"
 
 printf 'ok doctor apps\n'
