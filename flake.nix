@@ -94,9 +94,13 @@
       # the flake devShell supplies the same binaries to hk's steps. A tool
       # lives here, never as a global install (ADR 0008).
       lintTools = {
-        inherit (pkgs) actionlint pinact zizmor;
+        inherit (pkgs)
+          actionlint
+          hk
+          pinact
+          zizmor
+          ;
         treefmt = treefmt.config.build.wrapper;
-        inherit (self.packages.${system}) hk;
       };
     in
     {
@@ -111,7 +115,6 @@
       # Pinned rebuild tool: `nix run .#darwin-rebuild -- switch --flake .#mac`
       packages.${system} = {
         inherit (nix-darwin.packages.${system}) darwin-rebuild;
-        hk = pkgs.callPackage ./packages/hk.nix { };
         macbar = pkgs.callPackage ./packages/macbar.nix { };
         mise = pkgs.callPackage ./packages/mise.nix { };
         periphery-cli = pkgs.callPackage ./packages/periphery-cli.nix { };

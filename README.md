@@ -145,7 +145,7 @@ hosts/mac/         the host: user, package set, Home Manager wiring
 modules/darwin/    system: Homebrew, fonts, defaults, Spotlight
 modules/home/      user: shell, git, SSH, packages, agents, the mac command
 mise-tasks/mac/    one file per mac command
-packages/          pinned releases: mise, hk, Periphery Pro, macbar
+packages/          pinned releases: mise, Periphery Pro, macbar
 checks/, tests/    the flake checks and their fixtures
 docs/              decisions, runbook, manual checklist
 ```

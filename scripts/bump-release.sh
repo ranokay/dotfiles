@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Bump the pinned releases in packages/ (ADR 0016) to their newest GitHub
-# release: mise, hk, Periphery Pro and macbar (ADR 0020). Each asset is checked
+# release: mise, Periphery Pro and macbar (ADR 0020). Each asset is checked
 # against GitHub's published digest before the pin is rewritten, macbar's also
 # against its build provenance attestation, and the package is rebuilt and run
 # before the new version is reported; any failure restores the old pin.
 #
-# Usage: scripts/bump-release.sh <mise|hk|periphery|macbar|all>
+# Usage: scripts/bump-release.sh <mise|periphery|macbar|all>
 # Exit 0 when every pin is current or moved, 2 on any error. It reads the
 # newest 100 releases by creation date; a full release older than those is
 # not a candidate.
@@ -36,10 +36,6 @@ spec() {
       file=packages/mise.nix repo=jdx/mise
       asset='mise-v@V@-macos-arm64.tar.gz' attr=mise exe=bin/mise flag=--version
       ;;
-    hk)
-      file=packages/hk.nix repo=jdx/hk
-      asset='hk-aarch64-apple-darwin.tar.gz' attr=hk exe=bin/hk flag=--version
-      ;;
     periphery)
       file=packages/periphery-cli.nix repo=periphery-pro/cli-releases
       asset='periphery-cli_@V@_macos_arm64.zip' attr=periphery-cli exe=bin/periphery flag=version
@@ -50,7 +46,7 @@ spec() {
       bundle=Applications/Macbar.app
       signer=ranokay/macbar/.github/workflows/release.yml
       ;;
-    *) die "unknown artifact: $1 (expected mise, hk, periphery, macbar or all)" ;;
+    *) die "unknown artifact: $1 (expected mise, periphery, macbar or all)" ;;
   esac
 }
 
@@ -160,9 +156,9 @@ bump() {
   printf 'bump-release: %s %s -> %s\n' "$name" "$old" "$version"
 }
 
-[[ $# -eq 1 ]] || die "usage: scripts/bump-release.sh <mise|hk|periphery|macbar|all>"
+[[ $# -eq 1 ]] || die "usage: scripts/bump-release.sh <mise|periphery|macbar|all>"
 if [[ $1 == all ]]; then
-  for name in mise hk periphery macbar; do bump "$name"; done
+  for name in mise periphery macbar; do bump "$name"; done
 else
   bump "$1"
 fi

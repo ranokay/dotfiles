@@ -108,4 +108,6 @@ actions by digest and moved the `determinate` input to FlakeHub's 3.x
 releases, so the daily update follows Determinate's releases, not its `main`
 branch. Changed by [#77](https://github.com/ranokay/dotfiles/issues/77): the
 update GitHub App replaced the `GH_TOKEN_FOR_UPDATES` PAT, so update commits are
-signed and can merge under the signed-commit rule.
+signed and can merge under the signed-commit rule. Changed by
+[#112](https://github.com/ranokay/dotfiles/pull/112): `hk` is no longer pinned,
+so the daily update carries the pinned mise, Periphery Pro and macbar releases.

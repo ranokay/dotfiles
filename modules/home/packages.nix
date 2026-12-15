@@ -26,9 +26,8 @@
     go
     gum # mac's confirm, spinner and generation picker, only at a terminal (ADR 0010)
     hyperfine # command benchmarks, such as shell startup
-    # git hooks; the pre-commit entries live in modules/home/git.nix, and
-    # packages/hk.nix pins the release nixpkgs does not carry yet (WA-005).
-    inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.hk
+    # git hooks; the pre-commit entries live in modules/home/git.nix.
+    hk
     jq # mac tasks read the generated expectations with this, not Apple's jq
     lazygit # terminal git UI, aliased as `lg`
     neovim

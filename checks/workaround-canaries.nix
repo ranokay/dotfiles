@@ -9,7 +9,6 @@
 # moved reads as a reason gone, so the check names the workaround to read.
 {
   lib,
-  pkgs,
   self,
   mac,
 }:
@@ -83,17 +82,6 @@ in
       ];
     reason = "nix-homebrew's options are the reviewed list, and none sets its taps environment";
   };
-
-  # A removed or throwing nixpkgs hk still needs the pinned release.
-  WA-005 =
-    let
-      nixpkgs = builtins.tryEval (pkgs.hk.version or null);
-      version = if nixpkgs.success then nixpkgs.value else null;
-    in
-    {
-      holds = version == null || lib.versionOlder version "2.15";
-      reason = "nixpkgs ships no hk 2.15 or later (it has ${toString version})";
-    };
 
   # A new nix-darwin power option is read before these lists grow: it may
   # set pmset per power source.

@@ -390,7 +390,7 @@ in
     '';
   };
 
-  # WA-009's canary: the global git hooks are what the pinned hk installs.
+  # WA-009's canary: the global git hooks are what hk installs.
   hk-hooks = shellTest "hk-hooks" {
     files = [ ];
     tools = [
@@ -409,14 +409,7 @@ in
   # for its workaround. One that does not names the workaround to remove.
   workaround-canaries =
     let
-      canaries = import ./workaround-canaries.nix {
-        inherit
-          lib
-          pkgs
-          self
-          mac
-          ;
-      };
+      canaries = import ./workaround-canaries.nix { inherit lib self mac; };
       gone = lib.filterAttrs (_: canary: !canary.holds) canaries;
       report = lib.optionalString (gone != { }) ''
         workaround-canaries: the reason for these is gone. Remove each

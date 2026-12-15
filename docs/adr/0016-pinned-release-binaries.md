@@ -78,4 +78,7 @@ bundle rather than a CLI. The script runs each artifact by its path in the
 package and, for a bundle, also requires `codesign --verify --strict` to pass
 before the pin moves. For macbar, a release we build, the asset must also
 carry a build provenance attestation signed by its `release.yml` on a
-GitHub-hosted runner (`gh attestation verify`).
+GitHub-hosted runner (`gh attestation verify`). Changed by
+[#112](https://github.com/ranokay/dotfiles/pull/112): `hk` left the pinned set
+once nixpkgs caught up to 2.16, so `hk` comes from nixpkgs again and
+`packages/hk.nix` and the `hk` bump target are gone.

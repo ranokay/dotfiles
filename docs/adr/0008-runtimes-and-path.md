@@ -47,4 +47,6 @@ generated `~/.config/mise/config.toml` does not set
 `settings.activate_shims = false`, or when a generated startup surface
 (`~/.zshrc`, `~/.zshenv`, `programs.zsh.envExtra`, `home.sessionPath`,
 `home.sessionVariables`, `home.sessionVariablesExtra`) adds a `mise/shims`
-path ([#12](https://github.com/ranokay/dotfiles/issues/12)).
+path ([#12](https://github.com/ranokay/dotfiles/issues/12)). Changed by
+[#112](https://github.com/ranokay/dotfiles/pull/112): `hk` comes from nixpkgs
+now that it ships 2.16, so mise alone remains a pinned upstream release.
