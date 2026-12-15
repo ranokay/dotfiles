@@ -84,7 +84,8 @@ GitHub-hosted runner (`gh attestation verify`). Changed by
 once nixpkgs caught up to 2.16, so `hk` comes from nixpkgs again and
 `packages/hk.nix` and the `hk` bump target are gone.
 
-Thymer joined as `packages/thymer.nix`, an app bundle with no Homebrew cask
+Changed by [#121](https://github.com/ranokay/dotfiles/pull/121): Thymer
+joined as `packages/thymer.nix`, an app bundle with no Homebrew cask
 that publishes through an electron-updater feed rather than GitHub releases.
 Its bump target reads `latest-mac.yml` for the zip's version and sha512,
 checks the downloaded zip against that sha512, and checks the unpacked
