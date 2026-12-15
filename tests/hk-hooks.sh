@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WA-009's canary: the global git config the pinned hk's
+# WA-009's canary: the global git config hk's
 # `hk install --global --mise` writes is the hooks modules/home/git.nix
 # declares, with the one change ADR 0009 makes (the profile's hk, not
 # `mise x hk`). When an hk update changes what it installs, a key other than

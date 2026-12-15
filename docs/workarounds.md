@@ -84,20 +84,6 @@ When a reason goes away, delete the code and the entry in the same change.
 - **Check:** canary
 - **Reviewed:** 2026-12-15
 
-## WA-005: hk is a pinned release
-
-- **Kind:** defect
-- **Upstream:** nixpkgs ships hk 2.14
-  ([`pkgs/by-name/hk/hk/package.nix`](https://github.com/NixOS/nixpkgs/blob/f68407657ad294471eb4b2e65d193df26edf729f/pkgs/by-name/hk/hk/package.nix#L23)).
-  `hk.pkl` amends `hk:/Config.pkl`, the schema hk 2.15 and later serve from
-  the binary.
-- **Here:** `packages/hk.nix` installs the official release asset, and the
-  daily update moves it ([ADR 0016](adr/0016-pinned-release-binaries.md)).
-- **Remove when:** nixpkgs ships hk 2.15 or newer. Then decide by ADR 0016
-  whether hk returns to nixpkgs.
-- **Check:** canary
-- **Reviewed:** 2026-12-15
-
 ## WA-006: Spotlight's privacy list is edited in its volume file
 
 - **Kind:** gap

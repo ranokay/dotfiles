@@ -15,8 +15,8 @@ nixpkgs provides the global runtimes: node LTS, bun, go, `uv` (which manages
 Python) and `rustup` (which honours a per-project `rust-toolchain.toml`). There
 is no global Python, Ruby, Java or Zig, and no global linter. Every other
 runtime and every linter or formatter is per project through mise and hk. mise
-and hk come from pinned upstream releases rather than nixpkgs
-([ADR 0016](0016-pinned-release-binaries.md)). PATH is Nix first, then only
+comes from a pinned upstream release rather than nixpkgs
+([ADR 0016](0016-pinned-release-binaries.md)), and hk from nixpkgs. PATH is Nix first, then only
 `~/.local/bin` and `~/.kiri/bin`.
 
 ## Alternatives considered
@@ -47,4 +47,6 @@ generated `~/.config/mise/config.toml` does not set
 `settings.activate_shims = false`, or when a generated startup surface
 (`~/.zshrc`, `~/.zshenv`, `programs.zsh.envExtra`, `home.sessionPath`,
 `home.sessionVariables`, `home.sessionVariablesExtra`) adds a `mise/shims`
-path ([#12](https://github.com/ranokay/dotfiles/issues/12)).
+path ([#12](https://github.com/ranokay/dotfiles/issues/12)). Changed by
+[#112](https://github.com/ranokay/dotfiles/pull/112): `hk` comes from nixpkgs
+now that it ships 2.16, so mise alone remains a pinned upstream release.

@@ -55,4 +55,7 @@ Changed by [#117](https://github.com/ranokay/dotfiles/pull/117): the entries
 are every hook hk 2.16 installs globally (`commit-msg`, `pre-commit`,
 `pre-push`, `prepare-commit-msg`), and put the profile on PATH as hk does.
 They are [WA-009](../workarounds.md), and the `hk-hooks` check compares them
-with what the pinned hk's `hk install --global --mise` writes.
+with what hk's `hk install --global --mise` writes.
+
+Changed by [#112](https://github.com/ranokay/dotfiles/pull/112): `hk` returns
+to nixpkgs now that it ships 2.16, so `packages/hk.nix` and WA-005 are gone.
