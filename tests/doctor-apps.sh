@@ -5,7 +5,8 @@
 # path, quit ID, App Store receipt, Apple, manual-apps.nix) is accepted,
 # anything else warns with its name in `items`, and a listed name that is not
 # installed warns. Login: only this user's enabled app records are listed,
-# one whose app is gone warns, and a missing or unreadable dump is unknown.
+# one whose app is gone warns, fresh dumps pass, and a dump that is missing,
+# unreadable, unparsable or older than the BTM store is unknown.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -82,7 +83,7 @@ row() { # id name want-status want-detail want-items-json [env...]
   shift 5
   out=$(env MAC_NO_PROFILE_PATH=1 HOME="$work/home" MAC_BREW="$work/bin/brew" MAC_PLUTIL="$work/bin/plutil" \
     MAC_APP_DIRS="$(printf '%s\n%s' "$system" "$user")" STUB_CASK_INFO="$work/cask-info.json" \
-    "$@" \
+    MAC_LOGIN_ITEMS_STORE_DIR="$work/no-store" "$@" \
     usage_json=true MAC_FIXTURE=1 MAC_FIXTURE_ONLY="$id" MAC_EXPECTED="$expected" \
     bash "$here/../mise-tasks/mac/doctor") || code=$?
   status=$(printf '%s\n' "$out" | jq -r --arg id "$id" '.[] | select(.id == $id) | .status')
@@ -184,7 +185,23 @@ cat >"$work/btm-ok.txt" <<EOF
 EOF
 sed "s|/Users/$uid/Applications/Here.app|/Users/$uid/Applications/Gone.app|" "$work/btm-ok.txt" >"$work/btm-gone.txt"
 grep -v "Records for UID $uid" "$work/btm-ok.txt" >"$work/btm-none.txt"
-mkdir -p "$work/not-a-dump"
+mkdir -p "$work/not-a-dump" "$work/empty-store"
+store=$work/btm-store
+mkdir -p "$store"
+printf 'store\n' >"$store/BackgroundItems-v18.btm"
+touch -t 202601010000 "$store/BackgroundItems-v18.btm"
+fresh_dump=$work/btm-fresh.txt
+cp "$work/btm-ok.txt" "$fresh_dump"
+touch -t 202601010001 "$fresh_dump"
+stale_dump=$work/btm-stale.txt
+cp "$work/btm-ok.txt" "$stale_dump"
+touch -t 202512312359 "$stale_dump"
+mkdir -p "$work/fail-awk"
+cat >"$work/fail-awk/awk" <<'EOF'
+#!/usr/bin/env bash
+exit 2
+EOF
+chmod +x "$work/fail-awk/awk"
 
 # Doctor reads the dump path from expectations unless the fixture overrides it.
 declared_dump=$work/declared-dump.txt
@@ -203,5 +220,16 @@ row login "dump missing" unknown "no login items dump at $work/absent.txt: mac a
   MAC_LOGIN_ITEMS_DUMP="$work/absent.txt"
 row login "dump is not a regular file" unknown "no login items dump at $work/not-a-dump: mac apply writes it" null \
   MAC_LOGIN_ITEMS_DUMP="$work/not-a-dump"
+row login "dump cannot be parsed" unknown "could not parse the login items dump at $work/btm-ok.txt" null \
+  MAC_LOGIN_ITEMS_DUMP="$work/btm-ok.txt" PATH="$work/fail-awk:$PATH"
+row login "fresh dump" ok \
+  "2 apps may start at login or run in the background: Here, Root Thing" '["Here","Root Thing"]' \
+  MAC_LOGIN_ITEMS_DUMP="$fresh_dump" MAC_LOGIN_ITEMS_STORE_DIR="$store"
+row login "stale dump" unknown \
+  "login items dump at $stale_dump is older than the Background Task Management store: the login-items-dump daemon has not refreshed it" null \
+  MAC_LOGIN_ITEMS_DUMP="$stale_dump" MAC_LOGIN_ITEMS_STORE_DIR="$store"
+row login "store has no btm file" ok \
+  "2 apps may start at login or run in the background: Here, Root Thing" '["Here","Root Thing"]' \
+  MAC_LOGIN_ITEMS_DUMP="$stale_dump" MAC_LOGIN_ITEMS_STORE_DIR="$work/empty-store"
 
 printf 'ok doctor apps\n'

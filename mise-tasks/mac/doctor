@@ -269,17 +269,37 @@ check_apps() {
 # vars.loginItemsDump (ADR 0021): reported, not enforced, since the
 # configuration declares no login items. Doctor only reads the dump, because
 # sfltool as the user opens an authorization dialog every run. An enabled
-# record whose app is gone is clutter. sfltool's dump is not a stable format,
-# so one with no records for this user is unknown; it writes the home
-# directory as /Users/<uid>. MAC_LOGIN_ITEMS_DUMP is the fixture's stand-in,
-# honored only with MAC_FIXTURE=1.
+# record whose app is gone is clutter. A dump older than macOS's BTM store
+# means the daemon stopped refreshing it, so the records are unknown. sfltool's
+# dump is not a stable format, so one with no records for this user is unknown;
+# it writes the home directory as /Users/<uid>. MAC_LOGIN_ITEMS_DUMP and
+# MAC_LOGIN_ITEMS_STORE_DIR are the fixture's stand-ins, honored only with
+# MAC_FIXTURE=1.
 check_login() {
   local dump status=0 uid name url names=() gone=()
+  local store=/private/var/db/com.apple.backgroundtaskmanagement file mtime newest=0 dump_mtime
   dump=$(expected '.loginItemsDump // empty')
-  if [ "${MAC_FIXTURE:-0}" = 1 ]; then dump=${MAC_LOGIN_ITEMS_DUMP:-$dump}; fi
+  if [ "${MAC_FIXTURE:-0}" = 1 ]; then
+    dump=${MAC_LOGIN_ITEMS_DUMP:-$dump}
+    store=${MAC_LOGIN_ITEMS_STORE_DIR:-$store}
+  fi
   if [ -z "$dump" ] || [ ! -f "$dump" ] || [ ! -r "$dump" ]; then
     unknown login "no login items dump at $dump: mac apply writes it"
     return
+  fi
+  # A missing store or one without .btm files cannot show staleness; leave
+  # the row to the dump's own contents.
+  for file in "$store"/*.btm; do
+    [ -f "$file" ] || continue
+    mtime=$(/usr/bin/stat -f %m "$file" 2>/dev/null) || continue
+    if [ "$mtime" -gt "$newest" ]; then newest=$mtime; fi
+  done
+  if [ "$newest" -gt 0 ]; then
+    dump_mtime=$(/usr/bin/stat -f %m "$dump" 2>/dev/null || echo 0)
+    if [ "$newest" -gt "$dump_mtime" ]; then
+      unknown login "login items dump at $dump is older than the Background Task Management store: the login-items-dump daemon has not refreshed it"
+      return
+    fi
   fi
   uid=$(id -u)
   awk -v uid="$uid" '
@@ -299,7 +319,7 @@ check_login() {
     unknown login "login items dump at $dump has no records for this user"
     return
   elif [ "$status" -ne 0 ]; then
-    unknown login "no login items dump at $dump: mac apply writes it"
+    unknown login "could not parse the login items dump at $dump"
     return
   fi
   while IFS=$'\t' read -r name url; do

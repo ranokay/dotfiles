@@ -34,8 +34,16 @@ matches the store files the dump is derived from on this machine.
 file like `spotlightStatus`, so the writer and `mac doctor` share one path.
 Doctor reads that path, parses the same records with the same `awk`, and
 reports `unknown login "no login items dump at <path>: mac apply writes it"`
-when the file is missing or unreadable. `MAC_LOGIN_ITEMS_DUMP` is the fixture
-override, honored only with `MAC_FIXTURE=1`. The daemon is declared through
+when the file is missing or unreadable. An `awk` failure other than the
+no-records exit reports `unknown login "could not parse the login items dump at <path>"`.
+
+To catch a daemon that stopped refreshing the dump, doctor compares the
+dump's mtime with the newest `.btm` file under
+`/private/var/db/com.apple.backgroundtaskmanagement` using `stat -f %m`. A
+newer store file reports `unknown login "login items dump at <path> is older than the Background Task Management store: the login-items-dump daemon has not refreshed it"`.
+A missing store directory or one with no `.btm` files skips the comparison.
+`MAC_LOGIN_ITEMS_DUMP` and `MAC_LOGIN_ITEMS_STORE_DIR` are the fixture
+overrides, honored only with `MAC_FIXTURE=1`. The daemon is declared through
 nix-darwin, so the expectations' launchd list already accepts it.
 
 ## Alternatives considered
@@ -55,4 +63,7 @@ Built: `vars.loginItemsDump`, `modules/darwin/login-items/default.nix`, the
 `loginItemsDump` field in the expectations, and the `login` doctor row reading
 the dump instead of calling `sfltool`. The first `mac apply` installs and
 loads the daemon; the next `mac doctor` reads its dump. If the daemon has not
-run yet, the row is `unknown` and names the missing dump path.
+run yet, the row is `unknown` and names the missing dump path. A dump the
+daemon stops refreshing is `unknown` once the store is newer. The first
+`mac apply` verifies that root runs `sfltool` without the dialog: if root were
+prompted too, the dump would never appear and the row would say so.
