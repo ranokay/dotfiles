@@ -288,14 +288,21 @@ check_login() {
     return
   fi
   # A missing store or one without .btm files cannot show staleness; leave
-  # the row to the dump's own contents.
+  # the row to the dump's own contents. A time that cannot be read is
+  # unknown, not old, so a read error never blames the daemon.
   for file in "$store"/*.btm; do
     [ -f "$file" ] || continue
-    mtime=$(/usr/bin/stat -f %m "$file" 2>/dev/null) || continue
+    if ! mtime=$(/usr/bin/stat -f %m "$file" 2>/dev/null); then
+      unknown login "could not read the modification time of $file"
+      return
+    fi
     if [ "$mtime" -gt "$newest" ]; then newest=$mtime; fi
   done
   if [ "$newest" -gt 0 ]; then
-    dump_mtime=$(/usr/bin/stat -f %m "$dump" 2>/dev/null || echo 0)
+    if ! dump_mtime=$(/usr/bin/stat -f %m "$dump" 2>/dev/null); then
+      unknown login "could not read the modification time of the login items dump at $dump"
+      return
+    fi
     if [ "$newest" -gt "$dump_mtime" ]; then
       unknown login "login items dump at $dump is older than the Background Task Management store: the login-items-dump daemon has not refreshed it"
       return
