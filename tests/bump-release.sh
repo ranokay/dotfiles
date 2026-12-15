@@ -85,11 +85,13 @@ cat >"$work/bin/plutil" <<'EOF'
 #!/usr/bin/env bash
 printf 'plutil %s\n' "$*" >>"$STUB_LOG"
 [ "${1:-} ${2:-} ${3:-}" = "-extract CFBundleShortVersionString raw" ] || exit 2
+case ${4:-} in */Applications/Thymer.app/Contents/Info.plist) ;; *) exit 2 ;; esac
 cat "$4"
 EOF
 cat >"$work/bin/codesign" <<'EOF'
 #!/usr/bin/env bash
 printf 'codesign %s\n' "$*" >>"$STUB_LOG"
+case ${!#} in */Applications/Thymer.app) ;; *) exit 2 ;; esac
 case ${1:-} in
   --verify)
     [ "${2:-}" = "--strict" ] || exit 2
@@ -259,6 +261,13 @@ printf 'ok feed without zip fails\n'
 
 reset
 backup
+grep -v -e '^  - url:' -e '^    sha512:' -e '^    size:' "$work/feed.yml" >"$work/feed-nofiles.yml"
+STUB_FEED="$work/feed-nofiles.yml"
+expect_fail "feed without files" "lists no files"
+printf 'ok feed without files fails\n'
+
+reset
+backup
 sed "s/^version: .*/version: 1.0.20;bad/" "$work/feed.yml" >"$work/feed-badversion.yml"
 STUB_FEED="$work/feed-badversion.yml"
 expect_fail "bad feed version" "unexpected feed version"
@@ -309,6 +318,12 @@ run_bump bogus || status=$?
 [ "$status" -eq 2 ] || fail "unknown target" "exit $status, want 2"
 grep -q "unknown artifact: bogus (expected mise, periphery, macbar, thymer or all)" "$work/err.txt" ||
   fail "unknown target" "unexpected error: $(cat "$work/err.txt")"
+status=0
+run_bump thymer extra || status=$?
+[ "$status" -eq 2 ] || fail "extra argument" "exit $status, want 2"
+grep -q "usage: scripts/bump-release.sh" "$work/err.txt" ||
+  fail "extra argument" "unexpected error: $(cat "$work/err.txt")"
+! grep -q "^curl" "$work/log" || fail "extra argument" "reached the network"
 printf 'ok usage names thymer\n'
 
 printf 'ok bump-release\n'

@@ -40,7 +40,7 @@
     ripgrep # `rg`
     rustup # honours a project's rust-toolchain.toml
     # Thymer is a GUI app with no cask; packages/thymer.nix pins the release.
-    # Home Manager's copyApps, the default from stateVersion 25.11, copies it
+    # Home Manager's copyApps, on by default since stateVersion 25.11, copies it
     # to ~/Applications/Home Manager Apps, where Spotlight finds it. That copy
     # is writable and Thymer self-updates; the next mac apply restores the pin.
     inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.thymer

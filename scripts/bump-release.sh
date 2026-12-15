@@ -118,9 +118,8 @@ feed_files() {
 }
 
 bump() {
-  local name=$1
+  local name=$1 file asset attr
   local source bundle signer exe flag plist team repo feed base
-  local file asset attr
   spec "$name"
   local path="$root/$file" tmp="$work/$name"
   mkdir -p "$tmp"
@@ -172,6 +171,8 @@ bump() {
     [[ -n "$version" ]] || die "$name: $feed carries no version"
     [[ "$version" =~ $version_re ]] || die "$name: unexpected feed version: $version"
     files=$(feed_files <<<"$yml")
+    # An empty list means the feed changed shape, not that the zip is missing.
+    [[ -n "$files" ]] || die "$name: $feed lists no files"
   fi
   if [[ "$old" == "$version" ]]; then
     printf 'bump-release: %s already at %s\n' "$name" "$version"
@@ -210,11 +211,13 @@ bump() {
     [[ -n "$url" ]] || die "$name: $feed has no file $want"
     [[ -n "$digest" ]] || die "$name: $feed publishes no sha512 for $want"
     [[ "$digest" =~ ^[A-Za-z0-9+/]{86}==$ ]] ||
-      die "$name: unsupported sha512 for $want: $digest"
+      die "$name: unsupported sha512 for $want, want electron-updater's base64 digest: $digest"
     curl -fsSL -o "$tmp/asset" "${base%/}/$url" || die "$name: cannot download $url"
     actual=$(nix hash file --type sha512 --base64 "$tmp/asset") || die "$name: cannot hash $url"
     [[ "$actual" == "$digest" ]] ||
       die "$name: checksum mismatch for $url (feed: $digest, downloaded: $actual)"
+    # electron-updater publishes the base64 digest, which after its algorithm
+    # is already an SRI hash; the GitHub digest is hex, so it is converted.
     hash="sha512-$digest"
   fi
 
@@ -239,7 +242,7 @@ bump() {
       die "$name: cannot read CFBundleShortVersionString from $plist"
     [[ "$found" == "$version" ]] || die "$name: bundle version $found, want $version"
   fi
-  if [[ -n "$team" ]]; then
+  if [[ -n "$team" && -n "$bundle" ]]; then
     signature=$("$CODESIGN" -dv --verbose=2 "$out/$bundle" 2>&1) ||
       die "$name: cannot read the signature of ${bundle##*/}"
     signed_by=$(awk -F= '$1 == "TeamIdentifier" { print $2; exit }' <<<"$signature")

@@ -313,8 +313,8 @@ in
     ];
   };
 
-  # The pinned-release bump script's feed source against fixture feed, asset
-  # and stubbed nix/plutil/codesign; no network and no build.
+  # The pinned-release bump script's feed source against a fixture feed and
+  # asset, with curl, nix, plutil and codesign stubbed; no network and no build.
   bump-release = shellTest "bump-release" {
     files = [ ../scripts/bump-release.sh ];
     tools = with pkgs; [
