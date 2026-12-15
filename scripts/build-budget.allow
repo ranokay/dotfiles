@@ -72,7 +72,6 @@
 ^setup-homebrew$                                     # nix-homebrew setup script
 ^determinate-nixd-[0-9]+\.[0-9]+\.[0-9]+$            # copies the released daemon binary
 ^determinate-nixd-shell-completions$                 # emits completions from the daemon binary
-^opencode2-compat$                                   # symlinks the llm-agents opencode binary
 ^1password-cli-[0-9]+\.[0-9]+\.[0-9]+$               # unpacks the CLI from the pkg
 ^op_apple_universal_v[0-9]+(\.[0-9]+)+\.pkg$         # 1Password fixed-output download
 ^hk-[0-9]+\.[0-9]+\.[0-9]+$                          # installs the pinned hk binary

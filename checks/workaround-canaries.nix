@@ -4,6 +4,9 @@
 # input update removes a reason, so the update that makes a workaround
 # unnecessary is the one that names it. An entry checked by its own flake
 # check, or by hand, has no canary here (see its **Check:** line).
+#
+# A canary never fails evaluation: an upstream file, option or package that
+# moved reads as a reason gone, so the check names the workaround to read.
 {
   lib,
   pkgs,
@@ -12,19 +15,22 @@
 }:
 let
   inherit (self) inputs;
-  lines = file: lib.splitString "\n" (builtins.readFile file);
+  # No lines when the file is gone.
+  lines =
+    file: lib.optionals (builtins.pathExists file) (lib.splitString "\n" (builtins.readFile file));
   matches = pattern: line: builtins.match pattern line != null;
-  # Whether a line matching `want` follows, within `within` lines, a line
-  # matching `marker`.
+  # Whether some line matching `marker` has a line matching `want` within
+  # `within` lines of it, before or after.
   near =
     file: marker: want: within:
     let
       all = lines file;
-      count = builtins.length all;
-      at = lib.findFirst (i: matches marker (builtins.elemAt all i)) null (lib.range 0 (count - 1));
+      last = builtins.length all - 1;
+      line = builtins.elemAt all;
+      markers = builtins.filter (i: matches marker (line i)) (lib.range 0 last);
+      around = i: lib.range (lib.max 0 (i - within)) (lib.min last (i + within));
     in
-    at != null
-    && lib.any (i: i < count && matches want (builtins.elemAt all i)) (lib.range at (at + within));
+    lib.any (i: lib.any (j: matches want (line j)) (around i)) markers;
   hmOptions = mac.options.home-manager.users.type.nestedTypes.elemType.getSubOptions [ ];
 in
 {
@@ -48,8 +54,7 @@ in
     };
 
   WA-003 = {
-    holds =
-      hmOptions.programs.ssh ? enableDefaultConfig && hmOptions.programs.ssh.enableDefaultConfig.default;
+    holds = lib.attrByPath [ "programs" "ssh" "enableDefaultConfig" "default" ] false hmOptions == true;
     reason = "Home Manager's programs.ssh.enableDefaultConfig exists and defaults to true";
   };
 
@@ -57,7 +62,7 @@ in
   # taps environment or the setup script.
   WA-004 = {
     holds =
-      builtins.attrNames mac.options.nix-homebrew == [
+      builtins.attrNames (mac.options.nix-homebrew or { }) == [
         "autoMigrate"
         "defaultArm64Prefix"
         "defaultIntelPrefix"
@@ -76,30 +81,36 @@ in
         "trust"
         "user"
       ];
-    reason = "nix-homebrew has no option for its taps environment (its option list is unchanged)";
+    reason = "nix-homebrew's options are the reviewed list, and none sets its taps environment";
   };
 
-  WA-005 = {
-    holds = lib.versionOlder pkgs.hk.version "2.15";
-    reason = "nixpkgs ships hk older than 2.15 (it has ${pkgs.hk.version})";
-  };
+  # A removed or throwing nixpkgs hk still needs the pinned release.
+  WA-005 =
+    let
+      nixpkgs = builtins.tryEval (pkgs.hk.version or null);
+      version = if nixpkgs.success then nixpkgs.value else null;
+    in
+    {
+      holds = version == null || lib.versionOlder version "2.15";
+      reason = "nixpkgs ships no hk 2.15 or later (it has ${toString version})";
+    };
 
   # A new nix-darwin power option is read before these lists grow: it may
   # set pmset per power source.
   WA-007 = {
     holds =
-      builtins.attrNames mac.options.power == [
+      builtins.attrNames (mac.options.power or { }) == [
         "restartAfterFreeze"
         "restartAfterPowerFailure"
         "sleep"
       ]
       &&
-        builtins.attrNames mac.options.power.sleep == [
+        builtins.attrNames (mac.options.power.sleep or { }) == [
           "allowSleepByPowerButton"
           "computer"
           "display"
           "harddisk"
         ];
-    reason = "nix-darwin's power options set no pmset value per power source (their list is unchanged)";
+    reason = "nix-darwin's power options are the reviewed lists, and none sets pmset per power source";
   };
 }

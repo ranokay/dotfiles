@@ -37,40 +37,53 @@ unknown=$(comm -13 <(printf '%s\n' "$listed") <(printf '%s\n' "$cited") | sed '/
 uncited=$(comm -23 <(printf '%s\n' "$listed") <(printf '%s\n' "$cited") | sed '/^$/d')
 [ -z "$uncited" ] || fail "in $doc but cited nowhere: $(tr '\n' ' ' <<<"$uncited")"
 
-# One line per entry: ID, kind, check and reviewed date, `-` when missing.
+# One line per entry: ID, kind, check and reviewed date, `-` when missing
+# and `?` when its line holds more than the value. A heading clears all
+# three, so the field list above the first entry never reaches one.
 fields=$(awk '
   function flush() { if (id != "") print id, (kind == "" ? "-" : kind), (check == "" ? "-" : check), (reviewed == "" ? "-" : reviewed) }
   /^## WA-[0-9][0-9][0-9]: / { flush(); id = substr($2, 1, 6); kind = check = reviewed = ""; next }
-  /^- \*\*Kind:\*\* / { kind = $3 }
-  /^- \*\*Check:\*\* / { check = $3; if ($3 == "check") check = "check:" $4 }
-  /^- \*\*Reviewed:\*\* / { reviewed = $3 }
+  /^- \*\*Kind:\*\* / { kind = NF == 3 ? $3 : "?" }
+  /^- \*\*Check:\*\* / { check = NF == 3 ? $3 : (NF == 4 && $3 == "check" ? ("check:" $4) : "?") }
+  /^- \*\*Reviewed:\*\* / { reviewed = NF == 3 ? $3 : "?" }
   END { flush() }' "$doc")
 canaries=checks/workaround-canaries.nix
 [ -f "$canaries" ] || fail "$canaries is missing"
+# Every problem with the fields and canaries, reported together.
+problems=()
 with_canary=
 while read -r id kind check reviewed; do
   case $kind in
     defect | gap | requirement) ;;
-    *) fail "$id has no Kind of defect, gap or requirement" ;;
+    *) problems+=("$id has no Kind line of defect, gap or requirement alone") ;;
   esac
-  [[ $reviewed =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail "$id has no Reviewed date (YYYY-MM-DD)"
+  [[ $reviewed =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
+    problems+=("$id has no Reviewed line of a date (YYYY-MM-DD) alone")
   case $check in
     canary) with_canary+="$id"$'\n' ;;
     review) ;;
-    check:?*)
-      grep -qE "^  ${check#check:} =" checks/default.nix ||
-        fail "$id names the flake check ${check#check:}, which checks/default.nix lacks"
+    check) problems+=("$id has a Check of check without the flake check's name") ;;
+    check:*)
+      name=${check#check:}
+      # A plain attribute name, so the pattern below matches it literally.
+      if ! [[ $name =~ ^[a-z][a-z0-9-]*$ ]]; then
+        problems+=("$id names the flake check '$name', which is no attribute name")
+      elif ! grep -qE "^  $name =( |$)" checks/default.nix; then
+        problems+=("$id names the flake check $name, which checks/default.nix lacks")
+      fi
       ;;
-    *) fail "$id has no Check of canary, check <name> or review" ;;
+    *) problems+=("$id has no Check line of canary, check <name> or review alone") ;;
   esac
 done <<<"$fields"
 
-# A canary is an attribute named after its entry's ID.
+# A canary is a top-level attribute named after its entry's ID; nix fmt
+# keeps those at two spaces.
 status=0
 canaried=$(grep -oE '^  WA-[0-9]{3} =' "$canaries" | grep -oE 'WA-[0-9]{3}' | sort) || status=$?
 [ "$status" -le 1 ] || fail "grep could not read $canaries (exit $status)"
 with_canary=$(sed '/^$/d' <<<"$with_canary" | sort)
 [ "$canaried" = "$with_canary" ] ||
-  fail "canaries and entries marked canary differ: $(diff <(printf '%s\n' "$with_canary") <(printf '%s\n' "$canaried") | grep -E '^[<>]' | sed 's/^</entry without canary:/; s/^>/canary without entry:/' | tr '\n' ' ')"
+  problems+=("canaries and entries marked canary differ: $(diff <(printf '%s\n' "$with_canary") <(printf '%s\n' "$canaried") | grep -E '^[<>]' | sed 's/^</entry without canary:/; s/^>/canary without entry:/' | tr '\n' ' ')")
 
+[ "${#problems[@]}" -eq 0 ] || fail "$(printf '\n  %s' "${problems[@]}")"
 printf 'ok workarounds: %s\n' "$(tr '\n' ' ' <<<"$listed")"

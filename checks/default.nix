@@ -418,17 +418,24 @@ in
           ;
       };
       gone = lib.filterAttrs (_: canary: !canary.holds) canaries;
-    in
-    if gone == { } then
-      pkgs.runCommandLocal "check-workaround-canaries" { } "touch $out"
-    else
-      throw ''
+      report = lib.optionalString (gone != { }) ''
         workaround-canaries: the reason for these is gone. Remove each
         workaround and its docs/workarounds.md entry, or move its canary if
         the reason moved:
         ${lib.concatStringsSep "\n" (
-          lib.mapAttrsToList (id: canary: "${id}: ${canary.reason} no longer holds") gone
-        )}'';
+          lib.mapAttrsToList (id: canary: "${id} no longer holds: ${canary.reason}") gone
+        )}
+      '';
+    in
+    # A failing build rather than an evaluation error, so the other checks
+    # still run and report.
+    pkgs.runCommandLocal "check-workaround-canaries" { inherit report; } ''
+      if [ -n "$report" ]; then
+        printf '%s' "$report" >&2
+        exit 1
+      fi
+      touch $out
+    '';
 
   # Every WA-NNN the code cites has an entry in docs/workarounds.md, and every
   # entry there is cited and says how it is checked; the script lists the
