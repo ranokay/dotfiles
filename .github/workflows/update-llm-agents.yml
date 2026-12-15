@@ -1,9 +1,9 @@
 name: Update llm-agents and pinned releases
 
 # The daily half of ADR 0005: the llm-agents input and the pinned mise,
-# Periphery Pro and macbar releases (ADR 0016) move here and nowhere else. The
-# update GitHub App authors the PR, not GITHUB_TOKEN, or check.yml never runs
-# on it.
+# Periphery Pro, macbar and Thymer releases (ADR 0016) move here and nowhere
+# else. The update GitHub App authors the PR, not GITHUB_TOKEN, or check.yml
+# never runs on it.
 on:
   schedule:
     - cron: "17 5 * * *"
@@ -70,10 +70,11 @@ jobs:
             packages/macbar.nix
             packages/mise.nix
             packages/periphery-cli.nix
-          commit-message: Update llm-agents and the pinned mise, Periphery Pro and macbar releases
-          title: Update llm-agents and the pinned mise, Periphery Pro and macbar releases
+            packages/thymer.nix
+          commit-message: Update llm-agents and the pinned mise, Periphery Pro, macbar and Thymer releases
+          title: Update llm-agents and the pinned mise, Periphery Pro, macbar and Thymer releases
           body: |
-            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise, Periphery Pro and macbar releases.
+            The daily update ([ADR 0005](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0005-updates.md), [ADR 0016](https://github.com/ranokay/dotfiles/blob/main/docs/adr/0016-pinned-release-binaries.md)) changes only the `llm-agents` input and the pinned mise, Periphery Pro, macbar and Thymer releases.
 
             `check` runs on this PR because the update App authored it, and GitHub signed its commit. It squash-merges itself once `check` passes and its review threads are resolved; merging changes no Mac until `mac apply`.
       # The daily PR merges itself: the default-branch ruleset still holds it

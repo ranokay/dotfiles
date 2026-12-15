@@ -79,7 +79,7 @@ Updates arrive the same way. Each workflow keeps a single PR open and updates
 it when something newer comes out, so there is never a backlog to close:
 
 - **Daily:** Claude Code, Codex and OpenCode (the `llm-agents` input), plus
-  the pinned mise, Periphery Pro and macbar releases.
+  the pinned mise, Periphery Pro, macbar and Thymer releases.
 - **Weekly, on Mondays:** nixpkgs, nix-darwin, Home Manager, the Homebrew taps
   and every other input.
 
@@ -145,7 +145,7 @@ hosts/mac/         the host: user, package set, Home Manager wiring
 modules/darwin/    system: Homebrew, fonts, defaults, Spotlight
 modules/home/      user: shell, git, SSH, packages, agents, the mac command
 mise-tasks/mac/    one file per mac command
-packages/          pinned releases: mise, Periphery Pro, macbar
+packages/          pinned releases: mise, Periphery Pro, macbar, Thymer
 checks/, tests/    the flake checks and their fixtures
 docs/              decisions, runbook, manual checklist
 ```
