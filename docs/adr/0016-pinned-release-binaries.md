@@ -24,9 +24,10 @@ verified against the release's published checksums, installs the binary and
 whatever documentation or shell integration the archive ships, and is exposed
 as a flake package (`packages.aarch64-darwin.mise`). Home Manager installs that
 output, so only the Nix closure changes. Version and hash move with one command:
-`scripts/bump-release.sh <mise|periphery|macbar|all>` picks the newest full
-release (the newest prerelease when a project publishes only prereleases),
-checks the asset against GitHub's published digest and rebuilds the package
+`scripts/bump-release.sh <mise|periphery|macbar|thymer|all>` picks the newest
+full GitHub release (the newest prerelease when a project publishes only
+prereleases) or Thymer's newest electron-updater feed entry, checks the asset
+against GitHub's published digest or the feed's sha512 and rebuilds the package
 before printing the new version, restoring the old pin on any failure. The
 daily update workflow ([#6](https://github.com/ranokay/dotfiles/issues/6),
 [#21](https://github.com/ranokay/dotfiles/issues/21)) runs it next to the
@@ -71,7 +72,7 @@ as `packages/hk.nix`. hk 2.15 serves its Pkl schema from the binary, which
 removes the version pin from `hk.pkl`, and nixpkgs still ships 2.14. The two
 bump scripts became `scripts/bump-release.sh`: GitHub now publishes a digest
 for every release asset, so one verification path and one release-selection
-rule (newest full release, else newest prerelease) cover all three
+rule (newest full release, else newest prerelease) cover the GitHub
 artifacts. Changed by [#84](https://github.com/ranokay/dotfiles/issues/84):
 macbar ([ADR 0020](0020-macbar.md)) joined as `packages/macbar.nix`, an app
 bundle rather than a CLI. The script runs each artifact by its path in the
@@ -82,3 +83,13 @@ GitHub-hosted runner (`gh attestation verify`). Changed by
 [#112](https://github.com/ranokay/dotfiles/pull/112): `hk` left the pinned set
 once nixpkgs caught up to 2.16, so `hk` comes from nixpkgs again and
 `packages/hk.nix` and the `hk` bump target are gone.
+
+Thymer joined as `packages/thymer.nix`, an app bundle with no Homebrew cask
+that publishes through an electron-updater feed rather than GitHub releases.
+Its bump target reads `latest-mac.yml` for the zip's version and sha512,
+checks the downloaded zip against that sha512, and checks the unpacked
+bundle's `CFBundleShortVersionString` and Developer ID team (`R55N9K25P6`)
+before moving the pin. Home Manager's `targets.darwin.copyApps` copies the
+bundle to `~/Applications/Home Manager Apps` for Spotlight; that copy is
+writable and Thymer's updater has no official off switch, so the next
+`mac apply` restores the pinned bundle.

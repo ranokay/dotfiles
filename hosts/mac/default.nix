@@ -18,13 +18,14 @@
 
   nixpkgs = {
     hostPlatform = "aarch64-darwin";
-    # Only the 1Password CLI and Periphery Pro are unfree; naming them keeps
-    # the exception scoped instead of allowing every unfree package.
+    # Only the 1Password CLI, Periphery Pro and Thymer are unfree; naming them
+    # keeps the exception scoped instead of allowing every unfree package.
     config.allowUnfreePredicate =
       pkg:
       builtins.elem (lib.getName pkg) [
         "1password-cli"
         "periphery-cli"
+        "thymer"
       ];
   };
 

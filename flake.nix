@@ -118,6 +118,7 @@
         macbar = pkgs.callPackage ./packages/macbar.nix { };
         mise = pkgs.callPackage ./packages/mise.nix { };
         periphery-cli = pkgs.callPackage ./packages/periphery-cli.nix { };
+        thymer = pkgs.callPackage ./packages/thymer.nix { };
         # The same declarations Home Manager writes as expected.json, so
         # `mac diff` lists casks from one source instead of a second copy.
         inherit expected;

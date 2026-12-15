@@ -313,6 +313,19 @@ in
     ];
   };
 
+  # The pinned-release bump script's feed source against fixture feed, asset
+  # and stubbed nix/plutil/codesign; no network and no build.
+  bump-release = shellTest "bump-release" {
+    files = [ ../scripts/bump-release.sh ];
+    tools = with pkgs; [
+      coreutils
+      gawk
+      gnugrep
+      gnused
+      jq
+    ];
+  };
+
   cask-membership = evalTest "cask-membership" { inherit lib; };
 
   # How the inventory reads a setting's reason, against a fixture laid out

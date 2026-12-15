@@ -68,14 +68,16 @@ If the privacy-list read or write is denied:
 
 ### Application exceptions
 
-Every app outside Homebrew and the App Store is listed, with why it stays
-manual, in
+Every hand-installed app outside Homebrew and the App Store is listed, with
+why it stays manual, in
 [`modules/home/mac/manual-apps.nix`](../modules/home/mac/manual-apps.nix):
 no cask exists, the cask is pinned to a different build or disabled, or the
 app installs itself. On a new machine, install each by hand. `mac inventory`
 and macbar's Map show the list, and `mac doctor`'s `apps` row warns on an app
 in `/Applications` or `~/Applications` that no cask, App Store receipt, Apple
-or the list accounts for, and on a listed app that is not installed.
+or the list accounts for, and on a listed app that is not installed. Nix app
+bundles sit one level down, in `~/Applications/Home Manager Apps`, which the
+row does not read.
 
 Xcode is Apple's and installed by hand from Apple's developer download; it
 has no App Store receipt, so `mas list` does not see it and `masApps` cleanup
@@ -101,6 +103,11 @@ components (`vars.xcode`); simulator platforms stay manual.
   [`packages/macbar.nix`](../packages/macbar.nix) and run from the store by a
   launchd agent; it is in no Applications folder
   ([ADR 0020](adr/0020-macbar.md)).
+- Thymer (`Thymer.app`) has no cask, so
+  [`packages/thymer.nix`](../packages/thymer.nix) pins its electron-updater
+  feed. Home Manager's `targets.darwin.copyApps` copies it to
+  `~/Applications/Home Manager Apps` for Spotlight; its updater can replace
+  that writable copy, and the next `mac apply` restores the pin.
 - `rtk` comes from the `llm-agents` input beside the agent CLIs, so the Claude
   Code PreToolUse hook `rtk hook claude` needs no formula.
 
