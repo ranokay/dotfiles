@@ -8,8 +8,8 @@
     bat # `cat` with paging and syntax highlighting
     bun
     # VS Code's `code`. The cask links it into Homebrew's bin, which is not on
-    # PATH (rule 2), so this launcher is its one owner there; macbar's Map
-    # opens a declaring file at its line with `code --goto`.
+    # PATH (rule 2), so this launcher is its one owner there (WA-012); macbar's
+    # Map opens a declaring file at its line with `code --goto`.
     (writeShellApplication {
       name = "code";
       meta.description = "VS Code's command-line launcher, run from the cask's app";
@@ -66,7 +66,8 @@
     mise = {
       enable = true;
       enableZshIntegration = true;
-      # nixpkgs lags mise releases by weeks; the flake package is the one owner.
+      # nixpkgs lags mise releases by weeks; the flake package is the one
+      # owner (WA-011).
       package = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.mise;
       globalConfig.settings = {
         auto_update = false;

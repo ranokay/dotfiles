@@ -390,8 +390,56 @@ in
     '';
   };
 
+  # WA-009's canary: the global git hooks are what the pinned hk installs.
+  hk-hooks = shellTest "hk-hooks" {
+    files = [ ];
+    tools = [
+      lintTools.hk
+      self.packages.${pkgs.stdenv.hostPlatform.system}.mise
+      pkgs.git
+      pkgs.jq
+    ];
+    env = {
+      MAC_DECLARED_HOOKS = builtins.toJSON hm.programs.git.settings.hook;
+      MAC_PROFILE_BIN = "${hm.home.profileDirectory}/bin";
+    };
+  };
+
+  # Every canary in ./workaround-canaries.nix still sees the upstream reason
+  # for its workaround. One that does not names the workaround to remove.
+  workaround-canaries =
+    let
+      canaries = import ./workaround-canaries.nix {
+        inherit
+          lib
+          pkgs
+          self
+          mac
+          ;
+      };
+      gone = lib.filterAttrs (_: canary: !canary.holds) canaries;
+      report = lib.optionalString (gone != { }) ''
+        workaround-canaries: the reason for these is gone. Remove each
+        workaround and its docs/workarounds.md entry, or move its canary if
+        the reason moved:
+        ${lib.concatStringsSep "\n" (
+          lib.mapAttrsToList (id: canary: "${id} no longer holds: ${canary.reason}") gone
+        )}
+      '';
+    in
+    # A failing build rather than an evaluation error, so the other checks
+    # still run and report.
+    pkgs.runCommandLocal "check-workaround-canaries" { inherit report; } ''
+      if [ -n "$report" ]; then
+        printf '%s' "$report" >&2
+        exit 1
+      fi
+      touch $out
+    '';
+
   # Every WA-NNN the code cites has an entry in docs/workarounds.md, and every
-  # entry there is cited; the script lists the code it reads.
+  # entry there is cited and says how it is checked; the script lists the
+  # code it reads.
   workarounds = shellTest "workarounds" {
     files = [
       ../docs/workarounds.md

@@ -50,3 +50,9 @@ gets hk's implicit one, which runs every step in fix mode; such a repository
 sets `hooks { ["pre-commit"] { enabled = false } }` when commits should not
 run its Gates (the Factory does, in
 [ranokay/factory#332](https://github.com/ranokay/factory/pull/332)).
+
+Changed by [#117](https://github.com/ranokay/dotfiles/pull/117): the entries
+are every hook hk 2.16 installs globally (`commit-msg`, `pre-commit`,
+`pre-push`, `prepare-commit-msg`), and put the profile on PATH as hk does.
+They are [WA-009](../workarounds.md), and the `hk-hooks` check compares them
+with what the pinned hk's `hk install --global --mise` writes.

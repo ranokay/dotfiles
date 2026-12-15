@@ -1,6 +1,7 @@
-# Commit signing through a 1Password service account (ADR 0019). The private
-# key exists only in 1Password and in a dedicated ssh-agent's memory; nothing
-# here asks the desktop app, so signing never waits for Touch ID.
+# Commit signing through a 1Password service account (ADR 0019, WA-010).
+# The private key exists only in 1Password and in a dedicated ssh-agent's
+# memory; nothing here asks the desktop app, so signing never waits for
+# Touch ID.
 {
   lib,
   pkgs,

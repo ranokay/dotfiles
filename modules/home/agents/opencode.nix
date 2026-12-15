@@ -4,29 +4,12 @@
   pkgs,
   ...
 }:
-let
-  inherit (pkgs.stdenv.hostPlatform) system;
-  opencode2 = inputs.llm-agents.packages.${system}.opencode2;
-  # The wrapper keeps opencode2's version and meta, so `mac inventory` lists
-  # it as the llm-agents package it is.
-  opencode =
-    pkgs.runCommand "opencode2-compat"
-      {
-        inherit (opencode2) version;
-        meta = opencode2.meta // {
-          mainProgram = "opencode";
-        };
-      }
-      ''
-        mkdir -p "$out/bin"
-        ln -s ${opencode2}/bin/opencode2 "$out/bin/opencode"
-        ln -s ${opencode2}/bin/opencode2 "$out/bin/opencode2"
-      '';
-in
 {
   programs.opencode = {
     enable = true;
-    package = opencode;
+    # OpenCode 2 from its own GitHub release, the package llm-agents names
+    # `opencode`.
+    package = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.opencode;
 
     # The shared MCP servers go to a separate home-manager.json that
     # OPENCODE_CONFIG loads over the global file, so OpenCode keeps writing
