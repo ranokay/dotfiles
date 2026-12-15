@@ -60,7 +60,8 @@ row() { # name want-status want-detail-pattern [absent-pattern]
 row "missing keys" warn "a.key is missing.*b.key is missing"
 jq '.mcpSecretFiles += ["", "relative.key"]' "$expected" >"$work/with-odd.json"
 mv "$work/with-odd.json" "$expected"
-row "an entry that is no absolute path" warn "relative.key is not an absolute path"
+# The empty entry is skipped, so only relative.key is named.
+row "an entry that is no absolute path" warn "secret file relative.key is not an absolute path" "secret file  is"
 jq '.mcpSecretFiles -= ["", "relative.key"]' "$expected" >"$work/without-odd.json"
 mv "$work/without-odd.json" "$expected"
 mkdir -p "$keys"
