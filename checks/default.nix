@@ -252,12 +252,15 @@ in
   # The mac JSON contract: every command's schema holds the generated
   # inventory, real output from the task fixtures and the examples in
   # docs/json.md, which macbar's copy of the schemas must keep matching.
-  # [#115]
   json-schemas = shellTest "json-schemas" {
     files = [
       tasks
       ../docs/json.md
-      ../docs/schemas
+      ../docs/schemas/diff.schema.json
+      ../docs/schemas/doctor.schema.json
+      ../docs/schemas/inventory.schema.json
+      ../docs/schemas/status.schema.json
+      ../docs/schemas/updates.schema.json
     ];
     tools = with pkgs; [
       check-jsonschema

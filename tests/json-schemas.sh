@@ -3,7 +3,6 @@
 # inventory, doctor, status and updates output from the task fixtures, and
 # every example docs/json.md shows, so a renamed or retyped field and a
 # stale example cannot pass the gate. macbar copies the schemas verbatim.
-# [#115]
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -81,15 +80,17 @@ EOF
 chmod +x "$work/gh"
 
 env MAC_NO_PROFILE_PATH=1 GIT_CEILING_DIRECTORIES="$work" MAC_GH="$work/gh" \
-  MAC_DOTFILES="$repo" MAC_RUNNING_SYSTEM="$running" usage_json=true \
-  bash "$task/updates" >"$work/updates.json"
+  PATH="$bin:$PATH" MAC_DOTFILES="$repo" MAC_RUNNING_SYSTEM="$running" \
+  usage_json=true bash "$task/updates" >"$work/updates.json"
 valid updates "$schemas/updates.schema.json" "$work/updates.json"
 
 # doctor reads the generated expectations and one fixture check. The login
-# stub names an installed app, so the row carries `items` as well as the
-# required fields.
+# stub names an installed app under a scratch HOME, so the row carries
+# `items` as well as the required fields and no fixture touches the caller's
+# home.
 uid=$(id -u)
-mkdir -p "$HOME/Applications/Fixture.app"
+home=$work/home
+mkdir -p "$home/Applications/Fixture.app"
 cat >"$work/btm" <<EOF
 ========================
  Records for UID $uid : AAAA
@@ -100,19 +101,26 @@ cat >"$work/btm" <<EOF
                  Name: Fixture
                  Type: app (0x2)
           Disposition: [enabled, allowed, notified] (0xb)
-                  URL: /Users/$uid/Applications/Fixture.app
+                  URL: $home/Applications/Fixture.app
 EOF
 cat >"$work/sfltool" <<EOF
 #!/usr/bin/env bash
-[ "\$*" = dumpbtm ] || exit 2
+case "\${1:-}" in
+  dumpbtm) ;;
+  *)
+    printf 'sfltool stub: unexpected call: %s\n' "\$*" >&2
+    exit 2
+    ;;
+esac
 cat "$work/btm"
 EOF
 chmod +x "$work/sfltool"
 
 status=0
-env MAC_NO_PROFILE_PATH=1 MAC_FIXTURE=1 MAC_FIXTURE_ONLY=login \
-  MAC_SFLTOOL="$work/sfltool" MAC_EXPECTED="$MAC_GENERATED_EXPECTED" \
-  usage_json=true bash "$task/doctor" >"$work/doctor.json" || status=$?
+env MAC_NO_PROFILE_PATH=1 MAC_FIXTURE=1 MAC_FIXTURE_ONLY=login HOME="$home" \
+  PATH="$bin:$PATH" MAC_SFLTOOL="$work/sfltool" \
+  MAC_EXPECTED="$MAC_GENERATED_EXPECTED" usage_json=true \
+  bash "$task/doctor" >"$work/doctor.json" || status=$?
 # 1 is a warn or fail row, which the schema still validates; 2 is no run.
 [ "$status" -le 1 ] || fail doctor "exit $status"
 valid doctor "$schemas/doctor.schema.json" "$work/doctor.json"
@@ -120,9 +128,10 @@ valid doctor "$schemas/doctor.schema.json" "$work/doctor.json"
 # Every ```json example belongs to the section above it, so its schema is
 # the section's; an example without one fails instead of going unchecked.
 mkdir -p "$work/docs"
+fences=$(grep -Eic '^```[[:space:]]*json([[:space:]]|$)' "$here/../docs/json.md" || true)
 awk -v out="$work/docs" '
-  /^## / { section = $2 }
-  /^```json[[:space:]]*$/ {
+  /^##[[:space:]]/ { section = $2; next }
+  tolower($0) ~ /^```[[:space:]]*json([[:space:]]|$)/ {
     file = sprintf("%s/%02d.json", out, ++n)
     print section > (file ".section")
     inblock = 1
@@ -130,14 +139,18 @@ awk -v out="$work/docs" '
   }
   inblock && /^```[[:space:]]*$/ { inblock = 0; close(file); next }
   inblock { print > file }
-  END { if (inblock) exit 3 }
-' "$here/../docs/json.md" || fail docs "docs/json.md has an unterminated JSON block"
+  END { if (inblock) exit 3; if (n == 0) exit 4 }
+' "$here/../docs/json.md" || fail docs "docs/json.md has an unterminated or no JSON block"
+examples=0
 for example in "$work"/docs/*.json; do
   [ -e "$example" ] || fail docs "docs/json.md has no JSON example"
+  examples=$((examples + 1))
   section=$(cat "$example.section")
   schema=$schemas/$section.schema.json
   [ -f "$schema" ] || fail docs "no schema for the $section example in docs/json.md"
   valid "docs $section" "$schema" "$example"
 done
+[ "$examples" -eq "$fences" ] ||
+  fail docs "docs/json.md has $fences JSON examples but $examples were extracted"
 
 printf 'ok json schemas\n'
