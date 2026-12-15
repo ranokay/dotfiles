@@ -24,7 +24,7 @@ verified against the release's published checksums, installs the binary and
 whatever documentation or shell integration the archive ships, and is exposed
 as a flake package (`packages.aarch64-darwin.mise`). Home Manager installs that
 output, so only the Nix closure changes. Version and hash move with one command:
-`scripts/bump-release.sh <mise|hk|periphery|macbar|all>` picks the newest full
+`scripts/bump-release.sh <mise|periphery|macbar|all>` picks the newest full
 release (the newest prerelease when a project publishes only prereleases),
 checks the asset against GitHub's published digest and rebuilds the package
 before printing the new version, restoring the old pin on any failure. The

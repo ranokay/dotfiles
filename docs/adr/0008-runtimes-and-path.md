@@ -15,8 +15,8 @@ nixpkgs provides the global runtimes: node LTS, bun, go, `uv` (which manages
 Python) and `rustup` (which honours a per-project `rust-toolchain.toml`). There
 is no global Python, Ruby, Java or Zig, and no global linter. Every other
 runtime and every linter or formatter is per project through mise and hk. mise
-and hk come from pinned upstream releases rather than nixpkgs
-([ADR 0016](0016-pinned-release-binaries.md)). PATH is Nix first, then only
+comes from a pinned upstream release rather than nixpkgs
+([ADR 0016](0016-pinned-release-binaries.md)), and hk from nixpkgs. PATH is Nix first, then only
 `~/.local/bin` and `~/.kiri/bin`.
 
 ## Alternatives considered

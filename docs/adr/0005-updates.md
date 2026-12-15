@@ -16,8 +16,8 @@ commit pushed unsigned from a runner can never merge.
 
 `flake.lock`'s automated path is two scheduled workflows.
 `.github/workflows/update-llm-agents.yml` runs daily and moves only the
-`llm-agents` input together with the pinned mise, hk, Periphery Pro and
-macbar releases ([ADR 0016](0016-pinned-release-binaries.md)).
+`llm-agents` input together with the pinned mise, Periphery Pro and macbar
+releases ([ADR 0016](0016-pinned-release-binaries.md)).
 `.github/workflows/update-flake-inputs.yml` runs weekly and moves every other
 root input in one PR; the input list is read from `flake.lock`, so a new input
 is covered without editing the workflow. Both use
@@ -53,8 +53,8 @@ The default-branch ruleset requires the `check` status, so an update PR cannot
 merge before the closure build passes. The daily PR enables auto-merge
 (squash) with the App token, so it merges once `check` passes and its review
 threads are resolved; merging changes no Mac until `mac apply`, which shows
-the diff first. It carries llm-agents and the pinned mise, hk, Periphery Pro
-and macbar releases, so a new macbar release reaches the Mac at the next
+the diff first. It carries llm-agents and the pinned mise, Periphery Pro and
+macbar releases, so a new macbar release reaches the Mac at the next
 `mac apply` without a review. The weekly flake-inputs PR moves nixpkgs and
 the taps, and stays merged by hand.
 
