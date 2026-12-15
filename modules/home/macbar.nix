@@ -1,7 +1,8 @@
 # macbar, the menu bar item that reads `mac … --json`
 # ([ADR 0020](../../docs/adr/0020-macbar.md)): a launchd agent runs the pinned
-# bundle from the store, and four Warp Tab Configs carry the commands its
-# menu opens, so Touch ID and confirmations stay in a terminal.
+# bundle from the store with the settings below, and four Warp Tab Configs
+# carry the commands its menu opens, so Touch ID and confirmations stay in a
+# terminal.
 {
   config,
   inputs,
@@ -22,8 +23,18 @@ let
   # one run.
   log = "${home}/Library/Logs/macbar.log";
 
-  # The menu opens warp://tab_config/mac_<name>?new_window=true; Warp
-  # matches that name against the file stem.
+  # The `mac` command behind each menu action, by the name macbar's settings
+  # and Warp's Tab Config file both use.
+  commands = {
+    apply = "mac apply";
+    diff = "mac diff";
+    doctor = "mac doctor";
+    # Pull and apply…, offered while the checkout is behind GitHub.
+    pull = "mac apply --pull";
+  };
+
+  # Warp matches the name in warp://tab_config/mac_<name> against the file
+  # stem.
   tabConfig = name: command: {
     name = ".warp/tab_configs/mac_${name}.toml";
     value.text = ''
@@ -36,17 +47,56 @@ let
       commands = [${builtins.toJSON command}]
     '';
   };
-in
-{
-  home.file = builtins.listToAttrs (
-    lib.mapAttrsToList tabConfig {
-      apply = "mac apply";
-      diff = "mac diff";
-      doctor = "mac doctor";
-      # Pull and apply…, offered while the checkout is behind GitHub.
-      pull = "mac apply --pull";
+
+  # macbar's docs/settings.md owns the format; the `macbar-settings` check
+  # runs the agent's own macbar on this file with --check-settings. A store
+  # path, so a change rewrites the agent and activation restarts macbar.
+  settings = pkgs.writeText "macbar-settings.json" (
+    builtins.toJSON {
+      # The Settings window shows these read-only; its Edit… opens this file.
+      declared_in = "modules/home/macbar.nix";
+      checks = {
+        # Wake, a new HEAD and a new generation already check at once, so
+        # the timer only catches drift nothing announced.
+        mac_minutes = 15;
+        # `mac updates` asks GitHub, and update PRs open at most daily.
+        github_minutes = 30;
+      };
+      notify = {
+        # A failing doctor row is the one state worth interrupting for.
+        doctor_fails = true;
+        # Warnings already turn the icon to "something to do".
+        doctor_warns = false;
+        # The daily llm-agents PR merges itself once it passes, so this would
+        # post every day for nothing to do.
+        update_passing = false;
+        # `mac apply` asks for the logout only in its terminal, which is easy
+        # to close and forget.
+        login_waiting = true;
+        # The Map lists the failing rows first, each with its finding.
+        click_opens = "map";
+        # Only those failures post, and they should not wait for the morning.
+        quiet_hours = null;
+      };
+      # Display only: every action below opens a Warp Tab Config.
+      terminal = "Warp";
+      actions = lib.mapAttrs (name: _: {
+        open = "warp://tab_config/mac_${name}?new_window=true";
+      }) commands;
+      # The profile's `code` launcher (modules/home/packages.nix), by the
+      # absolute path macbar's settings require.
+      editor = {
+        kind = "vscode";
+        command = "${config.home.profileDirectory}/bin/code";
+      };
+      # A monochrome glyph like the rest of the menu bar, red only on a
+      # problem.
+      icon = "template";
     }
   );
+in
+{
+  home.file = builtins.listToAttrs (lib.mapAttrsToList tabConfig commands);
 
   launchd.agents.macbar = {
     enable = true;
@@ -62,6 +112,8 @@ in
         checkout
         "--log"
         log
+        "--settings"
+        "${settings}"
       ];
       RunAtLoad = true;
       # Restart after a crash only, so Quit lasts until the next login.
