@@ -105,7 +105,7 @@ cat >"$work/btm" <<EOF
 EOF
 cat >"$work/sfltool" <<EOF
 #!/usr/bin/env bash
-case "\${1:-}" in
+case "\$*" in
   dumpbtm) ;;
   *)
     printf 'sfltool stub: unexpected call: %s\n' "\$*" >&2

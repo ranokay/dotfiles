@@ -265,7 +265,9 @@ in
     tools = with pkgs; [
       check-jsonschema
       coreutils
+      gawk
       git
+      gnugrep
       jq
     ];
     env = {
