@@ -33,8 +33,13 @@ from a local activation job.
 ## Consequences
 
 Built: the `llm-agents` input without `follows`, the native modules in
-`modules/home/agents/`, `mutableSettings` for Claude Code and Codex,
-`programs.mcp`, and OpenCode left unmanaged until its settings are declared.
+`modules/home/agents/`, and `mutableSettings` for all three CLIs. The shared
+MCP servers are in `modules/home/agents/mcp.nix`. Claude Code reads them
+from a generated plugin, Codex from its merged `config.toml`, and OpenCode
+from `home-manager.json`, which `OPENCODE_CONFIG` loads over its own file. A
+secret stays in a private file outside the repository, which a wrapper reads
+at launch. `mac doctor` warns when that file is missing or readable by others,
+and when an agent's own config declares a shared server again.
 The nightly launchd `agents-update` sync was removed by
 [#5](https://github.com/ranokay/dotfiles/issues/5). The daily CI update PRs
 were built by [#6](https://github.com/ranokay/dotfiles/issues/6). Not built:

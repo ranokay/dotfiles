@@ -9,6 +9,7 @@ in
   imports = [
     ./claude.nix
     ./codex.nix
+    ./mcp.nix
     ./opencode.nix
   ];
 
@@ -17,7 +18,4 @@ in
   # the profile that hook's PATH already contains.
   home.packages = [ inputs.llm-agents.packages.${system}.rtk ];
 
-  # Single declaration point for MCP servers. Each CLI below opts in, so a
-  # server added here reaches all of them and nowhere else.
-  programs.mcp.enable = true;
 }
