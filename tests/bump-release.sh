@@ -315,7 +315,11 @@ STUB_MISE_RELEASES="$work/mise-releases.json"
 STUB_SHA256=$(printf 'a%.0s' {1..64})
 STUB_SRI='sha256-new='
 mkdir -p "$work/out/bin"
-printf '#!/usr/bin/env bash\necho 2026.2.1\n' >"$work/out/bin/mise"
+cat >"$work/out/bin/mise" <<'STUB'
+#!/usr/bin/env bash
+printf 'mise %s\n' "$*" >>"$STUB_LOG"
+echo 2026.2.1
+STUB
 chmod +x "$work/out/bin/mise"
 status=0
 run_bump mise || status=$?
@@ -326,6 +330,7 @@ grep -qx '  version = "2026.2.1";' "$repo/packages/mise.nix" || fail "mise bump"
 grep -qx '    hash = "sha256-new=";' "$repo/packages/mise.nix" || fail "mise bump" "hash was not rewritten"
 grep -q "nix hash convert --hash-algo sha256 --from base16 --to sri" "$work/log" ||
   fail "mise bump" "the digest was not converted to SRI"
+grep -qx "mise --version" "$work/log" || fail "mise bump" "the new mise was not run"
 printf 'ok a GitHub pin moves\n'
 
 reset
