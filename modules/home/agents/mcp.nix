@@ -10,17 +10,9 @@
 }:
 let
   home = config.home.homeDirectory;
-  # REA's MCP server at an exact release. Its bin runs `env node`, so naming
-  # npx by store path is not enough: an agent started outside a login shell
-  # has no Node on PATH. The global Node (ADR 0008) goes first on PATH.
-  rea = pkgs.writeShellApplication {
-    name = "rea-mcp";
-    runtimeInputs = [ pkgs.nodejs ];
-    text = ''exec npx -y rea-agents@6.5.0 mcp "$@"'';
-  };
 in
 {
-  # Ghidra for REA above and by hand; nixpkgs builds it from source, and the
+  # Ghidra for REA's server below and by hand; nixpkgs builds it from source, and the
   # binary cache serves it, so the build budget is unchanged.
   home.packages = [ pkgs.ghidra ];
 
@@ -45,9 +37,11 @@ in
         command = "${home}/.local/bin/cua-driver";
         args = [ "mcp" ];
       };
-      # Its Ghidra tools run the Ghidra installed above.
+      # REA from nixpkgs; its launcher names Node by store path. Its Ghidra
+      # tools run the Ghidra installed above.
       rea = {
-        command = lib.getExe rea;
+        command = lib.getExe pkgs.rea;
+        args = [ "mcp" ];
         env.GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
       };
     };

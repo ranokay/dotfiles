@@ -39,28 +39,27 @@
 
         # Signing lives in ./signing (ADR 0019).
 
-        # Git 2.54+ config-based hooks, from `hk install --global --mise`
-        # against a scratch HOME (including hk's own `${HK:-1}` guard).
-        # `mise x` puts the repository's pinned linters on PATH, because
-        # mise adds no shims (ADR 0008) and shells that never ran
-        # `mise activate` (agents, GUI git clients) would not find them.
-        # `hk` stays the Nix profile symlink rather than `mise x hk`, so a
-        # repository without an hk pin does not make mise a second owner;
-        # repos without hk.pkl exit silently.
+        # Git 2.54+ config-based hooks: what `hk install --global --mise`
+        # writes, which the read-only global config cannot take from hk
+        # itself (WA-009). One change: `hk` stays the Nix profile symlink
+        # rather than `mise x hk`, so a repository without an hk pin does not
+        # make mise a second owner (ADR 0009). `mise x` puts the repository's
+        # pinned linters on PATH, because mise adds no shims (ADR 0008), and
+        # the profile goes on PATH for shells that never ran `mise activate`
+        # (agents, GUI git clients). Repos without hk.pkl exit silently.
         hook =
           let
             bin = "${config.home.profileDirectory}/bin";
-            hk = args: "test \"\${HK:-1}\" = \"0\" || ${bin}/mise x -- ${bin}/hk run ${args}";
+            hk = event: args: {
+              inherit event;
+              command = "test \"\${HK:-1}\" = \"0\" || PATH=\"$PATH\":${bin} ${bin}/mise x -- ${bin}/hk run ${event} --from-hook${args}";
+            };
           in
           {
-            "hk-pre-commit" = {
-              event = "pre-commit";
-              command = hk "pre-commit --from-hook --staged";
-            };
-            "hk-pre-push" = {
-              event = "pre-push";
-              command = hk "pre-push --from-hook";
-            };
+            "hk-commit-msg" = hk "commit-msg" "";
+            "hk-pre-commit" = hk "pre-commit" " --staged";
+            "hk-pre-push" = hk "pre-push" "";
+            "hk-prepare-commit-msg" = hk "prepare-commit-msg" "";
           };
       };
     };

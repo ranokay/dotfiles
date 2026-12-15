@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Apply the Spotlight exclusions and record the measured result for
-# `mac doctor`. This runs as root from nix-darwin's postActivation.
+# `mac doctor`. This runs as root from nix-darwin's postActivation. macOS has
+# no command for a folder exclusion, so the folder branch edits the privacy
+# list's file (WA-006).
 #
 # /nix is its own APFS volume, and `man mdutil` says -i sets the indexing
 # status for the given volumes. ~/Developer is a folder, which mdutil cannot

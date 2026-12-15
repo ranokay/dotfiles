@@ -4,6 +4,7 @@
 # prompts on first open or after an update. Both run as root at the end of
 # activation and only when needed; a failure warns, and `mac doctor` reports
 # what is still missing. Simulator platforms stay manual (8 GB each).
+# nix-darwin has no Xcode option (WA-008).
 { lib, vars, ... }:
 let
   developer = "${vars.xcode}/Contents/Developer";
