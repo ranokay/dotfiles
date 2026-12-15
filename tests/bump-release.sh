@@ -19,9 +19,14 @@ repo=$work/repo
 mkdir -p "$repo/scripts" "$repo/packages" "$work/bin"
 cp "$here/../scripts/bump-release.sh" "$repo/scripts/bump-release.sh"
 
-new_version=1.0.20
-new_sha='9qC+I7h5PoCyBnL1DYvUYzsFNBF7sEXSRkWdI9t2lcxcUye0lci+kLLpKyQrsU1xu3GdNk0Z6YvSegklXpDrMQ=='
-old_version=1.0.19
+# The pin under test is the real packages/thymer.nix moved back to an older
+# version, so the rewrite is proven on its layout: a bump to the feed's
+# version must give back the real file byte for byte.
+real_pin=$here/../packages/thymer.nix
+new_version=$(sed -n -E 's/^[[:space:]]*version = "(.*)";$/\1/p' "$real_pin")
+new_sha=$(sed -n -E 's/^[[:space:]]*hash = "sha512-(.*)";$/\1/p' "$real_pin")
+[ -n "$new_version" ] && [ -n "$new_sha" ] || fail "fixture" "cannot read the real Thymer pin"
+old_version=0.0.1
 
 cat >"$work/bin/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -44,7 +49,12 @@ case $url in
     cat "$STUB_ASSET" >"$out"
     ;;
   https://api.github.com/repos/jdx/mise/releases*)
-    printf '[{"draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z","tag_name":"v2026.1.1"}]\n'
+    if [ -n "${STUB_MISE_RELEASES:-}" ]; then cat "$STUB_MISE_RELEASES"; else
+      printf '[{"draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z","tag_name":"v2026.1.1"}]\n'
+    fi
+    ;;
+  https://github.com/jdx/mise/releases/download/*)
+    cat "$STUB_ASSET" >"$out"
     ;;
   https://api.github.com/repos/periphery-pro/cli-releases/releases*)
     printf '[{"draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z","tag_name":"v0.0.1"}]\n'
@@ -131,7 +141,11 @@ mkdir -p "$work/orig"
 write_package mise.nix 2026.1.1 'sha256-old='
 write_package periphery-cli.nix 0.0.1 'sha256-old='
 write_package macbar.nix 0.0.1 'sha256-old='
-write_package thymer.nix "$old_version" 'sha512-old='
+thymer_pin() { # version hash
+  sed -E -e "s|^([[:space:]]*version = )\"[^\"]*\";$|\\1\"$1\";|" \
+    -e "s|^([[:space:]]*hash = )\"[^\"]*\";$|\\1\"$2\";|" "$real_pin" >"$repo/packages/thymer.nix"
+}
+thymer_pin "$old_version" 'sha512-old='
 cp "$repo/packages/"*.nix "$work/orig/"
 
 reset() {
@@ -159,7 +173,7 @@ EOF
   STUB_TEAM=R55N9K25P6
   STUB_OUT="$work/out"
   STUB_LOG="$work/log"
-  unset STUB_FEED_FAIL STUB_ASSET_FAIL STUB_VERIFY_FAIL STUB_SHA256 STUB_SRI || true
+  unset STUB_FEED_FAIL STUB_ASSET_FAIL STUB_VERIFY_FAIL STUB_SHA256 STUB_SRI STUB_MISE_RELEASES FIXTURE || true
 }
 
 run_bump() {
@@ -169,8 +183,8 @@ run_bump() {
     STUB_OUT="$STUB_OUT" STUB_TEAM="$STUB_TEAM" STUB_LOG="$STUB_LOG" \
     STUB_FEED_FAIL="${STUB_FEED_FAIL:-}" STUB_ASSET_FAIL="${STUB_ASSET_FAIL:-}" \
     STUB_VERIFY_FAIL="${STUB_VERIFY_FAIL:-}" STUB_SHA256="${STUB_SHA256:-}" \
-    STUB_SRI="${STUB_SRI:-}" \
-    MAC_FIXTURE=1 MAC_PLUTIL="$work/bin/plutil" MAC_CODESIGN="$work/bin/codesign" \
+    STUB_SRI="${STUB_SRI:-}" STUB_MISE_RELEASES="${STUB_MISE_RELEASES:-}" \
+    MAC_FIXTURE="${FIXTURE-1}" MAC_PLUTIL="$work/bin/plutil" MAC_CODESIGN="$work/bin/codesign" \
     bash "$repo/scripts/bump-release.sh" "$@" >"$work/out.txt" 2>"$work/err.txt" || status=$?
   return "$status"
 }
@@ -214,11 +228,13 @@ grep -q "codesign --verify --strict $work/out/Applications/Thymer.app" "$work/lo
   fail "thymer bump" "codesign --verify was not run"
 grep -q "codesign -dv --verbose=2 $work/out/Applications/Thymer.app" "$work/log" ||
   fail "thymer bump" "the signing team was not checked"
+cmp -s "$real_pin" "$repo/packages/thymer.nix" ||
+  fail "thymer bump" "the rewritten pin differs from packages/thymer.nix: $(diff "$real_pin" "$repo/packages/thymer.nix")"
 printf 'ok thymer bump\n'
 
 # A pin already at the feed's version does nothing and builds nothing.
 reset
-write_package thymer.nix "$new_version" "sha512-old="
+thymer_pin "$new_version" "sha512-old="
 backup
 status=0
 run_bump thymer || status=$?
@@ -265,6 +281,52 @@ grep -v -e '^  - url:' -e '^    sha512:' -e '^    size:' "$work/feed.yml" >"$wor
 STUB_FEED="$work/feed-nofiles.yml"
 expect_fail "feed without files" "lists no files"
 printf 'ok feed without files fails\n'
+
+# A feed entry pointing at another host is never picked: only the exact zip
+# name is, so the download cannot leave the feed's base URL.
+reset
+backup
+sed "s|url: Thymer-$new_version-arm64-mac.zip|url: https://elsewhere.invalid/Thymer-$new_version-arm64-mac.zip|" \
+  "$work/feed.yml" >"$work/feed-offhost.yml"
+STUB_FEED="$work/feed-offhost.yml"
+expect_fail "off-host url" "has no file Thymer-$new_version-arm64-mac.zip"
+! grep -q "elsewhere.invalid" "$work/log" || fail "off-host url" "downloaded from another host"
+printf 'ok off-host feed url is never downloaded\n'
+
+# Without MAC_FIXTURE=1 the plutil and codesign overrides are ignored, so an
+# exported variable cannot replace a signature check.
+reset
+backup
+FIXTURE=
+expect_fail "fixture guard" "fails codesign --verify"
+! grep -Eq "^(plutil|codesign) " "$work/log" || fail "fixture guard" "used the stubs without MAC_FIXTURE=1"
+printf 'ok overrides need MAC_FIXTURE=1\n'
+
+# A GitHub pin moves too: the asset's sha256 digest is checked, converted to
+# SRI, written and the new program run.
+reset
+cat >"$work/mise-releases.json" <<EOF
+[{"draft":false,"prerelease":false,"published_at":"2026-02-01T00:00:00Z","tag_name":"v2026.2.1",
+  "assets":[{"name":"mise-v2026.2.1-macos-arm64.tar.gz",
+    "browser_download_url":"https://github.com/jdx/mise/releases/download/v2026.2.1/mise-v2026.2.1-macos-arm64.tar.gz",
+    "digest":"sha256:$(printf 'a%.0s' {1..64})"}]}]
+EOF
+STUB_MISE_RELEASES="$work/mise-releases.json"
+STUB_SHA256=$(printf 'a%.0s' {1..64})
+STUB_SRI='sha256-new='
+mkdir -p "$work/out/bin"
+printf '#!/usr/bin/env bash\necho 2026.2.1\n' >"$work/out/bin/mise"
+chmod +x "$work/out/bin/mise"
+status=0
+run_bump mise || status=$?
+[ "$status" -eq 0 ] || fail "mise bump" "exit $status: $(cat "$work/err.txt")"
+grep -qx "bump-release: mise 2026.1.1 -> 2026.2.1" "$work/out.txt" ||
+  fail "mise bump" "unexpected output: $(cat "$work/out.txt")"
+grep -qx '  version = "2026.2.1";' "$repo/packages/mise.nix" || fail "mise bump" "version was not rewritten"
+grep -qx '    hash = "sha256-new=";' "$repo/packages/mise.nix" || fail "mise bump" "hash was not rewritten"
+grep -q "nix hash convert --hash-algo sha256 --from base16 --to sri" "$work/log" ||
+  fail "mise bump" "the digest was not converted to SRI"
+printf 'ok a GitHub pin moves\n'
 
 reset
 backup
@@ -323,7 +385,7 @@ run_bump thymer extra || status=$?
 [ "$status" -eq 2 ] || fail "extra argument" "exit $status, want 2"
 grep -q "usage: scripts/bump-release.sh" "$work/err.txt" ||
   fail "extra argument" "unexpected error: $(cat "$work/err.txt")"
-! grep -q "^curl" "$work/log" || fail "extra argument" "reached the network"
+[ ! -e "$work/log" ] || ! grep -q "^curl" "$work/log" || fail "extra argument" "reached the network"
 printf 'ok usage names thymer\n'
 
 printf 'ok bump-release\n'

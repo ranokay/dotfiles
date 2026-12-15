@@ -89,31 +89,25 @@ releases() {
   if ((trace)); then set -x; fi
 }
 
-# An electron-updater feed's files list, one url<TAB>sha512 row per artifact.
-feed_files() {
+# An electron-updater feed (latest-mac.yml) as rows: `version<TAB>V` once,
+# then `file<TAB>URL<TAB>SHA512` per entry of its files list. Every scalar is
+# read by value(), so the version, URLs and digests are unquoted alike.
+feed_parse() {
   awk '
+    function value(line, key) {
+      sub("^[[:space:]]*(- )?" key ":[[:space:]]*", "", line)
+      sub(/[[:space:]]+$/, "", line)
+      gsub(/^"|"$/, "", line)
+      return line
+    }
+    function flush() { if (url != "") print "file\t" url "\t" sha; url = sha = "" }
+    /^version:/ && !seen { print "version\t" value($0, "version"); seen = 1; next }
     /^files:[[:space:]]*$/ { in_files = 1; next }
-    /^[^[:space:]]/ {
-      if (in_files && url != "") print url "\t" sha
-      url = ""; in_files = 0; next
-    }
+    /^[^[:space:]]/ { if (in_files) flush(); in_files = 0; next }
     !in_files { next }
-    /^[[:space:]]*- url:[[:space:]]*/ {
-      if (url != "") print url "\t" sha
-      url = $0
-      sub(/^[[:space:]]*- url:[[:space:]]*/, "", url)
-      sub(/[[:space:]]+$/, "", url)
-      gsub(/^"|"$/, "", url)
-      sha = ""
-      next
-    }
-    /^[[:space:]]+sha512:[[:space:]]*/ {
-      sha = $0
-      sub(/^[[:space:]]+sha512:[[:space:]]*/, "", sha)
-      sub(/[[:space:]]+$/, "", sha)
-      gsub(/^"|"$/, "", sha)
-    }
-    END { if (in_files && url != "") print url "\t" sha }
+    /^[[:space:]]*- url:/ { flush(); url = value($0, "url"); next }
+    /^[[:space:]]+sha512:/ { sha = value($0, "sha512") }
+    END { if (in_files) flush() }
   '
 }
 
@@ -121,6 +115,7 @@ bump() {
   local name=$1 file asset attr
   local source bundle signer exe flag plist team repo feed base
   spec "$name"
+  [[ -z "$team" || -n "$bundle" ]] || die "$name: the spec names a signing team but no bundle"
   local path="$root/$file" tmp="$work/$name"
   mkdir -p "$tmp"
   backup="$tmp/pin.nix"
@@ -159,18 +154,12 @@ bump() {
     [[ "$version" =~ $version_re ]] || die "$name: unexpected release tag: $tag"
   else
     yml=$(curl -fsSL "$feed") || die "$name: cannot read $feed"
-    version=$(printf '%s\n' "$yml" | awk '
-      /^version:[[:space:]]*/ {
-        sub(/^version:[[:space:]]*/, "")
-        sub(/[[:space:]]+$/, "")
-        gsub(/^"|"$/, "")
-        print
-        exit
-      }
-    ')
+    local rows
+    rows=$(feed_parse <<<"$yml")
+    version=$(awk -F'\t' '$1 == "version" { print $2; exit }' <<<"$rows")
     [[ -n "$version" ]] || die "$name: $feed carries no version"
     [[ "$version" =~ $version_re ]] || die "$name: unexpected feed version: $version"
-    files=$(feed_files <<<"$yml")
+    files=$(awk -F'\t' '$1 == "file" { print $2 "\t" $3 }' <<<"$rows")
     # An empty list means the feed changed shape, not that the zip is missing.
     [[ -n "$files" ]] || die "$name: $feed lists no files"
   fi
@@ -242,12 +231,12 @@ bump() {
       die "$name: cannot read CFBundleShortVersionString from $plist"
     [[ "$found" == "$version" ]] || die "$name: bundle version $found, want $version"
   fi
-  if [[ -n "$team" && -n "$bundle" ]]; then
+  if [[ -n "$team" ]]; then
     signature=$("$CODESIGN" -dv --verbose=2 "$out/$bundle" 2>&1) ||
       die "$name: cannot read the signature of ${bundle##*/}"
     signed_by=$(awk -F= '$1 == "TeamIdentifier" { print $2; exit }' <<<"$signature")
     [[ "$signed_by" == "$team" ]] ||
-      die "$name: ${bundle##*/} is signed by team ${signed_by:-unknown}, want $team"
+      die "$name: ${bundle##*/} is signed by team ${signed_by:-unknown}, want $team (codesign: ${signature//$'\n'/; })"
   fi
   pending=""
   printf 'bump-release: %s %s -> %s\n' "$name" "$old" "$version"

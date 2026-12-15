@@ -316,9 +316,13 @@ in
   # The pinned-release bump script's feed source against a fixture feed and
   # asset, with curl, nix, plutil and codesign stubbed; no network and no build.
   bump-release = shellTest "bump-release" {
-    files = [ ../scripts/bump-release.sh ];
+    files = [
+      ../scripts/bump-release.sh
+      ../packages/thymer.nix
+    ];
     tools = with pkgs; [
       coreutils
+      diffutils
       gawk
       gnugrep
       gnused
