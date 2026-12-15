@@ -14,6 +14,7 @@
   "Droppy Playground" = "No cask.";
   Factory = "The Factory agent host's installer.";
   FedoraMediaWriter = "The pinned fedora-media-writer cask is disabled because it fails Gatekeeper.";
+  "Found'er" = "No cask.";
   Glance = "The pinned glance-chamburr cask is disabled because it fails Gatekeeper.";
   "IDA Free 9.3" = "No cask.";
   Kiri = "No cask.";
@@ -22,6 +23,7 @@
   "Screen Studio" = "The cask ships a different major build.";
   "T3 Code (Nightly)" =
     "The running agent host; kept out of Homebrew so no install, upgrade or cleanup can touch it.";
+  Thymer = "No cask.";
   VeraVox = "No cask.";
   WallBe = "No cask.";
   WheelClick = "No cask.";
