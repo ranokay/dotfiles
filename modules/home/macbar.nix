@@ -106,6 +106,8 @@ let
           bundle_id = "dev.zed.Zed";
           run = [
             "/usr/bin/open"
+            "-b"
+            "dev.zed.Zed"
             "zed://file{file}"
           ];
         };
