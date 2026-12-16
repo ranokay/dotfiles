@@ -25,44 +25,38 @@ let
   # one run.
   log = "${home}/Library/Logs/macbar.log";
 
-  # The arguments behind each menu action, by the name macbar's settings and
-  # Warp's Tab Config file both use. Both terminals derive from this set.
+  # The `mac` command behind each menu action, by the name macbar's settings
+  # and Warp's Tab Config file both use. Both terminals run this one set.
   commands = {
-    apply = [ "apply" ];
-    diff = [ "diff" ];
-    doctor = [ "doctor" ];
+    apply = "mac apply";
+    diff = "mac diff";
+    doctor = "mac doctor";
     # Pull and apply…, offered while the checkout is behind GitHub.
-    pull = [
-      "apply"
-      "--pull"
-    ];
+    pull = "mac apply --pull";
   };
-  commandText = args: "mac ${lib.concatStringsSep " " args}";
 
   # Warp matches the name in warp://tab_config/mac_<name> against the file
   # stem.
-  tabConfig = name: args: {
+  tabConfig = name: command: {
     name = ".warp/tab_configs/mac_${name}.toml";
     value.text = ''
-      name = ${builtins.toJSON (commandText args)}
+      name = ${builtins.toJSON command}
 
       [[panes]]
       id = "main"
       type = "terminal"
       directory = ${builtins.toJSON checkout}
-      commands = [${builtins.toJSON (commandText args)}]
+      commands = [${builtins.toJSON command}]
     '';
   };
 
-  # Terminal runs a .command file with its shebang's shell, not the login
-  # shell Terminal starts for it, so the script names `mac` by its absolute
-  # profile path instead of relying on PATH.
-  terminalCommand =
-    name: args:
+  # Terminal runs a .command file with its shebang's shell, so the script
+  # names `mac` by its path in the profile rather than trusting PATH.
+  terminalScript =
+    name: command:
     pkgs.writeShellScript "mac-${name}.command" ''
-      set -euo pipefail
-      cd ${lib.escapeShellArg checkout}
-      exec ${lib.escapeShellArg "${config.home.profileDirectory}/bin/mac"} ${lib.escapeShellArgs args}
+      cd ${lib.escapeShellArg checkout} || exit 2
+      exec ${config.home.profileDirectory}/bin/${command}
     '';
 
   # The declared settings: the preferences path and the terminals and editors
@@ -76,12 +70,12 @@ let
       terminals = {
         Terminal = {
           bundle_id = "com.apple.Terminal";
-          actions = lib.mapAttrs (name: args: {
+          actions = lib.mapAttrs (name: command: {
             run = [
               "/usr/bin/open"
               "-a"
               "Terminal"
-              (terminalCommand name args)
+              (terminalScript name command)
             ];
           }) commands;
         };

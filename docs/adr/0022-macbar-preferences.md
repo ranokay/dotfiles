@@ -24,8 +24,10 @@ exception to ADR 0020's rule that macbar never writes configuration.
   `.command` script per action) and the editors (`VS Code` and `Zed`),
   started through `/usr/bin/open` so they read the login shell's environment
   rather than launchd's.
-- macbar's Settings window is the only writer of `modules/home/macbar.json`.
-  A change takes effect at once; macbar rereads the file when it changes.
+- macbar writes `modules/home/macbar.json` and no other file, only when a
+  setting changes in its Settings window. A change takes effect at once. An
+  edit by hand, a pull and a branch switch do too: macbar rereads the file
+  when it changes.
 - macbar never commits the file. It waits in the checkout for the next
   dotfiles commit.
 - The closure does not depend on the contents of `modules/home/macbar.json`.
@@ -49,9 +51,9 @@ exception to ADR 0020's rule that macbar never writes configuration.
   credentials and network access, and every settings change would become a
   commit or a PR. A local file lets the change wait for the user's next
   dotfiles commit.
-- **macbar editing `modules/home/macbar.nix`.** Rewriting generated Nix from
-  the app is fragile, and the change would still need a build and
-  `mac apply`.
+- **macbar editing `modules/home/macbar.nix`.** Changing one value in Nix code
+  without touching the rest of it is fragile, and the change would still need
+  a build and `mac apply`.
 - **Keeping the settings read-only.** Changing a preference would still take
   an edit and `mac apply`, which the window was meant to remove.
 
