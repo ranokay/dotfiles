@@ -38,10 +38,10 @@ no-records exit reports `unknown login "could not parse the login items dump at 
 To catch a daemon that stopped refreshing the dump, doctor reads the dump's
 mtime using `stat -f %m`. A dump more than a day old reports
 `unknown login "login items dump at <path> is more than a day old: the login-items-dump daemon has not refreshed it"`,
-and a time `stat` cannot read reports `unknown`. A day leaves room for a
+and a time `stat` or a clock `date` cannot read reports `unknown`. A day leaves room for a
 doctor run that beats the daemon's on wake after a night's sleep.
-`MAC_LOGIN_ITEMS_DUMP` and `MAC_STAT` are the fixture overrides, honored only
-with `MAC_FIXTURE=1`. The daemon is declared through nix-darwin, so the
+`MAC_LOGIN_ITEMS_DUMP`, `MAC_STAT` and `MAC_DATE` are the fixture overrides,
+honored only with `MAC_FIXTURE=1`. The daemon is declared through nix-darwin, so the
 expectations' launchd list already accepts it.
 
 ## Alternatives considered

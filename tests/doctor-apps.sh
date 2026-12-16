@@ -186,13 +186,10 @@ EOF
 sed "s|/Users/$uid/Applications/Here.app|/Users/$uid/Applications/Gone.app|" "$work/btm-ok.txt" >"$work/btm-gone.txt"
 grep -v "Records for UID $uid" "$work/btm-ok.txt" >"$work/btm-none.txt"
 mkdir -p "$work/not-a-dump"
-# Either side of the one-day budget, an hour clear of it.
-fresh_dump=$work/btm-fresh.txt
-cp "$work/btm-ok.txt" "$fresh_dump"
-touch -t "$(/bin/date -v-23H +%Y%m%d%H%M)" "$fresh_dump"
-stale_dump=$work/btm-stale.txt
-cp "$work/btm-ok.txt" "$stale_dump"
-touch -t "$(/bin/date -v-25H +%Y%m%d%H%M)" "$stale_dump"
+# A dump of a fixed age: the stub clock below counts from its modification time.
+dated_dump=$work/btm-dated.txt
+cp "$work/btm-ok.txt" "$dated_dump"
+dated=$(/usr/bin/stat -f %m "$dated_dump")
 mkdir -p "$work/fail-awk"
 cat >"$work/fail-awk/awk" <<'EOF'
 #!/usr/bin/env bash
@@ -206,6 +203,13 @@ cat >"$work/bin/stat" <<'EOF'
 exec /usr/bin/stat "$@"
 EOF
 chmod +x "$work/bin/stat"
+# date prints STUB_NOW, and fails without it.
+cat >"$work/bin/clock" <<'EOF'
+#!/usr/bin/env bash
+[ "$*" = +%s ] && [ -n "${STUB_NOW:-}" ] || exit 1
+printf '%s\n' "$STUB_NOW"
+EOF
+chmod +x "$work/bin/clock"
 
 # Doctor reads the dump path from expectations unless the fixture overrides it.
 declared_dump=$work/declared-dump.txt
@@ -238,14 +242,17 @@ else
 fi
 row login "dump cannot be parsed" unknown "could not parse the login items dump at $work/btm-ok.txt" null \
   MAC_LOGIN_ITEMS_DUMP="$work/btm-ok.txt" PATH="$work/fail-awk:$PATH"
-row login "fresh dump" ok \
+row login "dump a day old" ok \
   "2 apps may start at login or run in the background: Here, Root Thing" '["Here","Root Thing"]' \
-  MAC_LOGIN_ITEMS_DUMP="$fresh_dump"
-row login "stale dump" unknown \
-  "login items dump at $stale_dump is more than a day old: the login-items-dump daemon has not refreshed it" null \
-  MAC_LOGIN_ITEMS_DUMP="$stale_dump"
+  MAC_LOGIN_ITEMS_DUMP="$dated_dump" MAC_DATE="$work/bin/clock" STUB_NOW=$((dated + 86400))
+row login "dump over a day old" unknown \
+  "login items dump at $dated_dump is more than a day old: the login-items-dump daemon has not refreshed it" null \
+  MAC_LOGIN_ITEMS_DUMP="$dated_dump" MAC_DATE="$work/bin/clock" STUB_NOW=$((dated + 86401))
+row login "clock unreadable" unknown \
+  "could not read the clock to date the login items dump at $dated_dump" null \
+  MAC_LOGIN_ITEMS_DUMP="$dated_dump" MAC_DATE="$work/bin/clock"
 row login "dump time unreadable" unknown \
-  "could not read the modification time of the login items dump at $fresh_dump" null \
-  MAC_LOGIN_ITEMS_DUMP="$fresh_dump" MAC_STAT="$work/bin/stat" STUB_STAT_FAIL="$fresh_dump"
+  "could not read the modification time of the login items dump at $dated_dump" null \
+  MAC_LOGIN_ITEMS_DUMP="$dated_dump" MAC_STAT="$work/bin/stat" STUB_STAT_FAIL="$dated_dump"
 
 printf 'ok doctor apps\n'

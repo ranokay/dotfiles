@@ -274,15 +274,16 @@ check_apps() {
 # dump's age is the measure, not macOS's BTM store: every start of the daemon
 # touches that store after the dump. sfltool's dump is not a stable format, so
 # one with no records for this user is unknown; it writes the home directory as
-# /Users/<uid>. MAC_LOGIN_ITEMS_DUMP and MAC_STAT are the fixture's stand-ins
-# for the dump and stat(1), honored only with MAC_FIXTURE=1.
+# /Users/<uid>. MAC_LOGIN_ITEMS_DUMP, MAC_STAT and MAC_DATE are the fixture's
+# stand-ins for the dump, stat(1) and date(1), honored only with MAC_FIXTURE=1.
 check_login() {
   local dump status=0 uid name url names=() gone=()
-  local stat=/usr/bin/stat mtime now
+  local stat=/usr/bin/stat date=/bin/date mtime now
   dump=$(expected '.loginItemsDump // empty')
   if [ "${MAC_FIXTURE:-0}" = 1 ]; then
     dump=${MAC_LOGIN_ITEMS_DUMP:-$dump}
     stat=${MAC_STAT:-$stat}
+    date=${MAC_DATE:-$date}
   fi
   if [ -z "$dump" ] || [ ! -f "$dump" ] || [ ! -r "$dump" ]; then
     unknown login "no login items dump at $dump: mac apply writes it"
@@ -294,7 +295,10 @@ check_login() {
     unknown login "could not read the modification time of the login items dump at $dump"
     return
   fi
-  now=$(date +%s)
+  if ! now=$("$date" +%s 2>/dev/null); then
+    unknown login "could not read the clock to date the login items dump at $dump"
+    return
+  fi
   if [ $((now - mtime)) -gt 86400 ]; then
     unknown login "login items dump at $dump is more than a day old: the login-items-dump daemon has not refreshed it"
     return
