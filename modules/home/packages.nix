@@ -8,8 +8,8 @@
     bat # `cat` with paging and syntax highlighting
     bun
     # VS Code's `code`. The cask links it into Homebrew's bin, which is not on
-    # PATH (rule 2), so this launcher is its one owner there (WA-012); macbar's
-    # Map opens a declaring file at its line with `code --goto`.
+    # PATH (rule 2), so this launcher is its one owner there (WA-012). Shells
+    # use it; macbar opens a file through /usr/bin/open instead (ADR 0022).
     (writeShellApplication {
       name = "code";
       meta.description = "VS Code's command-line launcher, run from the cask's app";

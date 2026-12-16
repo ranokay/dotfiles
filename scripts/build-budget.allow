@@ -88,6 +88,7 @@
 ^macbar-[0-9]+\.[0-9]+\.[0-9]+$                       # unpacks the pinned Macbar.app (ADR 0020)
 ^Macbar\.app\.zip$                                   # macbar fixed-output download
 ^macbar-settings\.json$                              # generated macbar settings the agent reads (ADR 0020)
+^mac-(apply|diff|doctor|pull)\.command$              # Terminal scripts macbar runs through /usr/bin/open (ADR 0022)
 ^hm_\.warptab_configsmac_(apply|diff|doctor|pull)\.toml$ # Warp Tab Configs macbar's menu opens
 ^mise-[0-9]{4}\.[0-9]+\.[0-9]+$                      # installs the pinned mise binary
 ^mise-v[0-9]{4}\.[0-9]+\.[0-9]+-macos-arm64\.tar\.gz$ # mise fixed-output download

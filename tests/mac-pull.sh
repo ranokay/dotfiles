@@ -2,8 +2,10 @@
 # `mac apply --pull` fast-forwards the checkout to origin's main before it
 # builds, and only when that cannot lose or mix work: it refuses another
 # branch, a detached HEAD, uncommitted changes and local commits origin
-# lacks, each an error (2) before anything is built. A checkout level with
-# origin goes on to apply. The origin is a local bare repository.
+# lacks, each an error (2) before anything is built. A changed macbar.json is
+# the one tracked change it tolerates, unless the incoming commits change it
+# too. A checkout level with origin goes on to apply. The origin is a local
+# bare repository.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,8 +26,10 @@ git config --global init.defaultBranch main
 
 git init -q --bare "$work/origin.git"
 git clone -q "$work/origin.git" "$work/upstream" 2>/dev/null
+mkdir -p "$work/upstream/modules/home"
 touch "$work/upstream/flake.nix"
-git -C "$work/upstream" add flake.nix
+printf 'base\n' >"$work/upstream/modules/home/macbar.json"
+git -C "$work/upstream" add flake.nix modules/home/macbar.json
 git -C "$work/upstream" commit -q -m base
 git -C "$work/upstream" push -q origin main
 git clone -q "$work/origin.git" "$work/dotfiles"
@@ -91,7 +95,25 @@ refuses() { # name pattern
   printf 'ok %s\n' "$1"
 }
 
-upstream_commit three
+# A dirty preferences file alone does not block --pull: the incoming commit
+# touches another file, the pull fast-forwards, and the local change stays.
+printf 'upstream\n' >"$work/upstream/notes.txt"
+git -C "$work/upstream" add notes.txt
+git -C "$work/upstream" commit -q -m three
+git -C "$work/upstream" push -q origin main
+printf 'local preference\n' >"$work/dotfiles/modules/home/macbar.json"
+run 2 preferences
+grep -qF "pulled 1 commit(s) from origin's main" "$work/out" ||
+  fail preferences "$(cat "$work/out")"
+went_on preferences
+[ "$(git -C "$work/dotfiles" rev-parse HEAD)" = "$(git -C "$work/upstream" rev-parse HEAD)" ] ||
+  fail preferences "the checkout did not reach origin's main"
+[ "$(cat "$work/dotfiles/modules/home/macbar.json")" = "local preference" ] ||
+  fail preferences "the local preference was lost"
+git -C "$work/dotfiles" checkout -q -- modules/home/macbar.json
+printf 'ok preferences\n'
+
+# Another dirty tracked file still refuses before fetching.
 printf 'local\n' >>"$work/dotfiles/flake.nix"
 refuses dirty 'uncommitted changes to tracked files'
 git -C "$work/dotfiles" checkout -q flake.nix
@@ -112,8 +134,20 @@ linked=$(cd "$work/linked" && pwd -P)
 (cd "$work/linked" && refuses "linked worktree" "and $linked is a linked worktree of it")
 git -C "$work/dotfiles" worktree remove "$work/linked"
 
-# No refusal above pulled `three`, so this checkout is one commit behind
-# origin and one ahead: a true divergence.
+# A dirty preferences file that an incoming commit also changes refuses at
+# git's fast-forward, with the local change intact.
+printf 'upstream preference\n' >"$work/upstream/modules/home/macbar.json"
+git -C "$work/upstream" add modules/home/macbar.json
+git -C "$work/upstream" commit -q -m four
+git -C "$work/upstream" push -q origin main
+printf 'local preference\n' >"$work/dotfiles/modules/home/macbar.json"
+refuses "preferences conflict" 'fast-forwarding main failed'
+[ "$(cat "$work/dotfiles/modules/home/macbar.json")" = "local preference" ] ||
+  fail "preferences conflict" "the local preference was lost"
+git -C "$work/dotfiles" checkout -q -- modules/home/macbar.json
+
+# No refusal above pulled `four`, so this checkout is one commit behind origin
+# and one ahead: a true divergence.
 git -C "$work/dotfiles" commit -q --allow-empty -m mine
 refuses diverged 'local commit(s) origin lacks'
 
