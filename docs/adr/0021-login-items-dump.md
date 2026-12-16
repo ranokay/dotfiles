@@ -11,10 +11,7 @@ password) and blocks until it is answered. macbar runs `mac doctor --json`
 every 15 minutes, so the owner gets a Touch ID prompt out of nowhere several
 times a day, and when nobody answers the row ends up `unknown`.
 
-Root can run `sfltool dumpbtm` without that dialog. The Background Task
-Management store lives under
-`/private/var/db/com.apple.backgroundtaskmanagement`, so login item changes
-touch that directory and can trigger a refresh.
+Root can run `sfltool dumpbtm` without that dialog.
 
 ## Decision
 
@@ -22,8 +19,9 @@ touch that directory and can trigger a refresh.
 `launchd.daemons.login-items-dump` in
 `modules/darwin/login-items/default.nix` runs `/usr/bin/sfltool dumpbtm`
 and atomically replaces the dump at the path declared by
-`vars.loginItemsDump`. It runs at load and whenever
-`/private/var/db/com.apple.backgroundtaskmanagement` changes. The script
+`vars.loginItemsDump`. It runs at load and at
+every full hour; launchd runs a calendar job once on wake when sleep skipped
+it. A login item change can therefore take up to an hour to show. The script
 creates the directory if needed, writes a temporary file in the same
 directory, sets it to mode 0644, and moves it into place. If `sfltool` fails,
 the previous dump stays and the script exits non-zero with stderr in
@@ -37,15 +35,14 @@ reports `unknown login "no login items dump at <path>: mac apply writes it"`
 when the file is missing or unreadable. An `awk` failure other than the
 no-records exit reports `unknown login "could not parse the login items dump at <path>"`.
 
-To catch a daemon that stopped refreshing the dump, doctor compares the
-dump's mtime with the newest `.btm` file under
-`/private/var/db/com.apple.backgroundtaskmanagement` using `stat -f %m`. A
-newer store file reports `unknown login "login items dump at <path> is older than the Background Task Management store: the login-items-dump daemon has not refreshed it"`.
-A missing store directory or one with no `.btm` files skips the comparison,
-and a time `stat` cannot read reports `unknown`.
-`MAC_LOGIN_ITEMS_DUMP`, `MAC_LOGIN_ITEMS_STORE_DIR` and `MAC_STAT` are the
-fixture overrides, honored only with `MAC_FIXTURE=1`. The daemon is declared through
-nix-darwin, so the expectations' launchd list already accepts it.
+To catch a daemon that stopped refreshing the dump, doctor reads the dump's
+mtime using `stat -f %m`. A dump more than a day old reports
+`unknown login "login items dump at <path> is more than a day old: the login-items-dump daemon has not refreshed it"`,
+and a time `stat` or a clock `date` cannot read reports `unknown`. A day leaves room for a
+doctor run that beats the daemon's on wake after a night's sleep.
+`MAC_LOGIN_ITEMS_DUMP`, `MAC_STAT` and `MAC_DATE` are the fixture overrides,
+honored only with `MAC_FIXTURE=1`. The daemon is declared through nix-darwin, so the
+expectations' launchd list already accepts it.
 
 ## Alternatives considered
 
@@ -55,6 +52,13 @@ nix-darwin, so the expectations' launchd list already accepts it.
 - **Parsing the `.btm` files directly.** The store is an undocumented
   NSKeyedArchiver format whose version already moved from v17 to v18; rule 8
   forbids working around the official tool.
+- **`WatchPaths` on the Background Task Management store.** Built first, and
+  it never settled. macOS updates the daemon's own record (`Generation` and
+  `Last Use`) in `/private/var/db/com.apple.backgroundtaskmanagement` a few
+  seconds after every start, so each dump triggered the next one about every
+  ten seconds. The store was also always newer than the dump, so comparing
+  the two reported a working daemon as stale.
+- **`StartInterval`.** launchd skips an interval that fires during sleep.
 - **A sudoers rule letting the user run `sfltool` without a password.** It
   widens sudo on an agent-driven machine.
 
@@ -65,6 +69,6 @@ Built: `vars.loginItemsDump`, `modules/darwin/login-items/default.nix`, the
 the dump instead of calling `sfltool`. The first `mac apply` installs and
 loads the daemon; the next `mac doctor` reads its dump. If the daemon has not
 run yet, the row is `unknown` and names the missing dump path. A dump the
-daemon stops refreshing is `unknown` once the store is newer. The first
+daemon stops refreshing is `unknown` after a day. The first
 `mac apply` verifies that root runs `sfltool` without the dialog: if root were
 prompted too, the dump would never appear and the row would say so.

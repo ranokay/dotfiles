@@ -269,46 +269,39 @@ check_apps() {
 # vars.loginItemsDump (ADR 0021): reported, not enforced, since the
 # configuration declares no login items. Doctor only reads the dump, because
 # sfltool as the user opens an authorization dialog every run. An enabled
-# record whose app is gone is clutter. A dump older than macOS's BTM store
-# means the daemon stopped refreshing it, so the records are unknown. sfltool's
-# dump is not a stable format, so one with no records for this user is unknown;
-# it writes the home directory as /Users/<uid>. MAC_LOGIN_ITEMS_DUMP,
-# MAC_LOGIN_ITEMS_STORE_DIR and MAC_STAT are the fixture's stand-ins for the
-# dump, the store and stat(1), honored only with MAC_FIXTURE=1.
+# record whose app is gone is clutter. The daemon refreshes the dump hourly, so
+# one more than a day old means it stopped and the records are unknown. The
+# dump's age is the measure, not macOS's BTM store: every start of the daemon
+# touches that store after the dump. sfltool's dump is not a stable format, so
+# one with no records for this user is unknown; it writes the home directory as
+# /Users/<uid>. MAC_LOGIN_ITEMS_DUMP, MAC_STAT and MAC_DATE are the fixture's
+# stand-ins for the dump, stat(1) and date(1), honored only with MAC_FIXTURE=1.
 check_login() {
   local dump status=0 uid name url names=() gone=()
-  local store=/private/var/db/com.apple.backgroundtaskmanagement file mtime newest=0 dump_mtime
-  local stat=/usr/bin/stat
+  local stat=/usr/bin/stat date=/bin/date mtime now
   dump=$(expected '.loginItemsDump // empty')
   if [ "${MAC_FIXTURE:-0}" = 1 ]; then
     dump=${MAC_LOGIN_ITEMS_DUMP:-$dump}
-    store=${MAC_LOGIN_ITEMS_STORE_DIR:-$store}
     stat=${MAC_STAT:-$stat}
+    date=${MAC_DATE:-$date}
   fi
   if [ -z "$dump" ] || [ ! -f "$dump" ] || [ ! -r "$dump" ]; then
     unknown login "no login items dump at $dump: mac apply writes it"
     return
   fi
-  # A missing store or one without .btm files cannot show staleness; leave
-  # the row to the dump's own contents. A time that cannot be read is
-  # unknown, not old, so a read error never blames the daemon.
-  for file in "$store"/*.btm; do
-    [ -f "$file" ] || continue
-    if ! mtime=$("$stat" -f %m "$file" 2>/dev/null); then
-      unknown login "could not read the modification time of $file"
-      return
-    fi
-    if [ "$mtime" -gt "$newest" ]; then newest=$mtime; fi
-  done
-  if [ "$newest" -gt 0 ]; then
-    if ! dump_mtime=$("$stat" -f %m "$dump" 2>/dev/null); then
-      unknown login "could not read the modification time of the login items dump at $dump"
-      return
-    fi
-    if [ "$newest" -gt "$dump_mtime" ]; then
-      unknown login "login items dump at $dump is older than the Background Task Management store: the login-items-dump daemon has not refreshed it"
-      return
-    fi
+  # A time that cannot be read is unknown, not old, so a read error never
+  # blames the daemon.
+  if ! mtime=$("$stat" -f %m "$dump" 2>/dev/null); then
+    unknown login "could not read the modification time of the login items dump at $dump"
+    return
+  fi
+  if ! now=$("$date" +%s 2>/dev/null); then
+    unknown login "could not read the clock to date the login items dump at $dump"
+    return
+  fi
+  if [ $((now - mtime)) -gt 86400 ]; then
+    unknown login "login items dump at $dump is more than a day old: the login-items-dump daemon has not refreshed it"
+    return
   fi
   uid=$(id -u)
   awk -v uid="$uid" '

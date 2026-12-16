@@ -167,10 +167,11 @@ login items dump at `vars.loginItemsDump`, the apps of this user that macOS
 lets start at login or run in the background, as `items`; it is `ok` whatever
 they are, `warn` when an enabled one's app is gone, and `unknown` when the
 dump is missing or unreadable (`no login items dump at <path>: mac apply writes it`),
-cannot be parsed (`could not parse the login items dump at <path>`), is older
-than the newest `.btm` file in macOS's Background Task Management store
-(`login items dump at <path> is older than the Background Task Management store: the login-items-dump daemon has not refreshed it`),
-or holds no records for this user.
+cannot be parsed (`could not parse the login items dump at <path>`), is more
+than a day old
+(`login items dump at <path> is more than a day old: the login-items-dump daemon has not refreshed it`),
+or holds no records for this user. A daemon refreshes the dump every hour, so a
+change in System Settings can take that long to show.
 
 `session` covers the settings macOS reads only at login, the pairs
 `modules/home/mac/at-login.nix` lists (`atLogin` in the expectations'

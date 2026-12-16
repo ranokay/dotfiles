@@ -107,7 +107,6 @@ EOF
 status=0
 env MAC_NO_PROFILE_PATH=1 MAC_FIXTURE=1 MAC_FIXTURE_ONLY=login HOME="$home" \
   PATH="$bin:$PATH" MAC_LOGIN_ITEMS_DUMP="$work/btm" \
-  MAC_LOGIN_ITEMS_STORE_DIR="$work/no-store" \
   MAC_EXPECTED="$MAC_GENERATED_EXPECTED" usage_json=true \
   bash "$task/doctor" >"$work/doctor.json" || status=$?
 # 1 is a warn or fail row, which the schema still validates; 2 is no run.

@@ -1,9 +1,8 @@
 # Root writes sfltool's dump of the Background Task Management records and
 # `mac doctor` only reads it (ADR 0021): as the user, sfltool opens an
 # authorization dialog and blocks, and macbar runs doctor every 15 minutes.
-# A system daemon runs as root; watching macOS's BTM store directory refreshes
-# the dump when login items change. The dump path is policy in vars, shared
-# with the expectation doctor uses.
+# A system daemon runs as root and refreshes the dump every hour. The dump path
+# is policy in vars, shared with the expectation doctor uses.
 {
   lib,
   vars,
@@ -28,9 +27,11 @@
     '';
     serviceConfig = {
       RunAtLoad = true;
-      # Background Task Management keeps its store here, so any login item
-      # change touches it and triggers a fresh dump.
-      WatchPaths = [ "/private/var/db/com.apple.backgroundtaskmanagement" ];
+      # On a schedule, never WatchPaths on the BTM store: macOS stamps this
+      # daemon's own record there at every start, so watching it loops. A
+      # calendar interval also runs once on wake when sleep skipped it, which
+      # StartInterval does not.
+      StartCalendarInterval = [ { Minute = 0; } ];
       StandardErrorPath = "/var/log/mac-login-items-dump.log";
     };
   };
