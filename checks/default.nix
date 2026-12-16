@@ -289,7 +289,7 @@ in
       # from a derivation, which the gate avoids (see settings-why).
       checkout = fs.toSource {
         root = ../.;
-        fileset = fs.unions [ ../modules/home/macbar.json ];
+        fileset = ../modules/home/macbar.json;
       };
     in
     # A failing build rather than an evaluation error, so the other checks
