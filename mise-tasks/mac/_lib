@@ -669,27 +669,51 @@ cask_upgrades() { # system store path
     installed=$(find "$room/${cask##*/}" -mindepth 1 -maxdepth 1 ! -name '.*' -exec basename {} \; | sort -V | tail -n 1)
     [ -n "$installed" ] && [ "$installed" != "$pinned" ] || continue
     if grep -Eq '^[[:space:]]*auto_updates true' "$file"; then
-      app_older_than_pin "$file" "${pinned%%,*}" || continue
+      app_older_than_pin "$file" "$pinned" "$installed" || continue
     fi
     printf '%s\t%s\t%s\n' "$cask" "$installed" "$pinned"
   done <<<"$pairs"
   return 0
 }
 
-# Whether a self-updating cask's app is older than the pin. Like brew's own
-# check, it compares against the pin's first comma-separated part: a bundle
-# or short version equal to it means the app updated itself there, and one
-# that does not sort below it is newer. An app it cannot read is not older.
-app_older_than_pin() { # cask-file pinned-short-version
-  local app plist short build
+# Whether a self-updating cask's app is older than the pin, by brew's own
+# check (auto_updates_bundle_outdated? in cask/cask.rb) without its rule for a
+# short and a build version joined by a dash. brew compares two versions only
+# when they have as many dots: the app's short version against the pin's first
+# comma-separated part, else its build version against every part. Android
+# Studio reports 2025.3 under a pin of 2026.2.3.6, so brew cannot tell and
+# never upgrades it. A short version the install record still names is older
+# than any other pin of one part. An app it cannot read is not older.
+app_older_than_pin() { # cask-file pinned-version installed-version
+  local app plist short build first=${2%%,*} part parts older=1
   app=$(sed -n 's/^[[:space:]]*app "\([^"]*\.app\)".*/\1/p' "$1" | head -n 1)
   [ -n "$app" ] || return 1
   plist=${MAC_APPLICATIONS:-/Applications}/$app/Contents/Info.plist
   [ -r "$plist" ] || return 1
   short=$("$PLUTIL" -extract CFBundleShortVersionString raw "$plist" 2>/dev/null) || short=
   build=$("$PLUTIL" -extract CFBundleVersion raw "$plist" 2>/dev/null) || build=
-  [ -n "$short" ] && [ "$short" != "$2" ] && [ "$build" != "$2" ] || return 1
-  version_older "$short" "$2"
+  [ "$short" != "$first" ] && [ "$build" != "$first" ] || return 1
+  if same_parts "$short" "$first"; then
+    version_older "$short" "$first"
+    return
+  fi
+  if [ "$2" = "$first" ] && [ -n "$short" ] && [ "$short" = "$3" ]; then return 0; fi
+  IFS=, read -ra parts <<<"$2"
+  for part in "${parts[@]}"; do
+    same_parts "$build" "$part" || continue
+    if version_older "$build" "$part"; then
+      older=0
+    elif ! version_older "$part" "$build"; then
+      return 1
+    fi
+  done
+  return "$older"
+}
+
+# Whether brew would compare versions a and b: both are set and have as many
+# dots.
+same_parts() { # a b
+  [ -n "$1" ] && [ -n "$2" ] && [ "${1//[!.]/}" = "${2//[!.]/}" ]
 }
 
 # Whether version a is older than b, in brew's order: runs of digits and of

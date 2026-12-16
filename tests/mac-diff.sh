@@ -256,12 +256,14 @@ assert_json "unknown json apps" "$scratch/unknown.json" 'has("app_store_apps_to_
 # moves to: the newest Caskroom version is the installed one. A cask with no
 # fixed version, one not installed yet and one already at the pin are not
 # upgrades. A cask that updates itself is one only when its app reports a
-# version older than the pin, in brew's order (02 is newer than stable_02);
-# an app that cannot be read is skipped.
+# version older than the pin, in brew's order (02 is newer than stable_02).
+# Versions with a different number of dots do not compare (studio), so the
+# build version decides where it can (build), and a short version the install
+# record still names is older (grown). An app that cannot be read is skipped.
 up=$scratch/closure-upgrade
 taps=$scratch/taps
 casks=$taps/homebrew/homebrew-cask/Casks
-mkdir -p "$up" "$casks/a" "$casks/b" "$casks/l" "$casks/m" "$casks/n" "$casks/s" "$taps/other/homebrew-tap/Casks"
+mkdir -p "$up" "$casks/a" "$casks/b" "$casks/g" "$casks/l" "$casks/m" "$casks/n" "$casks/s" "$taps/other/homebrew-tap/Casks"
 cask_file() { # path version-line [extra-lines]
   printf 'cask "x" do\n  %s\n%s\nend\n' "$2" "${3:-}" >"$1"
 }
@@ -273,12 +275,16 @@ cask_file "$casks/s/self.rb" 'version "3.0"' "$(self_updating Self.app)"
 cask_file "$casks/b/behind.rb" 'version "3.0,300"' "$(self_updating Behind.app)"
 cask_file "$casks/m/mixed.rb" 'version "1.0.stable_02"' "$(self_updating Mixed.app)"
 cask_file "$casks/n/noapp.rb" 'version "9.0"' "$(self_updating Missing.app)"
+cask_file "$casks/s/studio.rb" 'version "2026.2.3.6,rabbit3"' "$(self_updating Studio.app)"
+cask_file "$casks/b/build.rb" 'version "5.0.1,300"' "$(self_updating Build.app)"
+cask_file "$casks/b/built.rb" 'version "5.0.1,300"' "$(self_updating Built.app)"
+cask_file "$casks/g/grown.rb" 'version "2.0.1"' "$(self_updating Grown.app)"
 cask_file "$casks/l/latest.rb" 'version :latest'
 cask_file "$casks/n/new.rb" 'version "1.0"'
 cask_file "$casks/s/same.rb" 'version "2.0"'
 cask_file "$taps/other/homebrew-tap/Casks/tapped.rb" 'version "5.1,abc"'
 for dir in alpha/0.9 alpha/1.0 alpha/.metadata self/2.0 behind/2.0,200 mixed/0.9 noapp/8.0 \
-  latest/latest same/2.0 tapped/5.0,abc; do
+  studio/2026.2.2.11,rabbit2 build/5.0.0,200 built/5.0.0,200 grown/2.0 latest/latest same/2.0 tapped/5.0,abc; do
   mkdir -p "$scratch/caskroom/$dir"
 done
 # The fixture plutil reads KEY=value lines in place of a binary Info.plist,
@@ -304,8 +310,12 @@ info_plist() { # app short build
 info_plist Self.app 3.0 3000
 info_plist Behind.app 2.5 250
 info_plist Mixed.app 1.0.02 1002
+info_plist Studio.app 2025.3 AI-253.31033.145.2533.15113396
+info_plist Build.app 5.0 200
+info_plist Built.app 5.0 300
+info_plist Grown.app 2.0 20
 printf '# case: known\n' >"$up/Brewfile"
-for cask in alpha self behind mixed noapp latest new same other/tap/tapped; do
+for cask in alpha self behind mixed noapp studio build built grown latest new same other/tap/tapped; do
   printf 'cask "%s"\n' "$cask" >>"$up/Brewfile"
 done
 printf 'ln -shf "%s" "/opt/homebrew/Library/Taps"\n' "$taps" >"$scratch/fixture-setup-homebrew"
@@ -316,7 +326,7 @@ printf 'ln -shf "%s" "/opt/homebrew/Library/Taps"\n' "$taps" >"$scratch/fixture-
 cat >"$scratch/upgrade.expected" <<EOF
 drift: $up
 casks to zap: alpha beta
-casks to upgrade: alpha (1.0 -> 1.1) behind (2.0,200 -> 3.0,300) other/tap/tapped (5.0,abc -> 5.1,abc)
+casks to upgrade: alpha (1.0 -> 1.1) behind (2.0,200 -> 3.0,300) build (5.0.0,200 -> 5.0.1,300) grown (2.0 -> 2.0.1) other/tap/tapped (5.0,abc -> 5.1,abc)
 formulae to uninstall: foo
 taps to untap: some/tap other/tap
 App Store apps to uninstall: none
@@ -341,7 +351,7 @@ run_diff "$up" true "$scratch/upgrade.json" || status=$?
 [ "$status" -eq 1 ] || fail "upgrade json" "exit $status, want 1: $(cat "$scratch/upgrade.json")"
 plutil_clean "upgrade json"
 assert_json "upgrade json" "$scratch/upgrade.json" \
-  '.casks_to_upgrade == [{cask: "alpha", installed: "1.0", pinned: "1.1"}, {cask: "behind", installed: "2.0,200", pinned: "3.0,300"}, {cask: "other/tap/tapped", installed: "5.0,abc", pinned: "5.1,abc"}]'
+  '.casks_to_upgrade == [{cask: "alpha", installed: "1.0", pinned: "1.1"}, {cask: "behind", installed: "2.0,200", pinned: "3.0,300"}, {cask: "build", installed: "5.0.0,200", pinned: "5.0.1,300"}, {cask: "grown", installed: "2.0", pinned: "2.0.1"}, {cask: "other/tap/tapped", installed: "5.0,abc", pinned: "5.1,abc"}]'
 
 # Without readable pinned taps the upgrades are unknown, but that is no
 # error: the exit stays the drift's.
