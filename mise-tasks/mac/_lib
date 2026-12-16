@@ -42,6 +42,10 @@ else
   DOTFILES=$MAIN_CHECKOUT
 fi
 EXPECTED=${MAC_EXPECTED:-${XDG_CONFIG_HOME:-$HOME/.config}/mac/expected.json}
+# The one tracked file `mac apply --pull` tolerates a local change to: macbar's
+# preferences, which its Settings window edits in the checkout (ADR 0022).
+# Git's own fast-forward still refuses when an incoming commit changes it too.
+MACBAR_PREFERENCES=modules/home/macbar.json
 
 # MAC_SYSTEM_PROFILE is the fixture's profile root; rollback and clean read
 # the same profile the real tasks use so a fixture never touches /nix.
@@ -238,12 +242,13 @@ activate_system() {
 # must not become a path the cleanup guard reads.
 # `mac apply --pull`: fast-forward the checkout to origin's main, only when
 # that cannot lose or mix work. Anything else refuses before a build: a linked
-# worktree, another branch, uncommitted changes to tracked files, or local
-# commits main does not have. Untracked files stay out of the check, as in `git pull`; one that an
-# incoming file would overwrite makes the fast-forward itself refuse. Asking
-# to pull without a reachable origin is an error too, never a silent apply of
-# the stale checkout. A checkout already level goes on to apply unchanged; the
-# pulled range is printed, so a later failed build is easy to place.
+# worktree, another branch, uncommitted changes to tracked files other than
+# macbar's preferences, or local commits main does not have. Untracked files
+# stay out of the check, as in `git pull`; one that an incoming file would
+# overwrite makes the fast-forward itself refuse. Asking to pull without a
+# reachable origin is an error too, never a silent apply of the stale checkout.
+# A checkout already level goes on to apply unchanged; the pulled range is
+# printed, so a later failed build is easy to place.
 pull_checkout() {
   local branch ahead behind before
   [ "$DOTFILES_WORKTREE" = false ] ||
@@ -251,8 +256,8 @@ pull_checkout() {
   branch=$(git -C "$DOTFILES" symbolic-ref --quiet --short HEAD 2>/dev/null) ||
     die "the checkout is on a detached HEAD; check out main to pull"
   [ "$branch" = main ] || die "the checkout is on $branch, not main; switch to main to pull"
-  [ -z "$(git -C "$DOTFILES" status --porcelain --untracked-files=no)" ] ||
-    die "the checkout has uncommitted changes to tracked files; commit or stash them to pull"
+  [ -z "$(git -C "$DOTFILES" status --porcelain --untracked-files=no -- . ":(exclude)$MACBAR_PREFERENCES")" ] ||
+    die "the checkout has uncommitted changes to tracked files other than $MACBAR_PREFERENCES; commit or stash them to pull"
   git -C "$DOTFILES" fetch --quiet origin main || die "fetching origin's main failed"
   read -r ahead behind < <(git -C "$DOTFILES" rev-list --left-right --count HEAD...FETCH_HEAD) ||
     die "cannot compare the checkout with origin's main"

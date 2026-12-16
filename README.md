@@ -45,8 +45,10 @@ mac doctor   # check the machine still matches the configuration
 
 [macbar](https://github.com/ranokay/macbar) reads that JSON and shows the
 result as a menu bar icon: a problem, something to do, or all clear. Its menu
-opens `mac apply`, `mac diff` and `mac doctor` in a Warp window, and a launchd
-agent starts it at login ([ADR 0020](docs/adr/0020-macbar.md)).
+opens `mac apply`, `mac diff` and `mac doctor` in Warp or Terminal, its
+Settings window edits its preferences in `modules/home/macbar.json`
+([ADR 0022](docs/adr/0022-macbar-preferences.md)), and a launchd agent starts
+it at login ([ADR 0020](docs/adr/0020-macbar.md)).
 
 ## What's inside
 

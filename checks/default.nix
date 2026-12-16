@@ -275,14 +275,22 @@ in
       MAC_GENERATED_EXPECTED = expected;
     };
   };
-  # macbar's settings, read by the program and file its launchd agent runs:
-  # the pinned macbar validates them with --check-settings, so a value macbar
-  # would refuse at startup fails the gate instead of the agent.
+  # macbar's declared settings and the preferences file its Settings window
+  # writes, validated by the pinned macbar with --check-settings and
+  # --checkout, so a value macbar would refuse at startup fails the gate
+  # instead of the agent.
   macbar-settings =
     let
       args = hm.launchd.agents.macbar.config.ProgramArguments;
       at = lib.lists.findFirstIndex (arg: arg == "--settings") null args;
       file = if at != null && at + 1 < lib.length args then builtins.elemAt args (at + 1) else null;
+      # The checkout holds the preferences file the declared settings name.
+      # Reading the generated settings here to learn its path would import
+      # from a derivation, which the gate avoids (see settings-why).
+      checkout = fs.toSource {
+        root = ../.;
+        fileset = ../modules/home/macbar.json;
+      };
     in
     # A failing build rather than an evaluation error, so the other checks
     # still run and report.
@@ -294,7 +302,7 @@ in
         ''
       else
         ''
-          ${lib.escapeShellArg (builtins.head args)} --check-settings ${lib.escapeShellArg file}
+          ${lib.escapeShellArg (builtins.head args)} --check-settings ${lib.escapeShellArg file} --checkout ${lib.escapeShellArg checkout}
           touch $out
         ''
     );

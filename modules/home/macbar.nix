@@ -1,8 +1,10 @@
 # macbar, the menu bar item that reads `mac … --json`
 # ([ADR 0020](../../docs/adr/0020-macbar.md)): a launchd agent runs the pinned
-# bundle from the store with the settings below, and four Warp Tab Configs
-# carry the commands its menu opens, so Touch ID and confirmations stay in a
-# terminal.
+# bundle from the store with the settings below, and Warp Tab Configs and
+# Terminal .command scripts carry the commands its menu opens, so Touch ID and
+# confirmations stay in a terminal. The preferences its Settings window edits
+# live in `modules/home/macbar.json` in the checkout
+# ([ADR 0022](../../docs/adr/0022-macbar-preferences.md)).
 {
   config,
   inputs,
@@ -24,7 +26,7 @@ let
   log = "${home}/Library/Logs/macbar.log";
 
   # The `mac` command behind each menu action, by the name macbar's settings
-  # and Warp's Tab Config file both use.
+  # and Warp's Tab Config file both use. Both terminals run this one set.
   commands = {
     apply = "mac apply";
     diff = "mac diff";
@@ -48,50 +50,68 @@ let
     '';
   };
 
-  # macbar's docs/settings.md owns the format; the `macbar-settings` check
-  # runs the agent's own macbar on this file with --check-settings. A store
-  # path, so a change rewrites the agent and activation restarts macbar.
+  # Terminal runs a .command file with its shebang's shell, so the script
+  # names `mac` by its path in the profile rather than trusting PATH.
+  terminalScript =
+    name: command:
+    pkgs.writeShellScript "mac-${name}.command" ''
+      cd ${lib.escapeShellArg checkout} || exit 2
+      exec ${config.home.profileDirectory}/bin/${command}
+    '';
+
+  # The declared settings: the preferences path and the terminals and editors
+  # macbar can use. The preferences themselves live in
+  # `modules/home/macbar.json`, which macbar reads from the checkout at
+  # runtime; only this file is built, so changing a preference never changes
+  # the closure and needs no build or `mac apply`.
   settings = pkgs.writeText "macbar-settings.json" (
     builtins.toJSON {
-      # The Settings window shows these read-only; its Edit… opens this file.
-      declared_in = "modules/home/macbar.nix";
-      checks = {
-        # Wake, a new HEAD and a new generation already check at once, so
-        # the timer only catches drift nothing announced.
-        mac_minutes = 15;
-        # `mac updates` asks GitHub, and update PRs open at most daily.
-        github_minutes = 30;
+      preferences = "modules/home/macbar.json";
+      terminals = {
+        Terminal = {
+          bundle_id = "com.apple.Terminal";
+          actions = lib.mapAttrs (name: command: {
+            run = [
+              "/usr/bin/open"
+              "-a"
+              "Terminal"
+              (terminalScript name command)
+            ];
+          }) commands;
+        };
+        Warp = {
+          bundle_id = "dev.warp.Warp-Stable";
+          actions = lib.mapAttrs (name: _: {
+            open = "warp://tab_config/mac_${name}?new_window=true";
+          }) commands;
+        };
       };
-      notify = {
-        # A failing doctor row is the one state worth interrupting for.
-        doctor_fails = true;
-        # Warnings already turn the icon to "something to do".
-        doctor_warns = false;
-        # The daily llm-agents PR merges itself once it passes, so this would
-        # post every day for nothing to do.
-        update_passing = false;
-        # `mac apply` asks for the logout only in its terminal, which is easy
-        # to close and forget.
-        login_waiting = true;
-        # The Map lists the failing rows first, each with its finding.
-        click_opens = "map";
-        # Only those failures post, and they should not wait for the morning.
-        quiet_hours = null;
+      # Editors start through /usr/bin/open, not their CLI launchers: a CLI
+      # started by macbar takes launchd's bare environment, while an app
+      # started by open reads the login shell's environment.
+      editors = {
+        "VS Code" = {
+          bundle_id = "com.microsoft.VSCode";
+          run = [
+            "/usr/bin/open"
+            "-n"
+            "-b"
+            "com.microsoft.VSCode"
+            "--args"
+            "--goto"
+            "{file}"
+          ];
+        };
+        Zed = {
+          bundle_id = "dev.zed.Zed";
+          run = [
+            "/usr/bin/open"
+            "-b"
+            "dev.zed.Zed"
+            "zed://file{file}"
+          ];
+        };
       };
-      # Display only: every action below opens a Warp Tab Config.
-      terminal = "Warp";
-      actions = lib.mapAttrs (name: _: {
-        open = "warp://tab_config/mac_${name}?new_window=true";
-      }) commands;
-      # The profile's `code` launcher (modules/home/packages.nix), by the
-      # absolute path macbar's settings require.
-      editor = {
-        kind = "vscode";
-        command = "${config.home.profileDirectory}/bin/code";
-      };
-      # A monochrome glyph like the rest of the menu bar, red only on a
-      # problem.
-      icon = "template";
     }
   );
 in

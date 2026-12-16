@@ -58,10 +58,10 @@ If the privacy-list read or write is denied:
 - [ ] VS Code signed in so Settings Sync restores extensions.
 - [ ] T3 Code (Nightly) signed in; it stays manual (see below).
 - [ ] macbar's notifications allowed, once: click Allow when macOS asks at its
-      first start, or turn on System Settings → Notifications → Macbar. It
-      notifies only when its icon enters the problem state, and the grant
-      survives an update to a new release
-      ([ADR 0020](adr/0020-macbar.md)).
+      first start, or turn on System Settings → Notifications → Macbar. Its
+      Settings window controls which transitions notify
+      ([ADR 0022](adr/0022-macbar-preferences.md)), and the grant survives an
+      update to a new release ([ADR 0020](adr/0020-macbar.md)).
 - [ ] 1Password CLI integration enabled (`op signin` works).
 - [ ] Signing token in the login Keychain; `mac doctor`'s `signing` row is ok
       (`docs/runbook.md`, Commit signing).

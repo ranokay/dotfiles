@@ -1,6 +1,7 @@
 # macbar: a Rune menu bar app and map that reads `mac --json`
 
-Status: Accepted. Supersedes [ADR 0014](0014-gui-deferred.md)
+Status: Accepted. Supersedes [ADR 0014](0014-gui-deferred.md). Amended by
+[ADR 0022](0022-macbar-preferences.md)
 
 ## Context
 
@@ -20,8 +21,9 @@ the configuration declares.
 
 macbar is its own repository, `ranokay/macbar`, built with Rune. ADR 0014's
 rule carries over: it is a read-only client of `mac … --json` and never writes
-defaults, packages or configuration. To change something, you edit the file
-that declares it.
+defaults, packages or configuration, except its own preferences file in the
+checkout ([ADR 0022](0022-macbar-preferences.md)). To change something, you
+edit the file that declares it.
 
 One app has two parts.
 
@@ -44,7 +46,8 @@ changes and when the checkout's HEAD moves. `mac updates` refreshes every 30
 minutes, and opening the menu never waits. A notification fires once for each
 doctor row that starts failing, and clicking it opens the Map. These intervals,
 the notifications, the actions and the editor are settings the dotfiles
-declare, never macbar (see Consequences).
+declare; [ADR 0022](0022-macbar-preferences.md) amends how macbar's Settings
+window edits its preferences (see Consequences).
 
 **The Map window (v0.2).** A Rune window with five sections: Status, Apps and
 tools by source, macOS settings by area, Agents and MCP servers, and Services.
@@ -104,12 +107,14 @@ from the `docs/json.md` fixtures, plus one screenshot of the real menu.
   only checks downloads it quarantines. A Nix fetch is not one.
 - **A Login Item that the app registers itself.** That is state outside the
   configuration; the launchd agent is declared.
-- **Settings macbar stores itself**, in its defaults or a file its Settings
-  window writes. That is state outside the configuration too, and the Map
-  would show values nothing declares.
+- **Settings macbar stores itself**, in its defaults or a file in Application
+  Support. That is state outside the configuration too, and the Map would show
+  values nothing declares. [ADR 0022](0022-macbar-preferences.md) allows its
+  Settings window to write only a preferences file in the checkout.
 - **Terminal.app for the actions.** It needs no configuration but is not the
   terminal in use. Warp cannot run a command from a URL, so Tab Configs carry
-  the commands.
+  the commands. [ADR 0022](0022-macbar-preferences.md) adds Terminal as a
+  second choice, with `.command` scripts.
 
 ## Consequences
 
@@ -122,7 +127,8 @@ and, by [#84](https://github.com/ranokay/dotfiles/issues/84), its install:
 launchd agent and the Warp Tab Configs `mac_apply`, `mac_diff`,
 `mac_doctor` and `mac_pull`. The agent sets `PATH` to the Nix profiles ahead of the OS
 directories, because launchd's own `PATH` has no `mac`; a `code` launcher in
-the Home Manager profile lets the Map open a declaring file at its line. v0.1
+the Home Manager profile is for shells, and [ADR 0022](0022-macbar-preferences.md)
+has the Map open a declaring file through `/usr/bin/open`. v0.1
 settled its three risks on this Mac: Rune's menu bar API works, the
 notification grant survives a new ad-hoc signature and a new store path, and a
 bundle in the Nix store verifies and runs.
@@ -144,3 +150,11 @@ terminal other than Warp needs a settings change, not a macbar release. The
 `macbar-settings` flake check runs the agent's own macbar with
 `--check-settings` on the agent's own file, so a value macbar would refuse
 fails the gate rather than the agent.
+
+That read-only window and the edit-and-`mac apply` step it required were
+amended by [ADR 0022](0022-macbar-preferences.md): the generated file is now
+the declared settings (the preferences path, terminals and editors), and the
+preferences it names live in `modules/home/macbar.json` in the checkout,
+edited by the Settings window and read live. The `macbar-settings` check
+still runs macbar's `--check-settings` on the declared settings and the
+checkout's preferences.
